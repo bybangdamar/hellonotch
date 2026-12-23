@@ -1,0 +1,346 @@
+import SwiftUI
+
+struct BatteryView: View {
+    @ObservedObject var manager: BatteryManager
+    @ObservedObject var settings: AppSettings
+
+    private var adaptiveColor: Color {
+        if manager.percentage < 5 {
+            return .red
+        }
+        if manager.percentage <= settings.batteryLowAlertThreshold {
+            return settings.batteryLowGlowColor.color
+        }
+        return settings.batteryFullGlowColor.color
+    }
+
+    private var targetBadgeText: String? {
+        if manager.isCharging && settings.batteryFullAlertEnabled {
+            return "TARGET \(settings.batteryFullAlertThreshold)%"
+        }
+        if !manager.isPluggedIn && settings.batteryLowAlertEnabled {
+            return "LOW \(settings.batteryLowAlertThreshold)%"
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let alert = manager.activeAlert {
+                switch alert {
+                case .lowBattery(let pct):
+                    NotchAlertBanner(
+                        icon: "battery.25",
+                        tint: pct < 5 ? .red : settings.batteryLowGlowColor.color,
+                        title: "Low Battery",
+                        subtitle: "\(pct)% remaining. Connect your charger.",
+                        dismissAction: {
+                            manager.dismissAlert()
+                        }
+                    )
+                case .chargeLimitReached(let pct, let isFull):
+                    NotchAlertBanner(
+                        icon: "battery.100.bolt",
+                        tint: settings.batteryFullGlowColor.color,
+                        title: isFull ? "Battery Fully Charged" : "Charge Limit Reached",
+                        subtitle: "\(pct)% reached. You can unplug your charger.",
+                        dismissAction: {
+                            manager.dismissAlert()
+                        }
+                    )
+                }
+            }
+
+            HStack(spacing: 10) {
+                primaryBatteryCard
+                    .frame(maxWidth: settings.batteryShowDetailedMetrics ? 200 : .infinity, maxHeight: .infinity)
+
+                if settings.batteryShowDetailedMetrics {
+                    VStack(spacing: 10) {
+                        powerDrawCard
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        HStack(spacing: 10) {
+                            metricBentoCard(
+                                title: "CYCLES",
+                                value: manager.cycleCount.map { "\($0)" } ?? "--"
+                            )
+                            metricBentoCard(
+                                title: "POWER",
+                                value: manager.isCharging ? "Charging" : (manager.isPluggedIn ? "AC Power" : "Battery")
+                            )
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.top, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            manager.refresh()
+        }
+    }
+
+    // MARK: - Left Bento Card (Segmented Ring)
+
+    private var primaryBatteryCard: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                BatterySegmentedRingView(
+                    percentage: manager.percentage,
+                    color: adaptiveColor,
+                    segmentCount: 24
+                )
+                .frame(width: 112, height: 112)
+
+                Text("\(manager.percentage)%")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+            }
+
+            Text(manager.timeRemainingText)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(bentoCardBackground)
+    }
+
+    // MARK: - Right Top Power Draw Card
+
+    private var powerDrawCard: some View {
+        let samples = manager.wattageHistory
+        let peakVal = samples.max(by: { abs($0) < abs($1) }) ?? manager.wattageW
+        let avgVal: Double? = samples.isEmpty
+            ? manager.wattageW
+            : (samples.reduce(0, +) / Double(samples.count))
+
+        return VStack(spacing: 0) {
+            // Top label + current wattage
+            HStack(alignment: .firstTextBaseline) {
+                Text("POWER DRAW")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(.white.opacity(0.48))
+
+                Spacer()
+
+                Text(manager.wattageW.map { String(format: "%+.1fW", $0) } ?? "--")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 9)
+            .padding(.bottom, 4)
+
+            // Full-width smooth Line Gradient Chart
+            PowerSparklineView(samples: samples, color: adaptiveColor)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 2)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 0.75)
+
+            // Bottom Peak & Avg row
+            HStack {
+                HStack(spacing: 4) {
+                    Text("Peak")
+                        .foregroundStyle(.white.opacity(0.45))
+                    Text(peakVal.map { String(format: "%+.1fW", $0) } ?? "--")
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer()
+                HStack(spacing: 4) {
+                    Text("Avg")
+                        .foregroundStyle(.white.opacity(0.45))
+                    Text(avgVal.map { String(format: "%+.1fW", $0) } ?? "--")
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(bentoCardBackground)
+    }
+
+    // MARK: - Right Bottom Metric Cards
+
+    private func metricBentoCard(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(.white.opacity(0.50))
+
+            Text(value)
+                .font(.system(size: 21, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(bentoCardBackground)
+    }
+
+    private var bentoCardBackground: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(Color.white.opacity(0.055))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.75)
+            )
+    }
+}
+
+private struct BatterySegmentedRingView: View {
+    let percentage: Int
+    let color: Color
+    let segmentCount: Int
+
+    private var activeSegments: Int {
+        let clamped = max(0, min(100, percentage))
+        return Int((Double(clamped) / 100.0 * Double(segmentCount)).rounded())
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<segmentCount, id: \.self) { index in
+                let isActive = index < activeSegments
+                let angle = Double(index) * (360.0 / Double(segmentCount))
+
+                Capsule()
+                    .fill(isActive ? color : Color.white.opacity(0.14))
+                    .frame(width: 4.5, height: 12)
+                    .offset(y: -48)
+                    .rotationEffect(.degrees(angle))
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: percentage)
+    }
+}
+
+private struct PowerSparklineView: View {
+    let samples: [Double]
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let points = chartPoints(width: w, height: h)
+
+            ZStack {
+                // Subtle horizontal dashed gridlines
+                Path { path in
+                    for frac in [0.33, 0.66] {
+                        let y = h * frac
+                        path.move(to: CGPoint(x: 0, y: y))
+                        path.addLine(to: CGPoint(x: w, y: y))
+                    }
+                }
+                .stroke(
+                    Color.white.opacity(0.08),
+                    style: StrokeStyle(lineWidth: 0.75, dash: [4, 4])
+                )
+
+                if let linePath = smoothPath(from: points),
+                   let first = points.first,
+                   let last = points.last {
+                    // Vertical gradient area fill under the line
+                    Path { area in
+                        area.addPath(linePath)
+                        area.addLine(to: CGPoint(x: last.x, y: h))
+                        area.addLine(to: CGPoint(x: first.x, y: h))
+                        area.closeSubpath()
+                    }
+                    .fill(
+                        LinearGradient(
+                            colors: [color.opacity(0.32), color.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                    // Smooth bright line stroke
+                    linePath
+                        .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+                    // Glowing live endpoint dot
+                    ZStack {
+                        Circle()
+                            .fill(color.opacity(0.35))
+                            .frame(width: 14, height: 14)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 7, height: 7)
+                            .overlay(Circle().strokeBorder(color, lineWidth: 1.5))
+                    }
+                    .position(x: last.x, y: last.y)
+                }
+            }
+        }
+    }
+
+    private func chartPoints(width: CGFloat, height: CGFloat) -> [CGPoint] {
+        let values = displaySamples
+        guard values.count >= 2 else { return [] }
+
+        let minVal = values.min() ?? 0
+        let maxVal = values.max() ?? 1
+        let span = max(0.5, maxVal - minVal)
+        let padTop: CGFloat = 8
+        let padBottom: CGFloat = 6
+        let usableHeight = max(8, height - padTop - padBottom)
+        let plotWidth = max(10, width - 8)
+        let stepX = plotWidth / CGFloat(values.count - 1)
+
+        return values.enumerated().map { index, val in
+            let x = CGFloat(index) * stepX
+            let normalized = (val - minVal) / span
+            let y = height - padBottom - CGFloat(normalized) * usableHeight
+            return CGPoint(x: x, y: y)
+        }
+    }
+
+    private func smoothPath(from points: [CGPoint]) -> Path? {
+        guard points.count >= 2 else { return nil }
+        var path = Path()
+        path.move(to: points[0])
+        for i in 1..<points.count {
+            let prev = points[i - 1]
+            let curr = points[i]
+            let midX = (prev.x + curr.x) / 2
+            path.addCurve(
+                to: curr,
+                control1: CGPoint(x: midX, y: prev.y),
+                control2: CGPoint(x: midX, y: curr.y)
+            )
+        }
+        return path
+    }
+
+    private var displaySamples: [Double] {
+        if samples.count >= 2 {
+            return samples
+        }
+        let base = samples.first ?? 0
+        return [base, base]
+    }
+}

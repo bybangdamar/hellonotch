@@ -1,2 +1,90 @@
-# notchzone
-NotchZone transforms your MacBook’s notch into a sleek, lightweight, and customizable productivity hub. Manage timers, prayer times, teleprompter scripts, hydration reminders, and system controls—all right from the top of your screen.
+# NotchZone
+
+**NotchZone** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
+
+![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
+![Version](https://img.shields.io/badge/version-1.1-blue)
+![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
+![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
+
+---
+
+## Features (8 Modular Tools)
+
+The navigation bar splits cleanly around your MacBook’s physical notch and supports **cross-side drag-and-drop reordering** (max 5 modules per side, `Settings` pinned right).
+
+### Left Side (Default)
+- **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, and hover to remove staged items.
+- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, and configurable retention limits (`10–50` items).
+- **Timers** — Three symmetrical modes in one module:
+  - **Pomodoro** with Work/Break cycles, quick presets (`15m–60m`), and custom 3-digit duration (`1–999m`).
+  - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.
+  - **Stopwatch** with low-CPU elapsed tracking, millisecond display (after start), and scrollable laps.
+- **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**243 Kota/Kabupaten across 38 provinces**), manual coordinate fallback, live `HH:mm:ss` countdown, and time-proportional solar arc. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
+- **Hydration** — Daily water goal tracker with active hours, quick interval selector (`15m–120m`), automatic pause once the daily goal is reached, and gentle reminder banners with `+ Drink`.
+
+### Right Side (Default)
+- **Teleprompter** — Local script editor with auto-scroll (only runs while playing), manual `↑`/`↓` keyboard nudging, `Space` play/pause, speed & font controls, subtle eye-line highlight, and a floating always-on-top **Pop Out** window.
+- **Mirror** — Strictly **on-demand** camera preview (never auto-starts) with horizontal flip and floating **Pop Out** window.
+- **Battery** — Event-driven `IOKit.ps` battery monitor (zero heavy polling) with a 24-segment radial ring, full-width **Power Draw** Line Gradient Chart (`Peak` • `Avg`), `Cycles` & `Power` cards, threshold-scaled time estimates, and smart Low Battery / Charge Limit alerts. Color rules automatically adapt (`< 5%` Red, `<= Low` Low Glow preset, `> Low` Full Glow preset).
+
+---
+
+## Customization & Polish
+
+- **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height.
+- **Appearance & Motion**: `Dark Solid` or `Adaptive Glass` skin modes, `Compact` or `Spacious` sizes, 5 open animation presets with 10-step duration control, border toggle, and animated breathing shadow glow.
+- **Curated Glow Presets**: Choose from 8 built-in glow colors for **Battery** (Low & Full), **Timers** (Pomodoro, Timer, Stopwatch), **Prayer Times**, and **Hydration**. Glow colors sync directly with UI accents (progress bars, arcs, charts, and Hydration’s `+1` button).
+- **Native macOS UX**: Native segmented pickers, normal-level Preferences window, unified `Notifications & Display` controls, and native macOS `.alert` confirmation dialogs.
+
+---
+
+## Privacy & Permissions
+
+- **Zero telemetry**, zero analytics, and zero cloud accounts.
+- All workspace features run **100% offline** locally on your Mac.
+- **Permissions used**:
+  - **Camera**: Strictly on-demand when you explicitly start Mirror.
+  - **Outgoing Network**: Used solely for optional GitHub Releases update checks via **Sparkle 2** (`2.11.1`, the only third-party dependency).
+  - **Location**: Not used / disabled.
+  - **Accessibility**: Not used / not required.
+
+---
+
+## Requirements
+
+- **macOS 15.6** or later
+- **Xcode 16+** (to build from source)
+
+---
+
+## Build & Package DMG
+
+Clone the repository and open `NotchZone.xcodeproj` in Xcode, or build a signed Release DMG directly from Terminal:
+
+```bash
+cd /path/to/notchzone
+zsh scripts/build_dmg.sh
+```
+
+The script builds NotchZone in **Release** mode with **Hardened Runtime**, verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image, signs the `.dmg`, and generates a SHA-256 checksum:
+
+- `~/Desktop/NotchZone.dmg`
+- `~/Desktop/NotchZone.dmg.sha256`
+
+> **Note for public distribution**: Signing with a local `Apple Development` certificate is great for personal/testing builds. To remove macOS Gatekeeper warnings for other users on GitHub Releases, sign with a **Developer ID Application** certificate and notarize via `notarytool`.
+
+---
+
+## Documentation
+
+- [Design Specification (`design.md`)](design.md)
+- [Product Requirements Document (`prd.md`)](prd.md)
+
+---
+
+## Support & Feedback
+
+- **Report Bug / Feature Request**: [GitHub Issues](https://github.com/bybangdamar/notchzone/issues)
+- **Repository**: [github.com/bybangdamar/notchzone](https://github.com/bybangdamar/notchzone)
+- Got an idea for NotchZone? Say hi to **@bybangdamar** on [TikTok](https://www.tiktok.com/@bybangdamar), [Instagram](https://www.instagram.com/bybangdamar), and [YouTube](https://www.youtube.com/@bybangdamar).

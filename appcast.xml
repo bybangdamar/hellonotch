@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>NotchZone Updates</title>
+    <link>https://github.com/bybangdamar/notchzone</link>
+    <description>Release notes and automatic updates for NotchZone.</description>
+    <language>en</language>
+    <item>
+      <title>Version 1.1</title>
+      <description><![CDATA[
+        <ul>
+          <li>NotchZone v1.1 for macOS.</li>
+          <li>Includes Dropzone (Shelf &amp; AirDrop), Clipboard, Timers (Pomodoro, Countdown, Stopwatch), Teleprompter, offline Prayer Times (243 Indonesian cities &amp; regencies across 38 provinces), Mirror, Hydration, Battery Monitor, and optional Controls.</li>
+          <li>Supports customizable Left/Right menu order, open animation presets, animated glow alerts, and Sparkle 2 auto-updates.</li>
+        </ul>
+      ]]></description>
+      <pubDate>Wed, 23 Dec 2026 09:00:00 +0000</pubDate>
+      <sparkle:version>1</sparkle:version>
+      <sparkle:shortVersionString>1.1</sparkle:shortVersionString>
+      <enclosure
+        url="https://github.com/bybangdamar/notchzone/releases/download/v1.1/NotchZone.zip"
+        sparkle:edSignature="REPLACE_WITH_ED25519_SIGNATURE"
+        length="0"
+        type="application/octet-stream" />
+    </item>
+  </channel>
+</rss>

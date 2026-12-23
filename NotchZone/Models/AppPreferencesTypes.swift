@@ -1,0 +1,299 @@
+import CoreGraphics
+import Foundation
+import SwiftUI
+
+enum SkinMode: String, CaseIterable, Identifiable, Sendable {
+    case darkSolid
+    case adaptiveGlass
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .darkSolid:
+            return "Dark Solid"
+        case .adaptiveGlass:
+            return "Adaptive Glass"
+        }
+    }
+}
+
+enum NotchSizePreset: String, CaseIterable, Identifiable, Sendable {
+    case compact
+    case spacious
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .compact:
+            return "Compact"
+        case .spacious:
+            return "Spacious"
+        }
+    }
+
+    var expandedSize: CGSize {
+        switch self {
+        case .compact:
+            return CGSize(width: 560, height: 226)
+        case .spacious:
+            return CGSize(width: 660, height: 280)
+        }
+    }
+}
+
+enum NotchAnimationStyle: String, CaseIterable, Identifiable, Sendable {
+    case springBouncy
+    case snappy
+    case smoothEaseOut
+    case elasticLiquid
+    case slideDown
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .springBouncy:
+            return "Spring Bouncy (Natural bounce)"
+        case .snappy:
+            return "Snappy (Fast & responsive)"
+        case .smoothEaseOut:
+            return "Smooth Ease-Out (Smooth, no bounce)"
+        case .elasticLiquid:
+            return "Elastic Liquid (Dynamic Island feel)"
+        case .slideDown:
+            return "Slide Down (Crisp & linear)"
+        }
+    }
+
+    func animation(duration: Double) -> Animation {
+        let clamped = max(0.15, min(0.75, duration))
+        switch self {
+        case .springBouncy:
+            return .spring(response: clamped, dampingFraction: 0.72)
+        case .snappy:
+            return .spring(response: max(0.14, clamped * 0.72), dampingFraction: 0.88)
+        case .smoothEaseOut:
+            return .easeOut(duration: clamped)
+        case .elasticLiquid:
+            return .spring(response: clamped * 1.15, dampingFraction: 0.60)
+        case .slideDown:
+            return .linear(duration: clamped)
+        }
+    }
+}
+
+enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
+    case system
+    case blue
+    case purple
+    case pink
+    case orange
+    case green
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .system:
+            return "System"
+        case .blue:
+            return "Blue"
+        case .purple:
+            return "Purple"
+        case .pink:
+            return "Pink"
+        case .orange:
+            return "Orange"
+        case .green:
+            return "Green"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .system:
+            return .accentColor
+        case .blue:
+            return Color(red: 0.039, green: 0.518, blue: 1.0)
+        case .purple:
+            return .purple
+        case .pink:
+            return .pink
+        case .orange:
+            return .orange
+        case .green:
+            return .green
+        }
+    }
+}
+
+enum GlowColorPreset: String, CaseIterable, Identifiable, Sendable {
+    case red
+    case orange
+    case yellow
+    case green
+    case cyan
+    case blue
+    case purple
+    case pink
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .red:
+            return "Red"
+        case .orange:
+            return "Orange"
+        case .yellow:
+            return "Amber"
+        case .green:
+            return "Green"
+        case .cyan:
+            return "Cyan"
+        case .blue:
+            return "Blue"
+        case .purple:
+            return "Purple"
+        case .pink:
+            return "Pink"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .red:
+            return .red
+        case .orange:
+            return .orange
+        case .yellow:
+            return .yellow
+        case .green:
+            return .green
+        case .cyan:
+            return .cyan
+        case .blue:
+            return Color(red: 0.039, green: 0.518, blue: 1.0)
+        case .purple:
+            return .purple
+        case .pink:
+            return .pink
+        }
+    }
+}
+
+enum ShelfTransferMode: String, CaseIterable, Identifiable, Sendable {
+    case copy
+    case move
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .copy:
+            return "Copy"
+        case .move:
+            return "Move"
+        }
+    }
+}
+
+nonisolated enum ClipboardItemCategory: String, CaseIterable, Codable, Sendable {
+    case text
+    case link
+    case image
+    case doc
+
+    var displayName: String {
+        switch self {
+        case .text:
+            return "Text"
+        case .link:
+            return "Link"
+        case .image:
+            return "Image"
+        case .doc:
+            return "Doc"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .text:
+            return "text.alignleft"
+        case .link:
+            return "link"
+        case .image:
+            return "photo"
+        case .doc:
+            return "doc"
+        }
+    }
+}
+
+enum ClipboardFilter: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case text
+    case link
+    case image
+    case doc
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .all:
+            return "All"
+        case .text:
+            return "Text"
+        case .link:
+            return "Link"
+        case .image:
+            return "Image"
+        case .doc:
+            return "Doc"
+        }
+    }
+
+    func matches(_ category: ClipboardItemCategory) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .text:
+            return category == .text
+        case .link:
+            return category == .link
+        case .image:
+            return category == .image
+        case .doc:
+            return category == .doc
+        }
+    }
+}
+
+enum ClipboardViewMode: String, CaseIterable, Identifiable, Sendable {
+    case list
+    case grid
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .list:
+            return "List"
+        case .grid:
+            return "Grid"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .list:
+            return "list.bullet"
+        case .grid:
+            return "square.grid.2x2"
+        }
+    }
+}
