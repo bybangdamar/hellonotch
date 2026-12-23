@@ -36,6 +36,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("enableTeleprompter") var enableTeleprompter: Bool = true
     @AppStorage("enablePrayerTimes") var enablePrayerTimes: Bool = true
     @AppStorage("enableBattery") var enableBattery: Bool = true
+    @AppStorage("enableCaffeine") var enableCaffeine: Bool = true
 
     // MARK: - Module Order
     @AppStorage("moduleOrderRaw") var moduleOrderRaw: String = NotchModule.defaultOrder.map(\.rawValue).joined(separator: ",")
@@ -76,6 +77,14 @@ final class AppSettings: ObservableObject {
     @AppStorage("batteryLowAlertThreshold") var batteryLowAlertThreshold: Int = 20
     @AppStorage("batteryFullAlertEnabled") var batteryFullAlertEnabled: Bool = true
     @AppStorage("batteryFullAlertThreshold") var batteryFullAlertThreshold: Int = 80
+
+    // MARK: - Caffeine
+    @AppStorage("caffeineShowCollapsedIndicator") var caffeineShowCollapsedIndicator: Bool = true
+    @AppStorage("caffeineDefaultDuration") var caffeineDefaultDuration: CaffeineDuration = .h1
+    @AppStorage("caffeineNotificationAlert") var caffeineNotificationAlert: Bool = true
+    @AppStorage("caffeineNotificationSound") var caffeineNotificationSound: Bool = true
+    @AppStorage("caffeineShowNotchGlow") var caffeineShowNotchGlow: Bool = true
+    @AppStorage("caffeineGlowColor") var caffeineGlowColor: GlowColorPreset = .orange
 
     // MARK: - Mirror
     @AppStorage("mirrorHorizontalFlip") var mirrorHorizontalFlip: Bool = true
@@ -135,15 +144,13 @@ final class AppSettings: ObservableObject {
     }
 
     func leftSideModules(from modules: [NotchModule]) -> [NotchModule] {
-        let clamped = max(0, min(5, leftMenuCount))
-        let minLeftForRightLimit = max(0, modules.count - 5)
-        let splitIndex = max(clamped, minLeftForRightLimit)
-        return Array(modules.prefix(min(5, splitIndex)))
+        let clamped = max(0, min(modules.count, leftMenuCount))
+        return Array(modules.prefix(clamped))
     }
 
     func rightSideModules(from modules: [NotchModule]) -> [NotchModule] {
         let leftCount = leftSideModules(from: modules).count
-        return Array(modules.dropFirst(leftCount).prefix(5))
+        return Array(modules.dropFirst(leftCount))
     }
 
     var enabledModules: [NotchModule] {
@@ -168,6 +175,8 @@ final class AppSettings: ObservableObject {
             return enablePrayerTimes
         case .battery:
             return enableBattery
+        case .caffeine:
+            return enableCaffeine
         }
     }
 
@@ -189,6 +198,8 @@ final class AppSettings: ObservableObject {
             enablePrayerTimes = enabled
         case .battery:
             enableBattery = enabled
+        case .caffeine:
+            enableCaffeine = enabled
         }
     }
 

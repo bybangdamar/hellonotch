@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var teleprompterStore = TeleprompterStore(settings: settings)
     private(set) lazy var prayerTimesStore = PrayerTimesStore(settings: settings)
     private(set) lazy var batteryManager = BatteryManager(settings: settings)
+    private(set) lazy var caffeineManager = CaffeineManager(settings: settings)
     private(set) lazy var updaterController = UpdaterController()
     private(set) lazy var mirrorPopOutController = MirrorPopOutWindowController(
         cameraManager: mirrorCameraManager,
@@ -60,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             teleprompterStore: teleprompterStore,
             prayerTimesStore: prayerTimesStore,
             batteryManager: batteryManager,
+            caffeineManager: caffeineManager,
             onOpenMirrorPopOut: { [weak self] in
                 self?.mirrorPopOutController.open()
             },
@@ -107,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         teleprompterStore.stopAll()
         prayerTimesStore.stopMonitoring()
         batteryManager.stopMonitoring()
+        caffeineManager.deactivate()
         notchWindowController?.tearDown()
     }
 

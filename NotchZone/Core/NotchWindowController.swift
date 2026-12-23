@@ -20,6 +20,7 @@ final class NotchWindowController {
     private let teleprompterStore: TeleprompterStore
     private let prayerTimesStore: PrayerTimesStore
     private let batteryManager: BatteryManager
+    private let caffeineManager: CaffeineManager
     private let onOpenMirrorPopOut: () -> Void
     private let onCloseMirrorPopOut: () -> Void
     private let onOpenTeleprompterPopOut: () -> Void
@@ -42,6 +43,7 @@ final class NotchWindowController {
         teleprompterStore: TeleprompterStore,
         prayerTimesStore: PrayerTimesStore,
         batteryManager: BatteryManager,
+        caffeineManager: CaffeineManager,
         onOpenMirrorPopOut: @escaping () -> Void,
         onCloseMirrorPopOut: @escaping () -> Void,
         onOpenTeleprompterPopOut: @escaping () -> Void,
@@ -58,6 +60,7 @@ final class NotchWindowController {
         self.teleprompterStore = teleprompterStore
         self.prayerTimesStore = prayerTimesStore
         self.batteryManager = batteryManager
+        self.caffeineManager = caffeineManager
         self.onOpenMirrorPopOut = onOpenMirrorPopOut
         self.onCloseMirrorPopOut = onCloseMirrorPopOut
         self.onOpenTeleprompterPopOut = onOpenTeleprompterPopOut
@@ -149,6 +152,7 @@ final class NotchWindowController {
             teleprompterStore: teleprompterStore,
             prayerTimesStore: prayerTimesStore,
             batteryManager: batteryManager,
+            caffeineManager: caffeineManager,
             onOpenMirrorPopOut: onOpenMirrorPopOut,
             onCloseMirrorPopOut: onCloseMirrorPopOut,
             onOpenTeleprompterPopOut: onOpenTeleprompterPopOut,

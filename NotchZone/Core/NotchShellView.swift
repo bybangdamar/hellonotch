@@ -96,6 +96,7 @@ struct NotchShellView: View {
     @ObservedObject var teleprompterStore: TeleprompterStore
     @ObservedObject var prayerTimesStore: PrayerTimesStore
     @ObservedObject var batteryManager: BatteryManager
+    @ObservedObject var caffeineManager: CaffeineManager
     let onOpenMirrorPopOut: () -> Void
     let onCloseMirrorPopOut: () -> Void
     let onOpenTeleprompterPopOut: () -> Void
@@ -108,6 +109,16 @@ struct NotchShellView: View {
     private var expandedSize: CGSize {
         let base = settings.notchSize.expandedSize
         let extraTop: CGFloat = state.metrics.hasPhysicalNotch ? state.metrics.topSafeHeight : 0
+        if state.metrics.hasPhysicalNotch {
+            let layout = NotchLayout.computeWingLayout(
+                enabledModules: enabledModules,
+                preferredLeftCount: settings.leftMenuCount,
+                physicalNotchWidth: state.metrics.collapsedSize.width,
+                minimumExpandedWidth: base.width,
+                screenWidth: state.metrics.screenFrame.width
+            )
+            return CGSize(width: max(base.width, layout.totalBarWidth), height: base.height + extraTop)
+        }
         return CGSize(width: base.width, height: base.height + extraTop)
     }
 
@@ -220,6 +231,30 @@ struct NotchShellView: View {
                 iconColor: color,
                 label: batteryManager.isCharging ? "Charging" : "Battery",
                 value: "\(batteryManager.percentage)%",
+                valueColor: .white.opacity(0.95)
+            )
+        }
+        if settings.enableCaffeine,
+           settings.caffeineShowCollapsedIndicator,
+           caffeineManager.isComplete {
+            let color = settings.caffeineGlowColor.color
+            return CollapsedStatusInfo(
+                icon: "cup.and.saucer.fill",
+                iconColor: color,
+                label: "Awake",
+                value: "Done",
+                valueColor: color
+            )
+        }
+        if settings.enableCaffeine,
+           settings.caffeineShowCollapsedIndicator,
+           caffeineManager.isActive {
+            let color = settings.caffeineGlowColor.color
+            return CollapsedStatusInfo(
+                icon: "cup.and.saucer.fill",
+                iconColor: color,
+                label: "Awake",
+                value: caffeineManager.formattedCountdown(),
                 valueColor: .white.opacity(0.95)
             )
         }
@@ -346,11 +381,14 @@ struct NotchShellView: View {
             )
             .animation(.spring(response: 0.24, dampingFraction: 0.72), value: state.isPeeking)
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: settings.notchSize)
+            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: enabledModules.count)
+            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: settings.leftMenuCount)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isAnyTimerRunning)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isBreakPromptDue)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isCountdownComplete)
             .animation(.easeInOut(duration: 0.25), value: hydrationStore.isReminderDue)
             .animation(.easeInOut(duration: 0.25), value: prayerTimesStore.isReminderGlowActive)
+            .animation(.easeInOut(duration: 0.25), value: caffeineManager.isComplete)
             .onDrop(of: [.fileURL], isTargeted: $isShellDropTargeted) { providers in
                 handleShellDrop(providers: providers)
             }
@@ -402,6 +440,7 @@ struct NotchShellView: View {
             }
             .onChange(of: settings.enablePrayerTimes) { _, _ in ensureActiveModuleEnabled() }
             .onChange(of: settings.enableBattery) { _, _ in ensureActiveModuleEnabled() }
+            .onChange(of: settings.enableCaffeine) { _, _ in ensureActiveModuleEnabled() }
 
             Spacer(minLength: 0)
         }
@@ -453,8 +492,12 @@ struct NotchShellView: View {
         settings.enableBattery && settings.batteryShowNotchGlow && batteryManager.activeAlert != nil
     }
 
+    private var isCaffeineGlowActive: Bool {
+        settings.enableCaffeine && settings.caffeineShowNotchGlow && caffeineManager.isComplete
+    }
+
     private var isAnyGlowActive: Bool {
-        isHydrationGlowActive || isPrayerGlowActive || isTimersGlowActive || isBatteryGlowActive
+        isHydrationGlowActive || isPrayerGlowActive || isTimersGlowActive || isBatteryGlowActive || isCaffeineGlowActive
     }
 
     private func ensureActiveModuleEnabled() {
@@ -502,6 +545,9 @@ struct NotchShellView: View {
         if isPrayerGlowActive {
             return settings.prayerGlowColor.color.opacity(intensity)
         }
+        if isCaffeineGlowActive {
+            return settings.caffeineGlowColor.color.opacity(intensity)
+        }
         if isBatteryGlowActive {
             switch batteryManager.activeAlert {
             case .lowBattery(let pct):
@@ -546,11 +592,21 @@ struct NotchShellView: View {
                     // Right wing: timer / time / status detail only
                     HStack(spacing: 4) {
                         if let status {
-                            Text(status.value)
-                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(status.valueColor)
-                                .lineLimit(1)
+                            if status.icon == "cup.and.saucer.fill" && caffeineManager.isActive {
+                                TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                                    Text(caffeineManager.formattedCountdown(at: context.date))
+                                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white.opacity(0.95))
+                                        .lineLimit(1)
+                                }
+                            } else {
+                                Text(status.value)
+                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(status.valueColor)
+                                    .lineLimit(1)
+                            }
                         } else if showShelf {
                             Text("\(shelfStore.items.count)")
                                 .font(.system(size: 10.5, weight: .semibold, design: .rounded))
@@ -653,6 +709,11 @@ struct NotchShellView: View {
                             manager: batteryManager,
                             settings: settings
                         )
+                    case .caffeine:
+                        CaffeineView(
+                            manager: caffeineManager,
+                            settings: settings
+                        )
                     }
                 }
             }
@@ -665,14 +726,32 @@ struct NotchShellView: View {
     private var navigationBar: some View {
         Group {
             if state.metrics.hasPhysicalNotch {
-                let leftModules = settings.leftSideModules(from: enabledModules)
-                let rightModules = settings.rightSideModules(from: enabledModules)
+                let layout = NotchLayout.computeWingLayout(
+                    enabledModules: enabledModules,
+                    preferredLeftCount: settings.leftMenuCount,
+                    physicalNotchWidth: state.metrics.collapsedSize.width,
+                    minimumExpandedWidth: settings.notchSize.expandedSize.width,
+                    screenWidth: state.metrics.screenFrame.width
+                )
 
                 HStack(spacing: 0) {
-                    // Left wing: up to 5 module buttons
-                    HStack(spacing: 2) {
-                        ForEach(leftModules) { module in
-                            moduleNavButton(for: module, compact: true)
+                    // Left wing: dynamic auto-width with scroll fallback
+                    Group {
+                        if layout.needsScrolling {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: layout.itemSpacing) {
+                                    ForEach(layout.leftItems) { module in
+                                        moduleNavButton(for: module, compact: true)
+                                    }
+                                }
+                            }
+                            .scrollIndicators(.hidden)
+                        } else {
+                            HStack(spacing: layout.itemSpacing) {
+                                ForEach(layout.leftItems) { module in
+                                    moduleNavButton(for: module, compact: true)
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -681,10 +760,21 @@ struct NotchShellView: View {
                     Spacer()
                         .frame(width: state.metrics.collapsedSize.width)
 
-                    // Right wing: remaining module buttons + Settings button
-                    HStack(spacing: 2) {
-                        ForEach(rightModules) { module in
-                            moduleNavButton(for: module, compact: true)
+                    // Right wing: dynamic auto-width + pinned Settings button
+                    HStack(spacing: layout.itemSpacing) {
+                        if layout.needsScrolling {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: layout.itemSpacing) {
+                                    ForEach(layout.rightItems) { module in
+                                        moduleNavButton(for: module, compact: true)
+                                    }
+                                }
+                            }
+                            .scrollIndicators(.hidden)
+                        } else {
+                            ForEach(layout.rightItems) { module in
+                                moduleNavButton(for: module, compact: true)
+                            }
                         }
 
                         Button(action: onOpenPreferences) {
@@ -698,6 +788,7 @@ struct NotchShellView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                .animation(.spring(response: 0.32, dampingFraction: 0.82), value: layout.wingWidth)
             } else {
                 HStack(spacing: 6) {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -766,6 +857,10 @@ struct NotchShellView: View {
                     }()
                     Circle()
                         .fill(dotColor)
+                        .frame(width: 4.5, height: 4.5)
+                } else if module == .caffeine && caffeineManager.isActive {
+                    Circle()
+                        .fill(Color.orange)
                         .frame(width: 4.5, height: 4.5)
                 }
             }

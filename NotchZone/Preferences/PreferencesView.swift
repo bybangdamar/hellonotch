@@ -13,11 +13,12 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
     case teleprompter
     case mirror
     case battery
+    case caffeine
     case permissions
     case about
 
     static let moduleSections: [PreferencesSection] = [
-        .dropzone, .clipboard, .timers, .prayerTimes, .hydration, .teleprompter, .mirror, .battery
+        .dropzone, .clipboard, .timers, .prayerTimes, .hydration, .teleprompter, .mirror, .caffeine, .battery
     ]
 
     var id: String { rawValue }
@@ -44,6 +45,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "Prayer Times"
         case .battery:
             return "Battery"
+        case .caffeine:
+            return "Caffeine"
         case .permissions:
             return "Permissions"
         case .about:
@@ -73,6 +76,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "moon.stars.fill"
         case .battery:
             return "battery.100percent"
+        case .caffeine:
+            return "cup.and.saucer.fill"
         case .permissions:
             return "lock.shield.fill"
         case .about:
@@ -102,6 +107,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "Offline astronomical prayer schedule and city picker"
         case .battery:
             return "Real-time battery monitor, metrics, and smart charge alerts"
+        case .caffeine:
+            return "Keep your Mac awake with native power assertions"
         case .permissions:
             return "Review and grant macOS permissions used by NotchZone"
         case .about:
@@ -131,6 +138,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return .green
         case .battery:
             return .yellow
+        case .caffeine:
+            return .orange
         case .permissions:
             return .blue
         case .about:
@@ -153,11 +162,11 @@ struct PreferencesView: View {
             Divider()
             detailPane
         }
-        .frame(width: 720, height: 520)
+        .frame(width: 720, height: 580)
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             SidebarRowButton(
                 section: .general,
                 isSelected: selectedSection == .general,
@@ -166,7 +175,7 @@ struct PreferencesView: View {
             ) {
                 select(.general)
             }
-            .padding(.top, 14)
+            .padding(.top, 12)
 
             SidebarRowButton(
                 section: .modules,
@@ -181,25 +190,27 @@ struct PreferencesView: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 10)
-                .padding(.top, 10)
+                .padding(.top, 8)
                 .padding(.bottom, 2)
 
-            ForEach(PreferencesSection.moduleSections) { section in
-                SidebarRowButton(
-                    section: section,
-                    isSelected: selectedSection == section,
-                    accentColor: settings.accentColor.color,
-                    isDisabledModule: isModuleDisabled(section)
-                ) {
-                    select(section)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(PreferencesSection.moduleSections) { section in
+                        SidebarRowButton(
+                            section: section,
+                            isSelected: selectedSection == section,
+                            accentColor: settings.accentColor.color,
+                            isDisabledModule: isModuleDisabled(section)
+                        ) {
+                            select(section)
+                        }
+                    }
                 }
             }
 
-            Spacer()
-
             Divider()
                 .padding(.horizontal, 8)
-                .padding(.bottom, 4)
+                .padding(.vertical, 4)
 
             SidebarRowButton(
                 section: .permissions,
@@ -274,6 +285,8 @@ struct PreferencesView: View {
                     PrayerTimesModulePreferencesView(settings: settings, store: prayerTimesStore)
                 case .battery:
                     BatteryModulePreferencesView(settings: settings)
+                case .caffeine:
+                    CaffeineModulePreferencesView(settings: settings)
                 case .permissions:
                     PermissionsPreferencesView()
                 case .about:
@@ -310,6 +323,8 @@ struct PreferencesView: View {
             return !settings.enablePrayerTimes
         case .battery:
             return !settings.enableBattery
+        case .caffeine:
+            return !settings.enableCaffeine
         default:
             return false
         }

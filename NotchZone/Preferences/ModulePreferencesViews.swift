@@ -678,7 +678,7 @@ struct ModulesOrderPreferencesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Drag modules freely within or across Left and Right sides (max 5 per side). Settings stays pinned on the right.")
+            Text("Drag modules freely within or across Left and Right sides. Settings stays pinned on the right.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
@@ -881,7 +881,7 @@ struct ModulesOrderPreferencesView: View {
     }
 
     private func persistOrder() {
-        settings.leftMenuCount = min(5, leftModules.count)
+        settings.leftMenuCount = leftModules.count
         settings.updateModuleOrder(leftModules + rightModules)
     }
 }
@@ -902,12 +902,6 @@ private struct ModuleOrderDropDelegate: DropDelegate {
         let sourceIsLeft = leftModules.contains(dragged)
         let sourceIsRight = rightModules.contains(dragged)
         guard sourceIsLeft || sourceIsRight else { return }
-
-        // Enforce max 5 per side when moving across groups
-        if sourceIsLeft != targetIsLeft {
-            let targetCount = targetIsLeft ? leftModules.count : rightModules.count
-            guard targetCount < 5 else { return }
-        }
 
         withAnimation(.easeInOut(duration: 0.12)) {
             hoveredContainerIsLeft = targetIsLeft
@@ -1067,4 +1061,48 @@ private func glowColorPicker(_ title: String, selection: Binding<GlowColorPreset
         }
     }
     .pickerStyle(.menu)
+}
+
+
+struct CaffeineModulePreferencesView: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section("Module") {
+                Toggle("Enable Caffeine", isOn: $settings.enableCaffeine)
+                    .pointerOnHover()
+            }
+
+            if settings.enableCaffeine {
+                Section("Defaults") {
+                    HStack {
+                        Text("Default Duration")
+                        Spacer()
+                        PreferencesSegmentedControl(
+                            options: Array(CaffeineDuration.allCases),
+                            selection: settings.caffeineDefaultDuration,
+                            title: \.label
+                        ) { settings.caffeineDefaultDuration = $0 }
+                    }
+                }
+
+                Section("Notifications & Display") {
+                    Toggle("Notification Alert", isOn: $settings.caffeineNotificationAlert)
+                        .pointerOnHover()
+                    Toggle("Notification Sound", isOn: $settings.caffeineNotificationSound)
+                        .pointerOnHover()
+                    Toggle("Show Glow on Reminder", isOn: $settings.caffeineShowNotchGlow)
+                        .pointerOnHover()
+                    if settings.caffeineShowNotchGlow {
+                        glowColorPicker("Glow Color", selection: $settings.caffeineGlowColor)
+                    }
+                    Toggle("Show on Collapse", isOn: $settings.caffeineShowCollapsedIndicator)
+                        .pointerOnHover()
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.horizontal, 6)
+    }
 }
