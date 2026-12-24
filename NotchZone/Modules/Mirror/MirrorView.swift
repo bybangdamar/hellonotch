@@ -1,9 +1,12 @@
+import AVFoundation
 import Foundation
 import SwiftUI
 
 struct MirrorView: View {
     @ObservedObject var cameraManager: MirrorCameraManager
     @ObservedObject var settings: AppSettings
+    @ObservedObject private var permissions = PermissionsManager.shared
+    @State private var didDismissPermissionPrompt = false
     let onPopOut: () -> Void
     let onClosePopOut: () -> Void
 
@@ -34,7 +37,32 @@ struct MirrorView: View {
 
     @ViewBuilder
     private var content: some View {
-        if cameraManager.isPopOutOpen {
+        if !permissions.isCameraGranted && !didDismissPermissionPrompt {
+            NotchCompletionView(
+                icon: "camera",
+                tint: .white,
+                title: "Camera Required",
+                subtitlePrefix: "Grant permission in macOS to preview ",
+                subtitleHighlight: "Mirror",
+                subtitleSuffix: ".",
+                primaryTitle: "Grant Access",
+                primaryForeground: .black,
+                primaryAction: {
+                    if permissions.isCameraNotDetermined {
+                        permissions.requestCamera { granted in
+                            if granted {
+                                cameraManager.refreshAuthorizationStatus()
+                            }
+                        }
+                    } else {
+                        permissions.openCameraSettings()
+                    }
+                },
+                dismissAction: {
+                    didDismissPermissionPrompt = true
+                }
+            )
+        } else if cameraManager.isPopOutOpen {
             VStack(spacing: 10) {
                 Image(systemName: "macwindow")
                     .font(.system(size: 26, weight: .light))
@@ -227,56 +255,147 @@ struct MirrorView: View {
     }
 
     private var overlayControls: some View {
-        VStack {
-            HStack {
-                Spacer()
-                HStack(spacing: 6) {
-                    Button {
-                        cameraManager.setNotchMirrorActive(false)
-                    } label: {
-                        Image(systemName: "video.slash.fill")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(HoverCircleIconButtonStyle(
-                        normalBackground: Color.black.opacity(0.60),
-                        hoverBackground: Color.red.opacity(0.72)
-                    ))
-                    .help("Turn Off Camera")
-
-                    Button {
-                        settings.mirrorHorizontalFlip.toggle()
-                    } label: {
-                        Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(settings.mirrorHorizontalFlip ? settings.accentColor.color : .white)
-                            .frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(HoverCircleIconButtonStyle(
-                        normalBackground: Color.black.opacity(0.60),
-                        hoverBackground: Color.white.opacity(0.24)
-                    ))
-                    .help("Toggle horizontal mirroring")
-
-                    Button {
-                        cameraManager.setNotchMirrorActive(false)
-                        onPopOut()
-                    } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(HoverCircleIconButtonStyle(
-                        normalBackground: Color.black.opacity(0.60),
-                        hoverBackground: Color.white.opacity(0.24)
-                    ))
-                    .help("Pop Out")
-                }
-                .padding(8)
+        MirrorActiveOverlay(
+            cameraManager: cameraManager,
+            settings: settings,
+            isPopOut: false,
+            onTogglePopOut: {
+                cameraManager.setNotchMirrorActive(false)
+                onPopOut()
+            },
+            onStopCamera: {
+                cameraManager.setNotchMirrorActive(false)
             }
-            Spacer()
+        )
+    }
+}
+
+struct MirrorActiveOverlay: View {
+    @ObservedObject var cameraManager: MirrorCameraManager
+    @ObservedObject var settings: AppSettings
+    let isPopOut: Bool
+    let onTogglePopOut: () -> Void
+    let onStopCamera: () -> Void
+
+    private var activeCameraName: String {
+        if let id = cameraManager.selectedCameraID,
+           let device = cameraManager.availableCameras.first(where: { $0.uniqueID == id }) {
+            return device.localizedName
         }
+        return cameraManager.availableCameras.first?.localizedName ?? "Camera"
+    }
+
+    private var shortCameraName: String {
+        activeCameraName
+            .replacingOccurrences(of: " Camera", with: "")
+            .replacingOccurrences(of: " HD", with: "")
+    }
+
+    var body: some View {
+        VStack {
+            Spacer()
+
+            HStack(spacing: isPopOut ? 10 : 8) {
+                Menu {
+                    ForEach(cameraManager.availableCameras, id: \.uniqueID) { device in
+                        Button {
+                            cameraManager.selectCamera(id: device.uniqueID)
+                        } label: {
+                            HStack {
+                                Text(device.localizedName)
+                                if cameraManager.selectedCameraID == device.uniqueID {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "camera")
+                            .font(.system(size: isPopOut ? 12 : 11, weight: .medium))
+                        Text(shortCameraName)
+                            .font(.system(size: isPopOut ? 12 : 11, weight: .medium))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: isPopOut ? 10 : 9, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.leading, 4)
+                    .padding(.trailing, 4)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Switch Camera")
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: 1, height: isPopOut ? 18 : 15)
+
+                Button {
+                    settings.mirrorHorizontalFlip.toggle()
+                } label: {
+                    Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                        .font(.system(size: isPopOut ? 12 : 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: settings.mirrorHorizontalFlip
+                        ? Color(red: 0.039, green: 0.518, blue: 1.0)
+                        : Color.white.opacity(0.12),
+                    hoverBackground: settings.mirrorHorizontalFlip
+                        ? Color(red: 0.039, green: 0.518, blue: 1.0).opacity(0.85)
+                        : Color.white.opacity(0.22)
+                ))
+                .help("Toggle horizontal mirroring")
+
+                Button {
+                    onTogglePopOut()
+                } label: {
+                    Image(systemName: isPopOut
+                        ? "arrow.down.right.and.arrow.up.left"
+                        : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: isPopOut ? 11.5 : 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color.white.opacity(0.12),
+                    hoverBackground: Color.white.opacity(0.22)
+                ))
+                .help(isPopOut ? "Close Pop Out" : "Pop Out")
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: 1, height: isPopOut ? 18 : 15)
+
+                Button {
+                    onStopCamera()
+                } label: {
+                    Image(systemName: "video.slash")
+                        .font(.system(size: isPopOut ? 12 : 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color(red: 0.85, green: 0.24, blue: 0.30),
+                    hoverBackground: Color(red: 0.92, green: 0.29, blue: 0.35)
+                ))
+                .help("Turn Off Camera")
+            }
+            .padding(.horizontal, isPopOut ? 12 : 10)
+            .padding(.vertical, isPopOut ? 7 : 5)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(Color.black.opacity(0.68))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+            )
+        }
+        .padding(isPopOut ? 14 : 10)
     }
 }

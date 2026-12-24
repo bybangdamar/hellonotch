@@ -14,6 +14,8 @@ final class MirrorCameraManager: ObservableObject {
     @Published private(set) var authorizationState: CameraAuthorizationState = .unknown
     @Published private(set) var session: AVCaptureSession?
     @Published private(set) var isSessionActive = false
+    @Published private(set) var availableCameras: [AVCaptureDevice] = []
+    @Published private(set) var selectedCameraID: String?
 
     @Published private(set) var isPopOutOpen = false
     private let sessionQueue = DispatchQueue(label: "com.damar.NotchZone.mirrorCamera")
@@ -120,10 +122,40 @@ final class MirrorCameraManager: ObservableObject {
         }
     }
 
+    func refreshAvailableCameras() {
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
+            mediaType: .video,
+            position: .unspecified
+        )
+        let devices = discovery.devices
+        availableCameras = devices
+        if selectedCameraID == nil || !devices.contains(where: { $0.uniqueID == selectedCameraID }) {
+            selectedCameraID = AVCaptureDevice.default(for: .video)?.uniqueID ?? devices.first?.uniqueID
+        }
+    }
+
+    func selectCamera(id: String) {
+        guard selectedCameraID != id else { return }
+        selectedCameraID = id
+        guard isSessionActive else { return }
+        stopAndReleaseSession()
+        startSessionIfNeeded()
+    }
+
     private func startSessionIfNeeded() {
         guard shouldRunSession, session == nil else { return }
+        refreshAvailableCameras()
 
-        guard let device = AVCaptureDevice.default(for: .video),
+        let device: AVCaptureDevice? = {
+            if let id = selectedCameraID,
+               let matched = availableCameras.first(where: { $0.uniqueID == id }) {
+                return matched
+            }
+            return AVCaptureDevice.default(for: .video) ?? availableCameras.first
+        }()
+
+        guard let device,
               let input = try? AVCaptureDeviceInput(device: device) else {
             authorizationState = .unavailable
             return

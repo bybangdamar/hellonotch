@@ -79,7 +79,16 @@ private struct MirrorPopOutContentView: View {
             Color.black
 
             if let session = cameraManager.session {
-                MirrorPreviewView(session: session, isMirrored: settings.mirrorHorizontalFlip)
+                ZStack {
+                    MirrorPreviewView(session: session, isMirrored: settings.mirrorHorizontalFlip)
+                    MirrorActiveOverlay(
+                        cameraManager: cameraManager,
+                        settings: settings,
+                        isPopOut: true,
+                        onTogglePopOut: { onClose() },
+                        onStopCamera: { onClose() }
+                    )
+                }
             } else if cameraManager.authorizationState == .denied {
                 VStack(spacing: 12) {
                     Image(systemName: "camera.metering.unknown")

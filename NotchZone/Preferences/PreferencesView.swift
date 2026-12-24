@@ -373,6 +373,7 @@ private struct SidebarRowButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointerOnHover()
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.12)) {
                 isHovered = hovering

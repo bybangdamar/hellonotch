@@ -151,60 +151,70 @@ struct NotchShellView: View {
     }
 
     private var activeCollapsedStatus: CollapsedStatusInfo? {
+        let whiteText = Color.white.opacity(0.95)
+
         if isHydrationGlowActive {
-            let color = settings.hydrationGlowColor.color
             return CollapsedStatusInfo(
                 icon: "drop.fill",
-                iconColor: color,
+                iconColor: settings.hydrationGlowColor.color,
                 label: "Drink",
-                value: "Now",
-                valueColor: color
+                value: "Drink Up",
+                valueColor: whiteText
+            )
+        }
+        if isPrayerGlowActive {
+            return CollapsedStatusInfo(
+                icon: "moon.stars.fill",
+                iconColor: settings.prayerGlowColor.color,
+                label: "Shalat",
+                value: "Prayer Time",
+                valueColor: whiteText
             )
         }
         if settings.enableTimers && settings.timersShowCollapsedCountdown {
             if timersStore.isBreakPromptDue {
                 return CollapsedStatusInfo(
                     icon: "cup.and.saucer.fill",
-                    iconColor: .orange,
+                    iconColor: settings.timersPomodoroGlowColor.color,
                     label: "Break",
-                    value: "Now",
-                    valueColor: .orange
+                    value: "Break Time",
+                    valueColor: whiteText
                 )
             }
             if timersStore.isCountdownComplete {
                 return CollapsedStatusInfo(
                     icon: "timer",
-                    iconColor: .orange,
+                    iconColor: settings.timersCountdownGlowColor.color,
                     label: "Timer",
-                    value: "Done",
-                    valueColor: .orange
+                    value: "Time's Up",
+                    valueColor: whiteText
                 )
             }
             if timersStore.isRunning {
                 return CollapsedStatusInfo(
                     icon: timersStore.isBreakMode ? "cup.and.saucer.fill" : "timer",
-                    iconColor: timersStore.isBreakMode ? .orange : settings.accentColor.color,
+                    iconColor: settings.timersPomodoroGlowColor.color,
                     label: timersStore.isBreakMode ? "Break" : "Pomodoro",
                     value: timersStore.formattedRemaining,
-                    valueColor: .white.opacity(0.95)
+                    valueColor: whiteText
                 )
             }
             if timersStore.isCountdownRunning {
                 return CollapsedStatusInfo(
                     icon: "timer",
-                    iconColor: settings.accentColor.color,
+                    iconColor: settings.timersCountdownGlowColor.color,
                     label: "Timer",
                     value: timersStore.formattedCountdownRemaining,
-                    valueColor: .white.opacity(0.95)
+                    valueColor: whiteText
                 )
             }
             if timersStore.isStopwatchRunning {
                 return CollapsedStatusInfo(
                     icon: "stopwatch.fill",
-                    iconColor: settings.accentColor.color,
+                    iconColor: settings.timersStopwatchGlowColor.color,
                     label: "Stopwatch",
                     value: TimersStore.formatMMSS(timersStore.stopwatchElapsed),
-                    valueColor: .white.opacity(0.95)
+                    valueColor: whiteText
                 )
             }
         }
@@ -220,42 +230,48 @@ struct NotchShellView: View {
             let color: Color
             if batteryManager.percentage < 5 {
                 color = .red
-            } else if batteryManager.percentage <= settings.batteryLowAlertThreshold {
+            } else if isBatteryLow {
                 color = settings.batteryLowGlowColor.color
             } else {
                 color = settings.batteryFullGlowColor.color
             }
-            let icon = batteryManager.isCharging ? "battery.100percent.bolt" : "battery.75percent"
+            let icon = batteryManager.isCharging ? "battery.100percent.bolt" : (isBatteryLow ? "battery.25" : "battery.100percent")
+            let valueText: String
+            if case .lowBattery = batteryManager.activeAlert {
+                valueText = "Low Battery"
+            } else if case .chargeLimitReached = batteryManager.activeAlert {
+                valueText = "Fully Charged"
+            } else {
+                valueText = "\(batteryManager.percentage)%"
+            }
             return CollapsedStatusInfo(
                 icon: icon,
                 iconColor: color,
                 label: batteryManager.isCharging ? "Charging" : "Battery",
-                value: "\(batteryManager.percentage)%",
-                valueColor: .white.opacity(0.95)
+                value: valueText,
+                valueColor: whiteText
             )
         }
         if settings.enableCaffeine,
            settings.caffeineShowCollapsedIndicator,
            caffeineManager.isComplete {
-            let color = settings.caffeineGlowColor.color
             return CollapsedStatusInfo(
                 icon: "cup.and.saucer.fill",
-                iconColor: color,
+                iconColor: settings.caffeineGlowColor.color,
                 label: "Awake",
-                value: "Done",
-                valueColor: color
+                value: "Awake Ended",
+                valueColor: whiteText
             )
         }
         if settings.enableCaffeine,
            settings.caffeineShowCollapsedIndicator,
            caffeineManager.isActive {
-            let color = settings.caffeineGlowColor.color
             return CollapsedStatusInfo(
                 icon: "cup.and.saucer.fill",
-                iconColor: color,
+                iconColor: settings.caffeineGlowColor.color,
                 label: "Awake",
                 value: caffeineManager.formattedCountdown(),
-                valueColor: .white.opacity(0.95)
+                valueColor: whiteText
             )
         }
         if settings.enablePrayerTimes,

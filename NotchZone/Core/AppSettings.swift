@@ -53,6 +53,8 @@ final class AppSettings: ObservableObject {
     // MARK: - Clipboard
     @AppStorage("clipboardMaxLimit") var clipboardMaxLimit: Int = 30
     @AppStorage("clipboardViewMode") var clipboardViewMode: ClipboardViewMode = .list
+    @AppStorage("clipboardOCREnabled") var clipboardOCREnabled: Bool = true
+    @AppStorage("clipboardOCRSaveToHistory") var clipboardOCRSaveToHistory: Bool = true
 
     // MARK: - Timers
     @AppStorage("timersDefaultMinutes") var timersDefaultMinutes: Int = 25
@@ -73,6 +75,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("batteryFullGlowColor") var batteryFullGlowColor: GlowColorPreset = .green
     @AppStorage("batteryShowCollapsedIndicator") var batteryShowCollapsedIndicator: Bool = true
     @AppStorage("batteryShowDetailedMetrics") var batteryShowDetailedMetrics: Bool = true
+    @AppStorage("batteryShowBluetoothDevices") var batteryShowBluetoothDevices: Bool = true
     @AppStorage("batteryLowAlertEnabled") var batteryLowAlertEnabled: Bool = true
     @AppStorage("batteryLowAlertThreshold") var batteryLowAlertThreshold: Int = 20
     @AppStorage("batteryFullAlertEnabled") var batteryFullAlertEnabled: Bool = true

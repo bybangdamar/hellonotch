@@ -64,8 +64,8 @@ struct NotchAlertBanner: View {
                     .buttonStyle(HoverCapsuleButtonStyle(
                         normalBackground: tint.opacity(0.92),
                         hoverBackground: tint,
-                        normalForeground: .black,
-                        hoverForeground: .black
+                        normalForeground: .white,
+                        hoverForeground: .white
                     ))
                 }
 
@@ -110,6 +110,7 @@ struct NotchCompletionView: View {
     let subtitleHighlight: String
     let subtitleSuffix: String
     let primaryTitle: String
+    var primaryForeground: Color = .white
     let primaryAction: () -> Void
     let dismissAction: () -> Void
 
@@ -174,8 +175,8 @@ struct NotchCompletionView: View {
                     .buttonStyle(HoverCapsuleButtonStyle(
                         normalBackground: tint.opacity(0.95),
                         hoverBackground: tint,
-                        normalForeground: .black,
-                        hoverForeground: .black
+                        normalForeground: primaryForeground,
+                        hoverForeground: primaryForeground
                     ))
 
                     Button(action: dismissAction) {

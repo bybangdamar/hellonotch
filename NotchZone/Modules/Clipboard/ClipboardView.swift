@@ -122,8 +122,12 @@ struct ClipboardView: View {
                         item: item,
                         thumbnail: item.category == .image ? store.thumbnailImage(for: item) : nil,
                         isCopied: store.copiedItemID == item.id,
+                        ocrEnabled: settings.clipboardOCREnabled && item.category == .image,
+                        isOCRProcessing: store.ocrProcessingItemID == item.id,
+                        ocrFeedback: store.ocrFeedbackItemID == item.id ? store.ocrFeedbackMessage : nil,
                         accentColor: settings.accentColor.color,
                         onCopy: { store.copyToPasteboard(item) },
+                        onExtractText: { store.extractTextFromImage(item) },
                         onTogglePin: { store.togglePin(id: item.id) },
                         onRemove: { store.remove(id: item.id) }
                     )
@@ -142,8 +146,12 @@ struct ClipboardView: View {
                         item: item,
                         thumbnail: item.category == .image ? store.thumbnailImage(for: item) : nil,
                         isCopied: store.copiedItemID == item.id,
+                        ocrEnabled: settings.clipboardOCREnabled && item.category == .image,
+                        isOCRProcessing: store.ocrProcessingItemID == item.id,
+                        ocrFeedback: store.ocrFeedbackItemID == item.id ? store.ocrFeedbackMessage : nil,
                         accentColor: settings.accentColor.color,
                         onCopy: { store.copyToPasteboard(item) },
+                        onExtractText: { store.extractTextFromImage(item) },
                         onTogglePin: { store.togglePin(id: item.id) },
                         onRemove: { store.remove(id: item.id) }
                     )
@@ -158,8 +166,12 @@ private struct ClipboardRowView: View {
     let item: ClipboardItem
     let thumbnail: NSImage?
     let isCopied: Bool
+    let ocrEnabled: Bool
+    let isOCRProcessing: Bool
+    let ocrFeedback: String?
     let accentColor: Color
     let onCopy: () -> Void
+    let onExtractText: () -> Void
     let onTogglePin: () -> Void
     let onRemove: () -> Void
 
@@ -184,7 +196,19 @@ private struct ClipboardRowView: View {
 
             Spacer(minLength: 4)
 
-            if isCopied {
+            if isOCRProcessing {
+                ProgressView()
+                    .controlSize(.small)
+                    .scaleEffect(0.7)
+                    .frame(width: 18, height: 18)
+            } else if let ocrFeedback, !ocrFeedback.isEmpty {
+                Text(ocrFeedback)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(ocrFeedback == "Text copied" ? .green : .white.opacity(0.75))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill((ocrFeedback == "Text copied" ? Color.green : Color.white).opacity(0.18)))
+            } else if isCopied {
                 Text("Copied")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.white)
@@ -193,14 +217,33 @@ private struct ClipboardRowView: View {
                     .background(Capsule().fill(accentColor))
             } else if isHovered || item.isPinned {
                 HStack(spacing: 4) {
-                    Button(action: onTogglePin) {
-                        Image(systemName: item.isPinned ? "pin.fill" : "pin")
-                            .font(.system(size: 10))
-                            .foregroundStyle(item.isPinned ? accentColor : .white.opacity(0.72))
-                            .frame(width: 20, height: 20)
+                    if ocrEnabled && isHovered {
+                        Button(action: onExtractText) {
+                            Text("OCR")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                        }
+                        .buttonStyle(HoverCapsuleButtonStyle(
+                            normalBackground: Color.white.opacity(0.12),
+                            hoverBackground: accentColor.opacity(0.85),
+                            normalForeground: .white.opacity(0.92),
+                            hoverForeground: .white
+                        ))
+                        .help("Extract and copy text from image using Vision OCR")
                     }
-                    .buttonStyle(HoverCircleIconButtonStyle())
-                    .help(item.isPinned ? "Unpin item" : "Pin item")
+
+                    if isHovered || item.isPinned {
+                        Button(action: onTogglePin) {
+                            Image(systemName: item.isPinned ? "pin.fill" : "pin")
+                                .font(.system(size: 10))
+                                .foregroundStyle(item.isPinned ? accentColor : .white.opacity(0.72))
+                                .frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(HoverCircleIconButtonStyle())
+                        .help(item.isPinned ? "Unpin item" : "Pin item")
+                    }
 
                     if isHovered {
                         Button(action: onRemove) {
@@ -259,8 +302,12 @@ private struct ClipboardGridCardView: View {
     let item: ClipboardItem
     let thumbnail: NSImage?
     let isCopied: Bool
+    let ocrEnabled: Bool
+    let isOCRProcessing: Bool
+    let ocrFeedback: String?
     let accentColor: Color
     let onCopy: () -> Void
+    let onExtractText: () -> Void
     let onTogglePin: () -> Void
     let onRemove: () -> Void
 
@@ -287,14 +334,43 @@ private struct ClipboardGridCardView: View {
                         .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
                 }
 
-                HStack {
+                HStack(spacing: 4) {
                     Image(systemName: item.category.systemImage)
                         .font(.system(size: 9))
                         .foregroundStyle(.white.opacity(0.5))
-                    Text(isCopied ? "Copied" : item.secondaryText)
-                        .font(.system(size: 9.5, weight: isCopied ? .semibold : .regular))
-                        .foregroundStyle(isCopied ? accentColor : .white.opacity(0.5))
-                        .lineLimit(1)
+                    if isOCRProcessing {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else if let ocrFeedback, !ocrFeedback.isEmpty {
+                        Text(ocrFeedback)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(ocrFeedback == "Text copied" ? .green : .white.opacity(0.65))
+                            .lineLimit(1)
+                    } else {
+                        Text(isCopied ? "Copied" : item.secondaryText)
+                            .font(.system(size: 9.5, weight: isCopied ? .semibold : .regular))
+                            .foregroundStyle(isCopied ? accentColor : .white.opacity(0.5))
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 2)
+
+                    if ocrEnabled && !isOCRProcessing && ocrFeedback == nil {
+                        Button(action: onExtractText) {
+                            Text("OCR")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(HoverCapsuleButtonStyle(
+                            normalBackground: Color.white.opacity(0.12),
+                            hoverBackground: accentColor.opacity(0.85),
+                            normalForeground: .white.opacity(0.92),
+                            hoverForeground: .white
+                        ))
+                        .help("Extract and copy text from image using Vision OCR")
+                    }
                 }
             }
             .padding(8)

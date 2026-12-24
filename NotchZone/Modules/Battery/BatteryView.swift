@@ -81,34 +81,76 @@ struct BatteryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             manager.refresh()
+            manager.refreshBluetoothDevices()
         }
     }
 
-    // MARK: - Left Bento Card (Segmented Ring)
+    // MARK: - Left Bento Card (Segmented Ring + Integrated Bluetooth Devices)
 
     private var primaryBatteryCard: some View {
-        VStack(spacing: 12) {
+        let showBluetooth = settings.batteryShowBluetoothDevices && !manager.bluetoothDevices.isEmpty
+
+        return VStack(spacing: showBluetooth ? 8 : 12) {
             ZStack {
                 BatterySegmentedRingView(
                     percentage: manager.percentage,
                     color: adaptiveColor,
                     segmentCount: 24
                 )
-                .frame(width: 112, height: 112)
+                .frame(width: showBluetooth ? 86 : 112, height: showBluetooth ? 86 : 112)
+                .scaleEffect(showBluetooth ? 0.77 : 1.0)
 
                 Text("\(manager.percentage)%")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: showBluetooth ? 22 : 28, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
             }
 
             Text(manager.timeRemainingText)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: showBluetooth ? 10 : 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
+
+            if showBluetooth {
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(height: 0.75)
+                    .padding(.vertical, 1)
+
+                VStack(spacing: 6) {
+                    ForEach(manager.bluetoothDevices.prefix(2)) { device in
+                        let devColor: Color = device.batteryPercent <= 20 ? .red : (device.batteryPercent <= 40 ? .orange : .green)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(device.name)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.92))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer(minLength: 4)
+                                Text("\(device.batteryPercent)%")
+                                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white.opacity(0.65))
+                            }
+
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.14))
+                                    Capsule()
+                                        .fill(devColor)
+                                        .frame(width: max(2, geo.size.width * CGFloat(device.batteryPercent) / 100.0))
+                                }
+                            }
+                            .frame(height: 4)
+                        }
+                    }
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .padding(.vertical, 10)
+        .padding(.vertical, showBluetooth ? 8 : 10)
         .padding(.horizontal, 12)
         .background(bentoCardBackground)
     }

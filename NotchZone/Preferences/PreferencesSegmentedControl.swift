@@ -24,6 +24,7 @@ struct PreferencesSegmentedControl<Option: Hashable>: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
+        .pointerOnHover()
     }
 }
 

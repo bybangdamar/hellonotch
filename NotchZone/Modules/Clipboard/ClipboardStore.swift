@@ -6,6 +6,9 @@ import Foundation
 final class ClipboardStore: ObservableObject {
     @Published private(set) var items: [ClipboardItem] = []
     @Published var copiedItemID: UUID?
+    @Published private(set) var ocrProcessingItemID: UUID?
+    @Published private(set) var ocrFeedbackItemID: UUID?
+    @Published private(set) var ocrFeedbackMessage: String = ""
 
     private let settings: AppSettings
     private let fileManager = FileManager.default
@@ -13,6 +16,7 @@ final class ClipboardStore: ObservableObject {
     private var pollTimer: Timer?
     private var lastChangeCount: Int
     private var copiedFeedbackTask: Task<Void, Never>?
+    private var ocrFeedbackTask: Task<Void, Never>?
     private var settingsCancellable: AnyCancellable?
 
     private let privacyIgnoredTypes: Set<String> = [
@@ -96,6 +100,56 @@ final class ClipboardStore: ObservableObject {
             guard !Task.isCancelled else { return }
             if copiedItemID == item.id {
                 copiedItemID = nil
+            }
+        }
+    }
+
+    func extractTextFromImage(_ item: ClipboardItem) {
+        guard settings.clipboardOCREnabled,
+              item.category == .image,
+              ocrProcessingItemID == nil,
+              let image = thumbnailImage(for: item) else { return }
+
+        ocrProcessingItemID = item.id
+        ClipboardOCRService.extractText(from: image) { [weak self] extracted in
+            guard let self else { return }
+            self.ocrProcessingItemID = nil
+
+            guard let text = extracted, !text.isEmpty else {
+                self.showOCRFeedback(itemID: item.id, message: "No text found")
+                return
+            }
+
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            self.lastChangeCount = pasteboard.changeCount
+
+            if self.settings.clipboardOCRSaveToHistory {
+                let newEntry = ClipboardItem(
+                    category: .text,
+                    textContent: text,
+                    createdAt: Date()
+                )
+                self.items.insert(newEntry, at: 0)
+                self.prune(to: self.settings.clipboardMaxLimit)
+                self.saveHistory()
+            }
+
+            self.showOCRFeedback(itemID: item.id, message: "Text copied")
+        }
+    }
+
+    private func showOCRFeedback(itemID: UUID, message: String) {
+        ocrFeedbackItemID = itemID
+        ocrFeedbackMessage = message
+        ocrFeedbackTask?.cancel()
+        ocrFeedbackTask = Task {
+            try? await Task.sleep(for: .seconds(2.0))
+            guard !Task.isCancelled else { return }
+            if self.ocrFeedbackItemID == itemID {
+                self.ocrFeedbackItemID = nil
+                self.ocrFeedbackMessage = ""
             }
         }
     }

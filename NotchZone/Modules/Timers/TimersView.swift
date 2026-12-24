@@ -437,7 +437,7 @@ struct TimersView: View {
                     primaryButton(
                         title: store.isCountdownRunning ? "Pause" : "Resume",
                         icon: store.isCountdownRunning ? "pause.fill" : "play.fill",
-                        tint: store.isCountdownRunning ? .orange : countdownGlow
+                        tint: countdownGlow
                     ) {
                         store.startOrPauseCountdown()
                     }
@@ -518,7 +518,7 @@ struct TimersView: View {
                         primaryButton(
                             title: store.isStopwatchRunning ? "Pause" : "Resume",
                             icon: store.isStopwatchRunning ? "pause.fill" : "play.fill",
-                            tint: store.isStopwatchRunning ? .orange : stopwatchGlow
+                            tint: stopwatchGlow
                         ) {
                             store.startOrPauseStopwatch()
                         }
