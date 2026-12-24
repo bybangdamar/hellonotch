@@ -3,7 +3,7 @@
 **NotchZone** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.3-blue)
+![Version](https://img.shields.io/badge/version-1.0.3-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 

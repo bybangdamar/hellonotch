@@ -22,7 +22,7 @@ final class UpdaterController: NSObject, ObservableObject {
         self.isSparkleIntegrated = true
         self.sparkleController = SPUStandardUpdaterController(
             startingUpdater: true,
-            updaterDelegate: nil,
+            updaterDelegate: self,
             userDriverDelegate: self
         )
         self.canCheckForUpdates = sparkleController.updater.canCheckForUpdates
@@ -49,6 +49,12 @@ final class UpdaterController: NSObject, ObservableObject {
 }
 
 #if canImport(Sparkle)
+extension UpdaterController: SPUUpdaterDelegate {
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        AppDelegate.prepareForSparkleRelaunch()
+    }
+}
+
 extension UpdaterController: SPUStandardUserDriverDelegate {
     var supportsGentleScheduledUpdateReminders: Bool {
         true

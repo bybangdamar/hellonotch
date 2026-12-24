@@ -14,6 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+    static func prepareForSparkleRelaunch() {
+        allowExplicitQuit = true
+    }
+
     let settings = AppSettings.shared
     let notchState = NotchState()
     let mirrorCameraManager = MirrorCameraManager()
