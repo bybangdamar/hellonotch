@@ -5,63 +5,364 @@ struct TeleprompterView: View {
     @ObservedObject var settings: AppSettings
     let onPopOut: () -> Void
 
-    private var speedLabel: String {
-        if store.scrollSpeed < 35 { return "Slow" }
-        if store.scrollSpeed < 75 { return "Med" }
-        return "Fast"
-    }
+    @State private var hoveredScriptID: UUID?
 
     var body: some View {
         VStack(spacing: 8) {
-            if store.isEditing {
-                editorContent
-            } else {
+            switch store.viewMode {
+            case .library:
+                libraryView
+            case .editor:
+                editorView
+            case .player:
+                playerHeaderBar
                 prompterViewport
+                controlsBar
+                    .padding(.top, 2)
+                    .background(Color.black.opacity(0.92))
+                    .zIndex(1)
             }
-
-            controlsBar
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var editorContent: some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.white.opacity(0.06))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
-                )
+    // MARK: - 1. Script Library / Picker
 
-            if store.scriptText.isEmpty {
-                Text("Paste or type your script here...")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.35))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .allowsHitTesting(false)
+    private var libraryView: some View {
+        VStack(spacing: 8) {
+            // Header bar (matching Clipboard toolbar)
+            HStack(spacing: 6) {
+                Text("Teleprompter")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+
+                Spacer()
+
+                Button {
+                    store.beginNewScript()
+                } label: {
+                    Label("New", systemImage: "plus")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: settings.accentColor.color,
+                    hoverBackground: settings.accentColor.color.opacity(0.86),
+                    normalForeground: .white,
+                    hoverForeground: .white
+                ))
+                .help("Create a new script")
+
+                Button {
+                    let unpinned = store.manager.unpinnedCount
+                    guard unpinned > 0 else { return }
+                    DispatchQueue.main.async {
+                        NotchNativeAlert.confirm(
+                            title: "Clear Unpinned Scripts?",
+                            message: "Permanently removes \(unpinned) unpinned script\(unpinned == 1 ? "" : "s"). Pinned scripts will be kept.",
+                            confirmTitle: "Clear All"
+                        ) {
+                            store.clearUnpinnedScripts()
+                        }
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(store.manager.unpinnedCount == 0 ? .white.opacity(0.28) : .white.opacity(0.82))
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color.white.opacity(store.manager.unpinnedCount == 0 ? 0.04 : 0.10),
+                    hoverBackground: Color.red.opacity(0.65)
+                ))
+                .disabled(store.manager.unpinnedCount == 0)
+                .help("Clear all unpinned scripts (pinned scripts are kept)")
             }
 
-            TextEditor(text: $store.scriptText)
-                .font(.system(size: 12))
-                .foregroundStyle(.white)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+            if store.scripts.isEmpty {
+                emptyLibraryState
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 5) {
+                        ForEach(store.scripts) { script in
+                            scriptRow(script)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var emptyLibraryState: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "text.alignleft")
+                .font(.system(size: 22, weight: .light))
+                .foregroundStyle(.white.opacity(0.45))
+
+            Text("No scripts yet")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.88))
+
+            Text("Add your first script to get started")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.50))
+
+            Button {
+                store.beginNewScript()
+            } label: {
+                Label("New Script", systemImage: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+            }
+            .buttonStyle(HoverCapsuleButtonStyle(
+                normalBackground: settings.accentColor.color,
+                hoverBackground: settings.accentColor.color.opacity(0.86),
+                normalForeground: .white,
+                hoverForeground: .white
+            ))
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.04))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.6)
+                )
+        )
+    }
+
+    private func scriptRow(_ script: TeleprompterScript) -> some View {
+        let isHovered = hoveredScriptID == script.id
+
+        return HStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                Image(systemName: "text.alignleft")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+            .frame(width: 26, height: 26)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(script.displayTitle)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Text(script.previewLine)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            if isHovered || script.isPinned {
+                HStack(spacing: 4) {
+                    Button {
+                        store.togglePin(script)
+                    } label: {
+                        Image(systemName: script.isPinned ? "pin.fill" : "pin")
+                            .font(.system(size: 10))
+                            .foregroundStyle(script.isPinned ? settings.accentColor.color : .white.opacity(0.72))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(HoverCircleIconButtonStyle())
+                    .help(script.isPinned ? "Unpin script" : "Pin script")
+
+                    if isHovered {
+                        Button {
+                            store.beginEditScript(script, returnTo: .library)
+                        } label: {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.white.opacity(0.80))
+                                .frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(HoverCircleIconButtonStyle())
+                        .help("Edit script")
+
+                        Button {
+                            store.deleteScript(script)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.80))
+                                .frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(HoverCircleIconButtonStyle(
+                            normalBackground: Color.white.opacity(0.08),
+                            hoverBackground: Color.red.opacity(0.65)
+                        ))
+                        .help("Remove script")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color.white.opacity(0.11) : Color.white.opacity(0.055))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.white.opacity(isHovered ? 0.16 : 0.08), lineWidth: 0.6)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.10)) {
+                hoveredScriptID = hovering ? script.id : (hoveredScriptID == script.id ? nil : hoveredScriptID)
+            }
+        }
+        .onTapGesture {
+            store.selectScript(script)
+        }
+        .pointerOnHover()
+    }
+
+    // MARK: - 2. Inline Editor (Add / Edit)
+
+    private var editorView: some View {
+        VStack(spacing: 8) {
+            TextField("Title (optional)", text: $store.draftTitle)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                        )
+                )
+
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.06))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                    )
+
+                if store.draftContent.isEmpty {
+                    Text("Paste or type your script here...")
+                        .font(.system(size: store.fontSize, weight: .medium, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.32))
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
+
+                TextEditor(text: $store.draftContent)
+                    .font(.system(size: store.fontSize, weight: .medium, design: .rounded))
+                    .lineSpacing(CGFloat(store.fontSize * 0.34))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: 8) {
+                Spacer()
+
+                Button {
+                    store.cancelEditor()
+                } label: {
+                    Text("Cancel")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4.5)
+                }
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: Color.white.opacity(0.10),
+                    hoverBackground: Color.white.opacity(0.18),
+                    normalForeground: .white.opacity(0.85),
+                    hoverForeground: .white
+                ))
+
+                Button {
+                    store.saveDraft()
+                } label: {
+                    Text("Save")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 4.5)
+                }
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: store.draftContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? Color.white.opacity(0.08)
+                        : settings.accentColor.color,
+                    hoverBackground: settings.accentColor.color.opacity(0.86),
+                    normalForeground: store.draftContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? .white.opacity(0.35)
+                        : .white,
+                    hoverForeground: .white
+                ))
+                .disabled(store.draftContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - 3. Active Prompter Player
+
+    private var playerHeaderBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                store.openLibrary()
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text("Scripts")
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+            }
+            .buttonStyle(HoverCapsuleButtonStyle(
+                normalBackground: Color.white.opacity(0.08),
+                hoverBackground: Color.white.opacity(0.18),
+                normalForeground: .white.opacity(0.88),
+                hoverForeground: .white
+            ))
+            .help("Back to scripts list")
+
+            Text(store.activeScript?.displayTitle ?? "Teleprompter")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
+
+            Spacer()
+        }
     }
 
     private var prompterViewport: some View {
         GeometryReader { geo in
-            let eyeLineY = max(22, geo.size.height * 0.24)
+            let eyeLineY = max(20, geo.size.height * 0.24)
 
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.white.opacity(0.04))
 
                 if store.hasScript {
-                    // Subtle eye-line highlight right below camera/notch
                     Rectangle()
                         .fill(settings.accentColor.color.opacity(0.14))
                         .frame(height: store.estimatedLineHeight + 6)
@@ -84,6 +385,7 @@ struct TeleprompterView: View {
                         .padding(.horizontal, 18)
                         .padding(.top, eyeLineY)
                         .padding(.bottom, geo.size.height * 0.65)
+                        .fixedSize(horizontal: false, vertical: true)
                         .background(
                             GeometryReader { textGeo in
                                 Color.clear
@@ -98,17 +400,14 @@ struct TeleprompterView: View {
                         .offset(y: -store.scrollOffset)
                         .animation(store.isPlaying ? nil : .easeOut(duration: 0.14), value: store.scrollOffset)
                 } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "text.alignleft")
-                            .font(.system(size: 20, weight: .light))
-                            .foregroundStyle(.white.opacity(0.45))
-                        Text("No script yet. Click Edit to paste or type your script.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(0.6))
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("No script selected.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -116,9 +415,13 @@ struct TeleprompterView: View {
             )
             .onAppear {
                 store.viewportHeight = geo.size.height
+                store.setViewportWidth(geo.size.width)
             }
             .onChange(of: geo.size.height) { _, newHeight in
                 store.viewportHeight = newHeight
+            }
+            .onChange(of: geo.size.width) { _, newWidth in
+                store.setViewportWidth(newWidth)
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -132,7 +435,6 @@ struct TeleprompterView: View {
 
     private var controlsBar: some View {
         HStack(spacing: 6) {
-            // Play / Pause
             Button {
                 store.togglePlayPause()
             } label: {
@@ -150,7 +452,6 @@ struct TeleprompterView: View {
             .disabled(!store.hasScript && !store.isPlaying)
             .help("Play / Pause (Spacebar)")
 
-            // Reset
             Button {
                 store.reset()
             } label: {
@@ -166,84 +467,97 @@ struct TeleprompterView: View {
             ))
             .help("Reset to top")
 
-            // Speed slider
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: "hare.fill")
                     .font(.system(size: 9))
                     .foregroundStyle(.white.opacity(0.5))
                 Slider(
                     value: Binding(
-                        get: { store.scrollSpeed },
-                        set: { store.setSpeed($0) }
+                        get: { Double(store.nearestWPMPresetIndex) },
+                        set: { newValue in
+                            let idx = max(0, min(TeleprompterStore.wpmPresets.count - 1, Int(newValue.rounded())))
+                            store.setWPM(TeleprompterStore.wpmPresets[idx])
+                        }
                     ),
-                    in: TeleprompterStore.minSpeed...TeleprompterStore.maxSpeed
+                    in: 0...Double(TeleprompterStore.wpmPresets.count - 1),
+                    step: 1
                 )
                 .controlSize(.mini)
-                .frame(width: 64)
-                Text(speedLabel)
+                .frame(minWidth: 96, maxWidth: .infinity)
+                .help("Snap speed across 10 standard WPM steps")
+
+                Text("\(store.estimatedWPM) WPM")
                     .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: 26, alignment: .leading)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.68))
+                    .frame(width: 48, alignment: .leading)
             }
 
-            // Text size A- / A+
-            HStack(spacing: 2) {
-                Button {
-                    store.adjustFontSize(by: -2)
-                } label: {
-                    Text("A-")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3.5)
-                }
-                .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: Color.white.opacity(0.08),
-                    hoverBackground: Color.white.opacity(0.18),
-                    normalForeground: .white.opacity(0.85),
-                    hoverForeground: .white
-                ))
-                .help("Decrease text size")
+            HStack(spacing: 4) {
+                Text("\(Int(store.fontSize))pt")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.62))
+                    .frame(width: 28, alignment: .trailing)
 
-                Button {
-                    store.adjustFontSize(by: 2)
-                } label: {
-                    Text("A+")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3.5)
+                HStack(spacing: 2) {
+                    Button {
+                        store.stepFontSize(by: -1)
+                    } label: {
+                        Text("A-")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                    }
+                    .buttonStyle(HoverCapsuleButtonStyle(
+                        normalBackground: Color.white.opacity(0.08),
+                        hoverBackground: Color.white.opacity(0.18),
+                        normalForeground: .white.opacity(0.85),
+                        hoverForeground: .white
+                    ))
+                    .disabled(store.nearestFontSizePresetIndex <= 0)
+                    .help("Decrease text size")
+
+                    Button {
+                        store.stepFontSize(by: 1)
+                    } label: {
+                        Text("A+")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                    }
+                    .buttonStyle(HoverCapsuleButtonStyle(
+                        normalBackground: Color.white.opacity(0.08),
+                        hoverBackground: Color.white.opacity(0.18),
+                        normalForeground: .white.opacity(0.85),
+                        hoverForeground: .white
+                    ))
+                    .disabled(store.nearestFontSizePresetIndex >= TeleprompterStore.fontSizePresets.count - 1)
+                    .help("Increase text size")
                 }
-                .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: Color.white.opacity(0.08),
-                    hoverBackground: Color.white.opacity(0.18),
-                    normalForeground: .white.opacity(0.85),
-                    hoverForeground: .white
-                ))
-                .help("Increase text size")
             }
+            .padding(.trailing, 10)
 
-            Spacer(minLength: 2)
-
-            // Edit / Done toggle
             Button {
-                if !store.isEditing {
-                    store.pause()
+                if let active = store.activeScript {
+                    store.beginEditScript(active, returnTo: .player)
                 }
-                store.isEditing.toggle()
             } label: {
-                Text(store.isEditing ? "Done" : "Edit")
+                Text("Edit")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .padding(.horizontal, 8)
+                    .frame(width: 34)
                     .padding(.vertical, 4)
+                    .padding(.horizontal, 6)
             }
             .buttonStyle(HoverCapsuleButtonStyle(
-                normalBackground: store.isEditing ? settings.accentColor.color.opacity(0.32) : Color.white.opacity(0.10),
-                hoverBackground: store.isEditing ? settings.accentColor.color.opacity(0.45) : Color.white.opacity(0.20),
+                normalBackground: Color.white.opacity(0.10),
+                hoverBackground: Color.white.opacity(0.20),
                 normalForeground: .white,
                 hoverForeground: .white
             ))
-            .help(store.isEditing ? "Return to teleprompter view" : "Edit script")
+            .disabled(store.activeScript == nil)
+            .help("Edit script")
 
-            // Pop Out
             Button {
                 onPopOut()
             } label: {

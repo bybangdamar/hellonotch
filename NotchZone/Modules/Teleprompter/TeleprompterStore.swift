@@ -2,41 +2,51 @@ import Combine
 import Foundation
 import SwiftUI
 
+enum TeleprompterViewMode: Equatable {
+    case library
+    case player
+    case editor
+}
+
 final class TeleprompterStore: ObservableObject {
-    @Published var scriptText: String = "" {
-        didSet {
-            guard scriptText != oldValue else { return }
-            scheduleSave()
-        }
-    }
+    @Published var scriptText: String = ""
+    @Published var viewMode: TeleprompterViewMode = .library
+    @Published var activeScriptID: UUID?
+    @Published var draftTitle: String = ""
+    @Published var draftContent: String = ""
+    @Published var editingScript: TeleprompterScript?
 
     @Published var isPlaying: Bool = false
     @Published var isEditing: Bool = false
     @Published var scrollOffset: CGFloat = 0
     @Published var contentHeight: CGFloat = 0
     @Published var viewportHeight: CGFloat = 140
+    @Published var viewportWidth: CGFloat = 520
     @Published var scrollSpeed: Double
     @Published var fontSize: Double
 
+    let manager = TeleprompterManager()
+
+    private var editorReturnMode: TeleprompterViewMode = .library
     private let settings: AppSettings
-    private let fileManager = FileManager.default
     private var scrollTimer: Timer?
     private var lastTickDate: Date?
-    private var saveWorkItem: DispatchWorkItem?
+    private var cancellables: Set<AnyCancellable> = []
 
-    static let minSpeed: Double = 12
-    static let maxSpeed: Double = 120
+    static let minSpeed: Double = 1.5
+    static let maxSpeed: Double = 40
     static let minFontSize: Double = 12
     static let maxFontSize: Double = 36
+    static let fontSizePresets: [Double] = [12, 14, 16, 18, 20, 22, 24, 28, 32, 36]
+    static let wpmPresets: [Int] = [80, 100, 120, 135, 150, 165, 180, 200, 220, 240]
 
-    private var appSupportDirectory: URL {
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return base.appendingPathComponent("NotchZone", isDirectory: true)
+    var scripts: [TeleprompterScript] {
+        manager.scripts
     }
 
-    private var scriptURL: URL {
-        appSupportDirectory.appendingPathComponent("teleprompter_script.txt")
+    var activeScript: TeleprompterScript? {
+        guard let id = activeScriptID else { return nil }
+        return manager.scripts.first(where: { $0.id == id })
     }
 
     var hasScript: Bool {
@@ -44,24 +54,176 @@ final class TeleprompterStore: ObservableObject {
     }
 
     var maxScrollOffset: CGFloat {
-        max(0, contentHeight - viewportHeight * 0.55)
+        max(0, contentHeight - viewportHeight)
     }
 
     var estimatedLineHeight: CGFloat {
         CGFloat(fontSize * 1.48)
     }
 
+    var estimatedWPM: Int {
+        let usableWidth = max(120, viewportWidth - 36)
+        let avgCharWidth = max(6, CGFloat(fontSize) * 0.52)
+        let wordsPerLine = max(2, (usableWidth / avgCharWidth) / 6.0)
+        let linesPerSecond = CGFloat(scrollSpeed) / max(1, estimatedLineHeight)
+        return max(10, Int((linesPerSecond * wordsPerLine * 60.0).rounded()))
+    }
+
+    var nearestWPMPresetIndex: Int {
+        let current = estimatedWPM
+        var bestIdx = 0
+        var bestDiff = Int.max
+        for (idx, preset) in Self.wpmPresets.enumerated() {
+            let diff = abs(preset - current)
+            if diff < bestDiff {
+                bestDiff = diff
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
+
+    var nearestFontSizePresetIndex: Int {
+        var bestIdx = 0
+        var bestDiff = Double.greatestFiniteMagnitude
+        for (idx, preset) in Self.fontSizePresets.enumerated() {
+            let diff = abs(preset - fontSize)
+            if diff < bestDiff {
+                bestDiff = diff
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
+
     init(settings: AppSettings = .shared) {
         self.settings = settings
         self.scrollSpeed = Self.clamp(settings.teleprompterDefaultSpeed, min: Self.minSpeed, max: Self.maxSpeed)
         self.fontSize = Self.clamp(settings.teleprompterDefaultFontSize, min: Self.minFontSize, max: Self.maxFontSize)
-        loadScript()
+
+        manager.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
     }
 
     deinit {
         stopTimer()
-        saveWorkItem?.cancel()
     }
+
+    // MARK: - Multi-Script Library Actions
+
+    func openLibrary() {
+        pause()
+        isEditing = false
+        editingScript = nil
+        viewMode = .library
+    }
+
+    func selectScript(_ script: TeleprompterScript) {
+        pause()
+        isEditing = false
+        activeScriptID = script.id
+        scriptText = script.content
+        scrollOffset = 0
+        viewMode = .player
+    }
+
+    func beginNewScript() {
+        pause()
+        isEditing = true
+        editingScript = nil
+        editorReturnMode = .library
+        draftTitle = ""
+        draftContent = ""
+        viewMode = .editor
+    }
+
+    func beginEditScript(_ script: TeleprompterScript, returnTo mode: TeleprompterViewMode = .library) {
+        pause()
+        isEditing = true
+        editingScript = script
+        editorReturnMode = mode
+        draftTitle = script.title
+        draftContent = script.content
+        viewMode = .editor
+    }
+
+    func cancelEditor() {
+        isEditing = false
+        editingScript = nil
+        viewMode = (editorReturnMode == .player && activeScript != nil) ? .player : .library
+    }
+
+    func saveDraft() {
+        let trimmedContent = draftContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedContent.isEmpty else {
+            cancelEditor()
+            return
+        }
+
+        if let existing = editingScript {
+            manager.updateScript(existing, title: draftTitle, content: draftContent)
+            if activeScriptID == existing.id {
+                scriptText = draftContent
+                scrollOffset = min(scrollOffset, maxScrollOffset)
+            }
+        } else {
+            let created = manager.addScript(title: draftTitle, content: draftContent)
+            activeScriptID = created.id
+            scriptText = created.content
+            scrollOffset = 0
+        }
+
+        let target = (editorReturnMode == .player && activeScript != nil) ? TeleprompterViewMode.player : .library
+        isEditing = false
+        editingScript = nil
+        viewMode = target
+    }
+
+    func commitPopOutEdit() {
+        let trimmed = scriptText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let active = activeScript {
+            manager.updateScript(active, title: active.title, content: scriptText)
+        } else {
+            let created = manager.addScript(title: "", content: scriptText)
+            activeScriptID = created.id
+        }
+        scrollOffset = min(scrollOffset, maxScrollOffset)
+    }
+
+    func deleteScript(_ script: TeleprompterScript) {
+        manager.deleteScript(script)
+        if activeScriptID == script.id {
+            pause()
+            activeScriptID = nil
+            scriptText = ""
+            scrollOffset = 0
+            contentHeight = 0
+            viewMode = .library
+        }
+    }
+
+    func togglePin(_ script: TeleprompterScript) {
+        manager.togglePin(script)
+    }
+
+    func clearUnpinnedScripts() {
+        let activeWasUnpinned = activeScript.map { !$0.isPinned } ?? false
+        manager.clearUnpinned()
+        if activeWasUnpinned {
+            pause()
+            activeScriptID = nil
+            scriptText = ""
+            scrollOffset = 0
+            contentHeight = 0
+            viewMode = .library
+        }
+    }
+
+    // MARK: - Playback Controls
 
     func togglePlayPause() {
         if isPlaying {
@@ -106,12 +268,42 @@ final class TeleprompterStore: ObservableObject {
         }
         let delta = lines * estimatedLineHeight
         let next = scrollOffset + delta
-        scrollOffset = max(0, min(max(maxScrollOffset, next), next))
+        scrollOffset = max(0, min(maxScrollOffset, next))
+    }
+
+    func stepFontSize(by step: Int) {
+        let nextIdx = max(0, min(Self.fontSizePresets.count - 1, nearestFontSizePresetIndex + step))
+        setFontSize(Self.fontSizePresets[nextIdx])
     }
 
     func adjustFontSize(by delta: Double) {
-        fontSize = Self.clamp(fontSize + delta, min: Self.minFontSize, max: Self.maxFontSize)
+        setFontSize(fontSize + delta)
+    }
+
+    func setViewportWidth(_ newWidth: CGFloat) {
+        let clampedWidth = max(120, newWidth)
+        guard abs(clampedWidth - viewportWidth) > 1 else { return }
+        let targetWPM = estimatedWPM
+        viewportWidth = clampedWidth
+        setWPM(targetWPM)
+    }
+
+    func setFontSize(_ newSize: Double) {
+        let targetWPM = estimatedWPM
+        fontSize = Self.clamp(newSize, min: Self.minFontSize, max: Self.maxFontSize)
         settings.teleprompterDefaultFontSize = fontSize
+        setWPM(targetWPM)
+        scrollOffset = min(scrollOffset, maxScrollOffset)
+    }
+
+    func setWPM(_ targetWPM: Int) {
+        let clampedWPM = Swift.max(40, Swift.min(350, targetWPM))
+        let usableWidth = max(120, viewportWidth - 36)
+        let avgCharWidth = max(6, CGFloat(fontSize) * 0.52)
+        let wordsPerLine = max(2, (usableWidth / avgCharWidth) / 6.0)
+        let linesPerSecond = (CGFloat(clampedWPM) / 60.0) / wordsPerLine
+        let newSpeed = Double(linesPerSecond * max(1, estimatedLineHeight))
+        setSpeed(newSpeed)
     }
 
     func setSpeed(_ newSpeed: Double) {
@@ -121,22 +313,19 @@ final class TeleprompterStore: ObservableObject {
     }
 
     func clearScript() {
-        pause()
-        scriptText = ""
-        scrollOffset = 0
-        contentHeight = 0
-        saveScriptImmediately()
+        clearUnpinnedScripts()
     }
 
     func stopForCollapse(popOutOpen: Bool) {
         if !popOutOpen {
             pause()
+            isEditing = false
+            viewMode = .library
         }
     }
 
     func stopAll() {
         pause()
-        saveScriptImmediately()
     }
 
     private func tick() {
@@ -149,7 +338,7 @@ final class TeleprompterStore: ObservableObject {
         lastTickDate = now
 
         let next = scrollOffset + CGFloat(scrollSpeed * dt)
-        if maxScrollOffset > 0 && next >= maxScrollOffset {
+        if next >= maxScrollOffset {
             scrollOffset = maxScrollOffset
             pause()
         } else {
@@ -161,30 +350,6 @@ final class TeleprompterStore: ObservableObject {
         scrollTimer?.invalidate()
         scrollTimer = nil
         lastTickDate = nil
-    }
-
-    private func loadScript() {
-        guard fileManager.fileExists(atPath: scriptURL.path),
-              let content = try? String(contentsOf: scriptURL, encoding: .utf8) else {
-            return
-        }
-        scriptText = content
-    }
-
-    private func scheduleSave() {
-        saveWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            self?.saveScriptImmediately()
-        }
-        saveWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
-    }
-
-    private func saveScriptImmediately() {
-        saveWorkItem?.cancel()
-        saveWorkItem = nil
-        try? fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
-        try? scriptText.write(to: scriptURL, atomically: true, encoding: .utf8)
     }
 
     private static func clamp(_ value: Double, min: Double, max: Double) -> Double {

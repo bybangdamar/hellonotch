@@ -168,11 +168,14 @@ final class ClipboardStore: ObservableObject {
     }
 
     func clearHistory() {
-        for item in items {
+        let toRemove = items.filter { !$0.isPinned }
+        for item in toRemove {
             deleteImageFile(named: item.imageFileName)
+            if let fileName = item.imageFileName {
+                imageCache.removeObject(forKey: fileName as NSString)
+            }
         }
-        items.removeAll()
-        imageCache.removeAllObjects()
+        items.removeAll { !$0.isPinned }
         saveHistory()
     }
 

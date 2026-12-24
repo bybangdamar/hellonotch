@@ -103,7 +103,9 @@ final class NotchWindowController {
         panel.orderFrontRegardless()
         state.expand(module: module)
         panel.ignoresMouseEvents = false
-        panel.makeKey()
+        if panel.canBecomeKey && !panel.isKeyWindow {
+            panel.makeKey()
+        }
     }
 
     func tearDown() {
@@ -490,6 +492,25 @@ final class NotchWindowController {
         }
     }
 
+    private func activeGlowModule() -> NotchModule? {
+        if hydrationStore.isDue() && settings.enableHydration && settings.hydrationShowNotchGlow {
+            return .hydration
+        }
+        if prayerTimesStore.isReminderGlowActive && settings.enablePrayerTimes && settings.prayerShowNotchGlow {
+            return .prayerTimes
+        }
+        if settings.enableTimers && settings.timersShowNotchGlow && (timersStore.isBreakPromptDue || timersStore.isCountdownComplete) {
+            return .timers
+        }
+        if settings.enableBattery && settings.batteryShowNotchGlow && batteryManager.activeAlert != nil {
+            return .battery
+        }
+        if settings.enableCaffeine && settings.caffeineShowNotchGlow && caffeineManager.isComplete {
+            return .caffeine
+        }
+        return nil
+    }
+
     private func handleMouseDownOutsideCheck() {
         guard !state.isPresentingModal, NSApp.modalWindow == nil else { return }
 
@@ -499,9 +520,11 @@ final class NotchWindowController {
             let triggerRect = currentCollapsedTriggerRect().insetBy(dx: -10, dy: -6)
             if triggerRect.contains(mouseLocation) {
                 state.isPeeking = false
-                state.expand()
+                state.expand(module: activeGlowModule())
                 panel.ignoresMouseEvents = false
-                panel.makeKey()
+                if panel.canBecomeKey && !panel.isKeyWindow {
+                    panel.makeKey()
+                }
             }
             return
         }
@@ -512,7 +535,7 @@ final class NotchWindowController {
         ).insetBy(dx: -8, dy: -6)
 
         if expandedRect.contains(mouseLocation) {
-            if !panel.isKeyWindow {
+            if panel.canBecomeKey && !panel.isKeyWindow {
                 panel.makeKey()
             }
             return

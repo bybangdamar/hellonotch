@@ -252,6 +252,7 @@ struct TimersModulePreferencesView: View {
                         glowColorPicker("Pomodoro Glow", selection: $settings.timersPomodoroGlowColor)
                         glowColorPicker("Timer Glow", selection: $settings.timersCountdownGlowColor)
                         glowColorPicker("Stopwatch Glow", selection: $settings.timersStopwatchGlowColor)
+                        maxGlowTimePicker(selection: $settings.timersMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.timersShowCollapsedCountdown)
                         .pointerOnHover()
@@ -396,6 +397,7 @@ struct HydrationModulePreferencesView: View {
                         .pointerOnHover()
                     if settings.hydrationShowNotchGlow {
                         glowColorPicker("Glow Color", selection: $settings.hydrationGlowColor)
+                        maxGlowTimePicker(selection: $settings.hydrationMaxGlowMinutes)
                     }
                 }
             }
@@ -431,15 +433,19 @@ struct TeleprompterModulePreferencesView: View {
                             .frame(width: 140, alignment: .leading)
                         Slider(
                             value: Binding(
-                                get: { settings.teleprompterDefaultSpeed },
-                                set: { store.setSpeed($0) }
+                                get: { Double(store.nearestWPMPresetIndex) },
+                                set: { newValue in
+                                    let idx = max(0, min(TeleprompterStore.wpmPresets.count - 1, Int(newValue.rounded())))
+                                    store.setWPM(TeleprompterStore.wpmPresets[idx])
+                                }
                             ),
-                            in: TeleprompterStore.minSpeed...TeleprompterStore.maxSpeed
+                            in: 0...Double(TeleprompterStore.wpmPresets.count - 1),
+                            step: 1
                         )
-                        Text("\(Int(settings.teleprompterDefaultSpeed)) pt/s")
+                        Text("\(store.estimatedWPM) WPM")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                            .frame(width: 58, alignment: .trailing)
+                            .frame(width: 64, alignment: .trailing)
                     }
 
                     HStack {
@@ -447,19 +453,19 @@ struct TeleprompterModulePreferencesView: View {
                             .frame(width: 140, alignment: .leading)
                         Slider(
                             value: Binding(
-                                get: { settings.teleprompterDefaultFontSize },
-                                set: {
-                                    settings.teleprompterDefaultFontSize = $0
-                                    store.fontSize = $0
+                                get: { Double(store.nearestFontSizePresetIndex) },
+                                set: { newValue in
+                                    let idx = max(0, min(TeleprompterStore.fontSizePresets.count - 1, Int(newValue.rounded())))
+                                    store.setFontSize(TeleprompterStore.fontSizePresets[idx])
                                 }
                             ),
-                            in: TeleprompterStore.minFontSize...TeleprompterStore.maxFontSize,
+                            in: 0...Double(TeleprompterStore.fontSizePresets.count - 1),
                             step: 1
                         )
-                        Text("\(Int(settings.teleprompterDefaultFontSize)) pt")
+                        Text("\(Int(store.fontSize)) pt")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                            .frame(width: 58, alignment: .trailing)
+                            .frame(width: 64, alignment: .trailing)
                     }
 
                     Toggle("Keep Pop Out window always on top", isOn: $settings.teleprompterPopOutAlwaysOnTop)
@@ -468,36 +474,38 @@ struct TeleprompterModulePreferencesView: View {
                     moduleHintText("Shortcuts: Spacebar to Play/Pause, Up/Down Arrow keys to manually scroll line-by-line (automatically pauses auto-scroll).")
                 }
 
-                Section("Script Storage") {
+                Section("Script Library") {
                     HStack {
-                        Text("Saved Script")
+                        Text("Saved Scripts")
                         Spacer()
                         Button {
+                            let unpinned = store.manager.unpinnedCount
+                            guard unpinned > 0 else { return }
                             DispatchQueue.main.async {
                                 NotchNativeAlert.confirm(
-                                    title: "Clear Teleprompter Script?",
-                                    message: "Permanently removes your saved teleprompter script from local storage. This action cannot be undone.",
-                                    confirmTitle: "Clear Script"
+                                    title: "Clear Unpinned Scripts?",
+                                    message: "Permanently removes \(unpinned) unpinned script\(unpinned == 1 ? "" : "s"). Pinned scripts will be kept.",
+                                    confirmTitle: "Clear Unpinned"
                                 ) {
-                                    store.clearScript()
+                                    store.clearUnpinnedScripts()
                                 }
                             }
                         } label: {
-                            Text("Clear Script")
+                            Text("Clear Unpinned")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 5)
                         }
                         .buttonStyle(HoverCapsuleButtonStyle(
-                            normalBackground: store.hasScript ? Color.red.opacity(0.14) : Color.secondary.opacity(0.08),
+                            normalBackground: store.manager.unpinnedCount > 0 ? Color.red.opacity(0.14) : Color.secondary.opacity(0.08),
                             hoverBackground: Color.red.opacity(0.85),
-                            normalForeground: store.hasScript ? .red : .secondary,
+                            normalForeground: store.manager.unpinnedCount > 0 ? .red : .secondary,
                             hoverForeground: .white
                         ))
-                        .disabled(!store.hasScript)
+                        .disabled(store.manager.unpinnedCount == 0)
                     }
 
-                    moduleHintText(store.hasScript ? "Script saved locally in Application Support." : "No script currently saved.")
+                    moduleHintText("Currently storing \(store.scripts.count) script\(store.scripts.count == 1 ? "" : "s") (\(store.manager.pinnedCount) pinned) locally in Application Support. Clear Unpinned never deletes pinned scripts.")
                 }
             }
         }
@@ -626,6 +634,7 @@ struct PrayerTimesModulePreferencesView: View {
                         .pointerOnHover()
                     if settings.prayerShowNotchGlow {
                         glowColorPicker("Glow Color", selection: $settings.prayerGlowColor)
+                        maxGlowTimePicker(selection: $settings.prayerMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.prayerShowCollapsedIndicator)
                         .pointerOnHover()
@@ -1123,6 +1132,7 @@ struct BatteryModulePreferencesView: View {
                     if settings.batteryShowNotchGlow {
                         glowColorPicker("Low Battery Glow", selection: $settings.batteryLowGlowColor)
                         glowColorPicker("Full Charge Glow", selection: $settings.batteryFullGlowColor)
+                        maxGlowTimePicker(selection: $settings.batteryMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.batteryShowCollapsedIndicator)
                         .pointerOnHover()
@@ -1137,6 +1147,18 @@ struct BatteryModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+    }
+}
+
+private func maxGlowTimePicker(selection: Binding<Int>) -> some View {
+    HStack {
+        Text("Maximum Glow Time")
+        Spacer()
+        PreferencesSegmentedControl(
+            options: [5, 10, 15, 20],
+            selection: selection.wrappedValue,
+            title: { "\($0)m" }
+        ) { selection.wrappedValue = $0 }
     }
 }
 
@@ -1205,6 +1227,7 @@ struct CaffeineModulePreferencesView: View {
                         .pointerOnHover()
                     if settings.caffeineShowNotchGlow {
                         glowColorPicker("Glow Color", selection: $settings.caffeineGlowColor)
+                        maxGlowTimePicker(selection: $settings.caffeineMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.caffeineShowCollapsedIndicator)
                         .pointerOnHover()

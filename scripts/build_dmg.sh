@@ -147,7 +147,7 @@ sync
 hdiutil detach "${MOUNT_POINT}"
 
 echo "4/5 Compressing final NotchZone.dmg..."
-hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${OUTPUT_DMG}"
+hdiutil convert "${RW_DMG}" -format ULFO -o "${OUTPUT_DMG}"
 rm -f "${RW_DMG}"
 
 echo "5/5 Signing DMG and generating SHA-256 checksum..."

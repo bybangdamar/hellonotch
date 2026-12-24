@@ -62,6 +62,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("timersNotificationAlert") var timersNotificationAlert: Bool = true
     @AppStorage("timersNotificationSound") var timersNotificationSound: Bool = true
     @AppStorage("timersShowNotchGlow") var timersShowNotchGlow: Bool = true
+    @AppStorage("timersMaxGlowMinutes") var timersMaxGlowMinutes: Int = 5
     @AppStorage("timersPomodoroGlowColor") var timersPomodoroGlowColor: GlowColorPreset = .orange
     @AppStorage("timersCountdownGlowColor") var timersCountdownGlowColor: GlowColorPreset = .orange
     @AppStorage("timersStopwatchGlowColor") var timersStopwatchGlowColor: GlowColorPreset = .blue
@@ -71,6 +72,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("batteryNotificationAlert") var batteryNotificationAlert: Bool = true
     @AppStorage("batteryNotificationSound") var batteryNotificationSound: Bool = true
     @AppStorage("batteryShowNotchGlow") var batteryShowNotchGlow: Bool = true
+    @AppStorage("batteryMaxGlowMinutes") var batteryMaxGlowMinutes: Int = 5
     @AppStorage("batteryLowGlowColor") var batteryLowGlowColor: GlowColorPreset = .red
     @AppStorage("batteryFullGlowColor") var batteryFullGlowColor: GlowColorPreset = .green
     @AppStorage("batteryShowCollapsedIndicator") var batteryShowCollapsedIndicator: Bool = true
@@ -87,6 +89,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("caffeineNotificationAlert") var caffeineNotificationAlert: Bool = true
     @AppStorage("caffeineNotificationSound") var caffeineNotificationSound: Bool = true
     @AppStorage("caffeineShowNotchGlow") var caffeineShowNotchGlow: Bool = true
+    @AppStorage("caffeineMaxGlowMinutes") var caffeineMaxGlowMinutes: Int = 5
     @AppStorage("caffeineGlowColor") var caffeineGlowColor: GlowColorPreset = .orange
 
     // MARK: - Mirror
@@ -101,10 +104,11 @@ final class AppSettings: ObservableObject {
     @AppStorage("hydrationNotificationAlert") var hydrationNotificationAlert: Bool = true
     @AppStorage("hydrationNotificationSound") var hydrationNotificationSound: Bool = true
     @AppStorage("hydrationShowNotchGlow") var hydrationShowNotchGlow: Bool = true
+    @AppStorage("hydrationMaxGlowMinutes") var hydrationMaxGlowMinutes: Int = 5
     @AppStorage("hydrationGlowColor") var hydrationGlowColor: GlowColorPreset = .cyan
 
     // MARK: - Teleprompter
-    @AppStorage("teleprompterDefaultSpeed") var teleprompterDefaultSpeed: Double = 36.0
+    @AppStorage("teleprompterDefaultSpeed") var teleprompterDefaultSpeed: Double = 6.0
     @AppStorage("teleprompterDefaultFontSize") var teleprompterDefaultFontSize: Double = 16.0
     @AppStorage("teleprompterPopOutAlwaysOnTop") var teleprompterPopOutAlwaysOnTop: Bool = true
 
@@ -121,6 +125,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("prayerCollapsedLeadMinutes") var prayerCollapsedLeadMinutes: Int = 60
     @AppStorage("prayerCollapsedDisplayMode") var prayerCollapsedDisplayMode: PrayerCollapsedDisplayMode = .scheduledTime
     @AppStorage("prayerShowNotchGlow") var prayerShowNotchGlow: Bool = true
+    @AppStorage("prayerMaxGlowMinutes") var prayerMaxGlowMinutes: Int = 5
     @AppStorage("prayerGlowColor") var prayerGlowColor: GlowColorPreset = .green
 
     var orderedModules: [NotchModule] {

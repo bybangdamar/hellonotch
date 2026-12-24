@@ -105,6 +105,7 @@ struct NotchShellView: View {
 
     @State private var isShellDropTargeted = false
     @State private var isGlowPulsing = false
+    @State private var glowAutoDismissTask: Task<Void, Never>?
 
     private var expandedSize: CGSize {
         let base = settings.notchSize.expandedSize
@@ -421,11 +422,22 @@ struct NotchShellView: View {
             .onAppear {
                 updateGlowPulseState()
             }
-            .onChange(of: isAnyGlowActive) { _, _ in
+            .onChange(of: isAnyGlowActive) { _, active in
                 updateGlowPulseState()
+                updateGlowAutoDismiss(isActive: active)
             }
             .onChange(of: settings.showNotchShadowGlow) { _, _ in
                 updateGlowPulseState()
+                updateGlowAutoDismiss(isActive: isAnyGlowActive)
+            }
+            .onChange(of: settings.timersMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
+            .onChange(of: settings.hydrationMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
+            .onChange(of: settings.prayerMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
+            .onChange(of: settings.batteryMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
+            .onChange(of: settings.caffeineMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
+            .onDisappear {
+                glowAutoDismissTask?.cancel()
+                glowAutoDismissTask = nil
             }
             .onChange(of: state.isExpanded) { _, isExpanded in
                 syncMirrorLifecycle()
@@ -473,6 +485,50 @@ struct NotchShellView: View {
         } else {
             withAnimation(.easeOut(duration: 0.2)) {
                 isGlowPulsing = false
+            }
+        }
+    }
+
+    private func updateGlowAutoDismiss(isActive: Bool) {
+        glowAutoDismissTask?.cancel()
+        glowAutoDismissTask = nil
+        guard isActive, settings.showNotchShadowGlow else { return }
+
+        let minutes: Int
+        if isHydrationGlowActive {
+            minutes = settings.hydrationMaxGlowMinutes
+        } else if isPrayerGlowActive {
+            minutes = settings.prayerMaxGlowMinutes
+        } else if isTimersGlowActive {
+            minutes = settings.timersMaxGlowMinutes
+        } else if isBatteryGlowActive {
+            minutes = settings.batteryMaxGlowMinutes
+        } else if isCaffeineGlowActive {
+            minutes = settings.caffeineMaxGlowMinutes
+        } else {
+            minutes = 5
+        }
+        let seconds = max(60, minutes * 60)
+        glowAutoDismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            if hydrationStore.isReminderDue {
+                hydrationStore.dismissReminder()
+            }
+            if prayerTimesStore.isReminderGlowActive {
+                prayerTimesStore.dismissReminder()
+            }
+            if timersStore.isBreakPromptDue {
+                timersStore.dismissBreakPrompt()
+            }
+            if timersStore.isCountdownComplete {
+                timersStore.dismissCountdownComplete()
+            }
+            if batteryManager.activeAlert != nil {
+                batteryManager.dismissAlert()
+            }
+            if caffeineManager.isComplete {
+                caffeineManager.dismissCompletion()
             }
         }
     }

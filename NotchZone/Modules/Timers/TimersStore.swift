@@ -164,6 +164,10 @@ final class TimersStore: ObservableObject {
         isBreakPromptDue = false
     }
 
+    func dismissCountdownComplete() {
+        isCountdownComplete = false
+    }
+
     func startOrPause() {
         if isRunning {
             pausePomodoro()

@@ -7,22 +7,23 @@ import Sparkle
 #endif
 
 @MainActor
-final class UpdaterController: ObservableObject {
+final class UpdaterController: NSObject, ObservableObject {
     @Published private(set) var canCheckForUpdates = false
     @Published private(set) var isSparkleIntegrated = false
 
     #if canImport(Sparkle)
-    private let sparkleController: SPUStandardUpdaterController
+    private var sparkleController: SPUStandardUpdaterController!
     private var observation: NSKeyValueObservation?
     #endif
 
-    init() {
+    override init() {
+        super.init()
         #if canImport(Sparkle)
         self.isSparkleIntegrated = true
         self.sparkleController = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: nil,
-            userDriverDelegate: nil
+            userDriverDelegate: self
         )
         self.canCheckForUpdates = sparkleController.updater.canCheckForUpdates
         self.observation = sparkleController.updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] updater, _ in
@@ -46,3 +47,18 @@ final class UpdaterController: ObservableObject {
         #endif
     }
 }
+
+#if canImport(Sparkle)
+extension UpdaterController: SPUStandardUserDriverDelegate {
+    var supportsGentleScheduledUpdateReminders: Bool {
+        true
+    }
+
+    func standardUserDriverShouldHandleShowingScheduledUpdate(
+        _ update: SUAppcastItem,
+        andInImmediateFocus immediateFocus: Bool
+    ) -> Bool {
+        return true
+    }
+}
+#endif
