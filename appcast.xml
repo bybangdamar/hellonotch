@@ -6,23 +6,20 @@
     <description>Release notes and automatic updates for NotchZone.</description>
     <language>en</language>
     <item>
-      <title>Version 1.2</title>
+      <title>Version 1.3</title>
       <description><![CDATA[
         <ul>
-          <li>Multi-script Teleprompter manager with pinning, inline editing, Clear Unpinned, 10 standard WPM steps, and 10 font size levels.</li>
-          <li>Clipboard Clear All now preserves pinned items.</li>
-          <li>Reopening the notch remembers your last active tab (and clicking an active glow opens its module directly).</li>
-          <li>Mirror camera selector, redesigned Permissions UI, per-module Maximum Glow Time, and Sparkle 2 gentle update reminders.</li>
-          <li>Release optimizations (-Osize, binary stripping, and ULFO DMG compression).</li>
+          <li>Clipboard OCR button now automatically scans QR codes &amp; barcodes offline using Apple Vision before falling back to text OCR (URLs are saved as Links).</li>
+          <li>All extraction runs 100% locally with zero new permissions or dependencies.</li>
         </ul>
       ]]></description>
-      <pubDate>Thu, 24 Dec 2026 10:35:00 +0000</pubDate>
-      <sparkle:version>2</sparkle:version>
-      <sparkle:shortVersionString>1.2</sparkle:shortVersionString>
+      <pubDate>Thu, 24 Dec 2026 13:16:00 +0000</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/notchzone/releases/download/v1.2/NotchZone.zip"
-        sparkle:edSignature="19y2KOuPAod9a/glL0coCZ2ahzA7qVoj3N9bchOD3ztA/bi+MrpCEbhr7Jf7/3SR3Y5vH2jS8qMebvK6YWplBg=="
-        length="3730937"
+        url="https://github.com/bybangdamar/notchzone/releases/download/v1.3/NotchZone.zip"
+        sparkle:edSignature="E5m66LXJbCYTQ4HORh3HwL6ftkcGUU6+c5y+TvGS+gEyZ2KaR1hO5UxgHROmyxXKe9awEyCckoi5deqWAvn/CQ=="
+        length="3732058"
         type="application/octet-stream" />
     </item>
   </channel>

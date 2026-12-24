@@ -3,7 +3,7 @@
 **NotchZone** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.2-blue)
+![Version](https://img.shields.io/badge/version-1.3-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
@@ -15,7 +15,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 ### Left Side (Default)
 - **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, and hover to remove staged items.
-- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), offline on-device **Apple Vision OCR** (`OCR` button on image rows), and **Clear All** that preserves pinned items.
+- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
   - **Pomodoro** with Work/Break cycles, quick presets (`15m–60m`), and custom 3-digit duration (`1–999m`).
   - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.

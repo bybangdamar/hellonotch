@@ -111,11 +111,20 @@ final class ClipboardStore: ObservableObject {
               let image = thumbnailImage(for: item) else { return }
 
         ocrProcessingItemID = item.id
-        ClipboardOCRService.extractText(from: image) { [weak self] extracted in
+        ClipboardOCRService.extractContent(from: image) { [weak self] result in
             guard let self else { return }
             self.ocrProcessingItemID = nil
 
-            guard let text = extracted, !text.isEmpty else {
+            let text: String
+            let feedback: String
+            switch result {
+            case .barcode(let value):
+                text = value
+                feedback = "Code copied"
+            case .text(let value):
+                text = value
+                feedback = "Text copied"
+            case .none:
                 self.showOCRFeedback(itemID: item.id, message: "No text found")
                 return
             }
@@ -126,8 +135,10 @@ final class ClipboardStore: ObservableObject {
             self.lastChangeCount = pasteboard.changeCount
 
             if self.settings.clipboardOCRSaveToHistory {
+                let lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let isLink = lowered.hasPrefix("https://") || lowered.hasPrefix("http://")
                 let newEntry = ClipboardItem(
-                    category: .text,
+                    category: isLink ? .link : .text,
                     textContent: text,
                     createdAt: Date()
                 )
@@ -136,7 +147,7 @@ final class ClipboardStore: ObservableObject {
                 self.saveHistory()
             }
 
-            self.showOCRFeedback(itemID: item.id, message: "Text copied")
+            self.showOCRFeedback(itemID: item.id, message: feedback)
         }
     }
 

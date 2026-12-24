@@ -202,12 +202,13 @@ private struct ClipboardRowView: View {
                     .scaleEffect(0.7)
                     .frame(width: 18, height: 18)
             } else if let ocrFeedback, !ocrFeedback.isEmpty {
+                let isSuccess = ocrFeedback == "Text copied" || ocrFeedback == "Code copied"
                 Text(ocrFeedback)
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(ocrFeedback == "Text copied" ? .green : .white.opacity(0.75))
+                    .foregroundStyle(isSuccess ? .green : .white.opacity(0.75))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill((ocrFeedback == "Text copied" ? Color.green : Color.white).opacity(0.18)))
+                    .background(Capsule().fill((isSuccess ? Color.green : Color.white).opacity(0.18)))
             } else if isCopied {
                 Text("Copied")
                     .font(.system(size: 10, weight: .semibold))
