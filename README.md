@@ -3,39 +3,40 @@
 **NotchZone** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.1-blue)
+![Version](https://img.shields.io/badge/version-1.2-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
 ---
 
-## Features (8 Modular Tools)
+## Features (9 Modular Tools)
 
-The navigation bar splits cleanly around your MacBook’s physical notch and supports **cross-side drag-and-drop reordering** (max 5 modules per side, `Settings` pinned right).
+The navigation bar splits dynamically around your MacBook’s physical notch and supports **cross-side drag-and-drop reordering** (`Settings` pinned right).
 
 ### Left Side (Default)
 - **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, and hover to remove staged items.
-- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, and configurable retention limits (`10–50` items).
+- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), offline on-device **Apple Vision OCR** (`OCR` button on image rows), and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
   - **Pomodoro** with Work/Break cycles, quick presets (`15m–60m`), and custom 3-digit duration (`1–999m`).
   - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.
   - **Stopwatch** with low-CPU elapsed tracking, millisecond display (after start), and scrollable laps.
 - **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**243 Kota/Kabupaten across 38 provinces**), manual coordinate fallback, live `HH:mm:ss` countdown, and time-proportional solar arc. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
-- **Hydration** — Daily water goal tracker with active hours, quick interval selector (`15m–120m`), automatic pause once the daily goal is reached, and gentle reminder banners with `+ Drink`.
+- **Hydration** — Daily water goal tracker with active hours, quick interval selector (`15m–90m`), automatic pause once the daily goal is reached, and gentle reminder banners with `+ Drink`.
 
 ### Right Side (Default)
-- **Teleprompter** — Local script editor with auto-scroll (only runs while playing), manual `↑`/`↓` keyboard nudging, `Space` play/pause, speed & font controls, subtle eye-line highlight, and a floating always-on-top **Pop Out** window.
-- **Mirror** — Strictly **on-demand** camera preview (never auto-starts) with horizontal flip and floating **Pop Out** window.
-- **Battery** — Event-driven `IOKit.ps` battery monitor (zero heavy polling) with a 24-segment radial ring, full-width **Power Draw** Line Gradient Chart (`Peak` • `Avg`), `Cycles` & `Power` cards, threshold-scaled time estimates, and smart Low Battery / Charge Limit alerts. Color rules automatically adapt (`< 5%` Red, `<= Low` Low Glow preset, `> Low` Full Glow preset).
+- **Teleprompter** — Multi-script manager (local JSON persistence, pin/unpin, inline add/edit, `Clear Unpinned`) with 10 standard **WPM** steps (`80–240 WPM`), 10 **Font Size** levels (`12–36 pt`), manual `↑`/`↓` keyboard nudging, `Space` play/pause, centered eye-line highlight, and a floating always-on-top **Pop Out** window with synced controls and saving.
+- **Mirror** — Strictly **on-demand** camera preview (never auto-starts) with camera selector dropdown, horizontal flip, floating **Pop Out** window, and a dedicated **Camera Required** permission prompt.
+- **Caffeine** — Native `IOKit.pwr_mgt` Keep Awake utility (zero extra permissions) with quick duration presets (`15m`, `30m`, `1h`, `2h`, custom `1–999m`), live collapsed countdown, and completion alert.
+- **Battery** — Event-driven `IOKit.ps` battery monitor with a 24-segment radial ring, full-width **Power Draw** Line Gradient Chart (`Peak` • `Avg`), `Cycles` & `Power` cards, integrated **Bluetooth device battery** bars (AirPods, mice, keyboards, trackpads), threshold-scaled time estimates, and smart Low Battery / Charge Limit alerts. Color rules automatically adapt (`< 5%` Red, `<= Low` Low Glow preset, `> Low` Full Glow preset).
 
 ---
 
 ## Customization & Polish
 
-- **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height.
+- **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height. Clicking an active glow reminder opens its module directly; otherwise, reopening restores your **last active tab**.
 - **Appearance & Motion**: `Dark Solid` or `Adaptive Glass` skin modes, `Compact` or `Spacious` sizes, 5 open animation presets with 10-step duration control, border toggle, and animated breathing shadow glow.
-- **Curated Glow Presets**: Choose from 8 built-in glow colors for **Battery** (Low & Full), **Timers** (Pomodoro, Timer, Stopwatch), **Prayer Times**, and **Hydration**. Glow colors sync directly with UI accents (progress bars, arcs, charts, and Hydration’s `+1` button).
-- **Native macOS UX**: Native segmented pickers, normal-level Preferences window, unified `Notifications & Display` controls, and native macOS `.alert` confirmation dialogs.
+- **Curated Glow Presets & Auto-Dismiss**: Choose from 8 built-in glow colors and set **Maximum Glow Time** (`5m`, `10m`, `15m`, `20m`) per module for **Battery**, **Timers**, **Prayer Times**, **Hydration**, and **Caffeine**.
+- **Native macOS UX & Permissions Hub**: Unified `Permissions` tab, compact inline module permission cards, pointer cursor across Preferences controls, native segmented pickers, and native macOS `.alert` confirmation dialogs.
 
 ---
 
@@ -82,7 +83,7 @@ cd /path/to/notchzone
 zsh scripts/build_dmg.sh
 ```
 
-The script builds NotchZone in **Release** mode with **Hardened Runtime**, verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image, signs the `.dmg`, and generates a SHA-256 checksum:
+The script builds NotchZone in **Release** mode (`-Osize`, binary stripping, **Hardened Runtime**), verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image using **`ULFO` (`LZFSE`)**, signs the `.dmg`, and generates a SHA-256 checksum:
 
 - `~/Desktop/NotchZone.dmg`
 - `~/Desktop/NotchZone.dmg.sha256`

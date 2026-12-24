@@ -439,15 +439,9 @@ struct NotchShellView: View {
                 glowAutoDismissTask?.cancel()
                 glowAutoDismissTask = nil
             }
-            .onChange(of: state.isExpanded) { _, isExpanded in
+            .onChange(of: state.isExpanded) { _, _ in
                 syncMirrorLifecycle()
                 syncTeleprompterLifecycle()
-                if !isExpanded {
-                    let target: NotchModule = settings.isEnabled(settings.defaultModule)
-                        ? settings.defaultModule
-                        : (settings.isEnabled(.shelf) ? .shelf : (enabledModules.first ?? .shelf))
-                    state.activeModule = target
-                }
             }
             .onChange(of: state.activeModule) { _, _ in
                 syncMirrorLifecycle()
