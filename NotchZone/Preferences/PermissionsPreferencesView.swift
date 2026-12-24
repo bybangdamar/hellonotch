@@ -51,6 +51,7 @@ struct PermissionsPreferencesView: View {
                         normalForeground: .primary.opacity(0.9),
                         hoverForeground: .primary
                     ))
+                    .frame(maxHeight: .infinity, alignment: .center)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
