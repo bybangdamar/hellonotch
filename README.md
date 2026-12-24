@@ -58,6 +58,21 @@ The navigation bar splits cleanly around your MacBook’s physical notch and sup
 
 ---
 
+## Installation (First Launch)
+
+Because NotchZone is distributed with **ad-hoc signing** for free GitHub Releases:
+
+1. Download the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/bybangdamar/notchzone/releases).
+2. Drag **`NotchZone.app`** into **`/Applications`**.
+3. If macOS displays a Gatekeeper warning on first launch:
+   - Open **System Settings → Privacy & Security → Open Anyway**, or
+   - Run the following command in Terminal:
+     ```bash
+     xattr -cr /Applications/NotchZone.app
+     ```
+
+---
+
 ## Build & Package DMG
 
 Clone the repository and open `NotchZone.xcodeproj` in Xcode, or build a signed Release DMG directly from Terminal:
@@ -72,7 +87,9 @@ The script builds NotchZone in **Release** mode with **Hardened Runtime**, verif
 - `~/Desktop/NotchZone.dmg`
 - `~/Desktop/NotchZone.dmg.sha256`
 
-> **Note for public distribution**: Signing with a local `Apple Development` certificate is great for personal/testing builds. To remove macOS Gatekeeper warnings for other users on GitHub Releases, sign with a **Developer ID Application** certificate and notarize via `notarytool`.
+> **Sparkle 2 Releases**: Before uploading a new release `.zip` to GitHub Releases, sign it with your EdDSA private key using Sparkle’s `sign_update` tool and update `appcast.xml` as usual.
+
+> **Note for public distribution**: Ad-hoc signing works for free GitHub Releases distribution (see First Launch above). To remove macOS Gatekeeper warnings automatically, sign with a **Developer ID Application** certificate and notarize via `notarytool`.
 
 ---
 
