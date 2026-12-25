@@ -336,12 +336,24 @@ struct NotchShellView: View {
         return CGSize(width: base.width, height: 42)
     }
 
+    private var helloIntroSize: CGSize {
+        if state.metrics.hasPhysicalNotch {
+            let width = max(state.metrics.collapsedSize.width, 216)
+            let height = state.metrics.topSafeHeight + 64
+            return CGSize(width: width, height: height)
+        }
+        return CGSize(width: 198, height: 66)
+    }
+
     private var currentSize: CGSize {
         if state.isExpanded {
             return expandedSize
         }
         if state.isPeeking {
             return peekSize
+        }
+        if state.isPlayingHelloIntro {
+            return helloIntroSize
         }
         return collapsedDisplaySize
     }
@@ -354,7 +366,7 @@ struct NotchShellView: View {
         if state.metrics.hasPhysicalNotch {
             return 0
         }
-        return (state.isExpanded || state.isPeeking) ? 16 : currentSize.height / 2
+        return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 16 : currentSize.height / 2
     }
 
     private var bottomCornerRadius: CGFloat {
@@ -364,16 +376,20 @@ struct NotchShellView: View {
         if state.isPeeking {
             return state.metrics.hasPhysicalNotch ? 12 : 16
         }
+        if state.isPlayingHelloIntro {
+            return state.metrics.hasPhysicalNotch ? 18 : 20
+        }
         return state.metrics.hasPhysicalNotch ? 14 : currentSize.height / 2
     }
 
     private var concaveTopEarRadius: CGFloat {
         guard state.metrics.hasPhysicalNotch else { return 0 }
-        return (state.isExpanded || state.isPeeking) ? 12 : 6
+        return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 12 : 6
     }
 
     private enum ShellPhase: Equatable {
         case collapsed
+        case helloIntro
         case peeking
         case expanded
     }
@@ -381,6 +397,7 @@ struct NotchShellView: View {
     private var shellPhase: ShellPhase {
         if state.isExpanded { return .expanded }
         if state.isPeeking { return .peeking }
+        if state.isPlayingHelloIntro { return .helloIntro }
         return .collapsed
     }
 
@@ -421,6 +438,34 @@ struct NotchShellView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.bottom, state.isExpanded ? 12 : 0)
+                    .padding(.horizontal, earR)
+                    .transition(.opacity)
+                } else if state.isPlayingHelloIntro {
+                    VStack(spacing: 0) {
+                        if state.metrics.hasPhysicalNotch {
+                            // Place "hello" immediately below the physical camera bezel (zero wasted top gap)
+                            // while leaving a generous ~19pt balanced margin at the bottom.
+                            Color.clear
+                                .frame(height: state.metrics.topSafeHeight + 2)
+                            HelloIntroView {
+                                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                                    state.finishHelloIntro()
+                                }
+                            }
+                            .padding(.bottom, 10)
+                            Spacer(minLength: 0)
+                        } else {
+                            Spacer(minLength: 0)
+                            HelloIntroView {
+                                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                                    state.finishHelloIntro()
+                                }
+                            }
+                            .padding(.bottom, 10)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal, earR)
                     .transition(.opacity)
                 } else {
@@ -469,7 +514,11 @@ struct NotchShellView: View {
                 }
             }
             .onAppear {
+                state.collapsedHitSize = collapsedDisplaySize
                 updateGlowPulseState()
+            }
+            .onChange(of: collapsedDisplaySize) { _, newSize in
+                state.collapsedHitSize = newSize
             }
             .onChange(of: isAnyGlowActive) { _, active in
                 updateGlowPulseState()

@@ -421,48 +421,13 @@ final class NotchWindowController {
 
     private func currentCollapsedTriggerRect() -> NSRect {
         let base = state.metrics
-        let showWater = hydrationStore.isReminderDue && settings.enableHydration && settings.hydrationShowNotchGlow
-        let showTimers = timersStore.isBreakPromptDue || (timersStore.collapsedDisplayText != nil)
-        let showShelf = !shelfStore.items.isEmpty && settings.shelfShowFileCountBadge
-        let showPrayer = prayerTimesStore.collapsedIndicatorText != nil
-
-        let statusWing: CGFloat
-        if showWater {
-            statusWing = 82
-        } else if showTimers {
-            if timersStore.isStopwatchRunning {
-                statusWing = 106
-            } else if timersStore.isRunning && !timersStore.isBreakMode {
-                statusWing = 102
-            } else {
-                statusWing = 84
-            }
-        } else if showPrayer {
-            statusWing = 96
-        } else {
-            statusWing = 0
-        }
-
-        var width = base.collapsedSize.width
-        if statusWing > 0 || showShelf {
-            if base.hasPhysicalNotch {
-                let shelfExtra: CGFloat = (showShelf && statusWing > 0) ? 24 : (showShelf ? 64 : 0)
-                let wingWidth = max(statusWing + shelfExtra, showShelf ? 64 : 0)
-                width = base.collapsedSize.width + wingWidth * 2
-            } else {
-                var extra: CGFloat = 0
-                if showShelf { extra += 28 }
-                if statusWing > 0 { extra += statusWing * 1.45 }
-                width = max(width, 96 + extra)
-            }
-        }
-
+        let hitSize = (state.collapsedHitSize.width > 0 && state.collapsedHitSize.height > 0)
+            ? state.collapsedHitSize
+            : base.collapsedSize
         let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
-        let triggerWidth = width + 12
-        let triggerHeight = base.collapsedSize.height + 6
-        let x = base.screenFrame.midX - triggerWidth / 2
-        let y = base.screenFrame.maxY - topOffset - triggerHeight
-        return NSRect(x: x, y: y, width: triggerWidth, height: triggerHeight)
+        let x = base.screenFrame.midX - hitSize.width / 2
+        let y = base.screenFrame.maxY - topOffset - hitSize.height
+        return NSRect(x: x, y: y, width: hitSize.width, height: hitSize.height)
     }
 
     private func currentPeekingScreenRect() -> NSRect {
@@ -531,7 +496,7 @@ final class NotchWindowController {
     private func handlePointerDragged() {
         guard !state.isHiddenForFullscreen, !state.isExpanded else { return }
         let mouseLocation = NSEvent.mouseLocation
-        let dragRect = NotchGeometry.dragTriggerScreenRect(for: state.metrics)
+        let dragRect = currentCollapsedTriggerRect()
 
         if dragRect.contains(mouseLocation) {
             state.cancelScheduledPeek()
@@ -592,7 +557,7 @@ final class NotchWindowController {
                 return
             }
 
-            let triggerRect = currentCollapsedTriggerRect().insetBy(dx: -10, dy: -6)
+            let triggerRect = currentCollapsedTriggerRect()
             if triggerRect.contains(mouseLocation) {
                 state.cancelScheduledPeek()
                 state.isPeeking = false

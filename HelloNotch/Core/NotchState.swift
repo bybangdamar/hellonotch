@@ -10,6 +10,9 @@ final class NotchState: ObservableObject {
     @Published var isDragHovering: Bool = false
     @Published var isHiddenForFullscreen: Bool = false
     @Published var isPresentingModal: Bool = false
+    @Published var isPlayingHelloIntro: Bool = false
+    /// Exact rendered size of the collapsed notch/indicator bar, used for precise hover & click hit-testing.
+    var collapsedHitSize: CGSize = .zero
 
     private var collapseWorkItem: DispatchWorkItem?
     private var hoverExpandWorkItem: DispatchWorkItem?
@@ -20,11 +23,25 @@ final class NotchState: ObservableObject {
         self.metrics = metrics
     }
 
+    func playHelloIntro() {
+        guard !isExpanded, !isHiddenForFullscreen else { return }
+        cancelScheduledPeek()
+        cancelScheduledHoverExpand()
+        isPeeking = false
+        isPlayingHelloIntro = true
+    }
+
+    func finishHelloIntro() {
+        guard isPlayingHelloIntro else { return }
+        isPlayingHelloIntro = false
+    }
+
     func expand(module: NotchModule? = nil) {
         cancelScheduledCollapse()
         cancelScheduledHoverExpand()
         cancelScheduledPeek()
         isPeeking = false
+        isPlayingHelloIntro = false
         if let module {
             activeModule = module
         }

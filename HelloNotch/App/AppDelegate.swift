@@ -87,6 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.notchWindowController = controller
         controller.show()
 
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.notchState.playHelloIntro()
+        }
+
         updateStatusBarVisibility()
         menuBarObserver = NotificationCenter.default.addObserver(
             forName: .notchZoneMenuBarVisibilityChanged,
