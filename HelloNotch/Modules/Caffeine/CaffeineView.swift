@@ -1,11 +1,33 @@
 import SwiftUI
 
+private struct CaffeineAnimatedDurationText: View, Animatable {
+    var seconds: Double
+
+    var animatableData: Double {
+        get { seconds }
+        set { seconds = newValue }
+    }
+
+    var body: some View {
+        let total = max(0, Int(seconds.rounded()))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            Text(String(format: "%d:%02d:%02d", h, m, s))
+        } else {
+            Text(String(format: "%02d:%02d", m, s))
+        }
+    }
+}
+
 struct CaffeineView: View {
     @ObservedObject var manager: CaffeineManager
     @ObservedObject var settings: AppSettings
 
     @State private var isEditingCustom = false
-    @State private var customMinutesText = "60"
+    @State private var customMinutesText = "30"
+    @State private var revealProgress: CGFloat = 0
 
     private var amber: Color {
         settings.caffeineGlowColor.color
@@ -30,9 +52,14 @@ struct CaffeineView: View {
                     }
                 )
             } else {
-                VStack(alignment: .center, spacing: 6) {
-                // Row 1: Centered duration preset pills (matching Timers)
-                HStack(spacing: 4) {
+                VStack(spacing: 8) {
+                    // Empty Row 1 spacer matching Timers' modeSegmentedControl height
+                    Color.clear
+                        .frame(height: 24)
+
+                    VStack(alignment: .center, spacing: 6) {
+                    // Row 2: Centered duration preset pills (matching Timers)
+                    HStack(spacing: 4) {
                     ForEach(CaffeineDuration.allCases) { preset in
                         let isSelected = !isEditingCustom && manager.selectedMinutes == preset.minutes
                         Button {
@@ -47,10 +74,10 @@ struct CaffeineView: View {
                                 .padding(.vertical, 3.5)
                         }
                         .buttonStyle(HoverCapsuleButtonStyle(
-                            normalBackground: isSelected ? amber : Color.white.opacity(0.08),
-                            hoverBackground: isSelected ? amber.opacity(0.88) : Color.white.opacity(0.18),
-                            normalForeground: isSelected ? .black : .white.opacity(0.72),
-                            hoverForeground: isSelected ? .black : .white
+                            normalBackground: isSelected ? amber : Color.primary.opacity(0.08),
+                            hoverBackground: isSelected ? amber.opacity(0.88) : Color.primary.opacity(0.18),
+                            normalForeground: isSelected ? .black : .primary.opacity(0.75),
+                            hoverForeground: isSelected ? .black : .primary
                         ))
                     }
 
@@ -71,10 +98,10 @@ struct CaffeineView: View {
                             .padding(.vertical, 3.5)
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: isCustomActive ? amber : Color.white.opacity(0.08),
-                        hoverBackground: isCustomActive ? amber.opacity(0.88) : Color.white.opacity(0.18),
-                        normalForeground: isCustomActive ? .black : .white.opacity(0.72),
-                        hoverForeground: isCustomActive ? .black : .white
+                        normalBackground: isCustomActive ? amber : Color.primary.opacity(0.08),
+                        hoverBackground: isCustomActive ? amber.opacity(0.88) : Color.primary.opacity(0.18),
+                        normalForeground: isCustomActive ? .black : .primary.opacity(0.75),
+                        hoverForeground: isCustomActive ? .black : .primary
                     ))
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -90,11 +117,11 @@ struct CaffeineView: View {
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 28, weight: .bold, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .multilineTextAlignment(.center)
                                 .frame(width: 78)
                                 .padding(.vertical, 3)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.10)))
                                 .onChange(of: customMinutesText) { _, newValue in
                                     let filtered = String(newValue.filter(\.isNumber).prefix(3))
                                     if filtered != newValue { customMinutesText = filtered }
@@ -105,21 +132,27 @@ struct CaffeineView: View {
 
                             Text(":")
                                 .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(.primary.opacity(0.6))
 
                             Text("00")
                                 .font(.system(size: 28, weight: .bold, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.45))
+                                .foregroundStyle(.primary.opacity(0.45))
                                 .frame(width: 78)
                                 .padding(.vertical, 3)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                         }
-                    } else {
+                    } else if manager.isActive {
                         Text(manager.formattedCountdown(at: context.date))
                             .font(.system(size: 38, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(manager.isActive ? amber : .white)
+                            .foregroundStyle(amber)
+                    } else {
+                        CaffeineAnimatedDurationText(seconds: Double(manager.selectedMinutes * 60) * Double(revealProgress))
+                            .font(.system(size: 38, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .animation(.easeOut(duration: 0.35), value: manager.selectedMinutes)
                     }
                 }
                 .frame(height: 46, alignment: .center)
@@ -127,7 +160,7 @@ struct CaffeineView: View {
                 // Row 3: Status description
                 Text(statusDescription)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.primary.opacity(0.55))
                     .lineLimit(1)
                     .frame(height: 22, alignment: .center)
 
@@ -146,10 +179,10 @@ struct CaffeineView: View {
                                     .padding(.vertical, 5.5)
                             }
                             .buttonStyle(HoverCapsuleButtonStyle(
-                                normalBackground: Color.white.opacity(0.12),
-                                hoverBackground: Color.white.opacity(0.22),
-                                normalForeground: .white.opacity(0.88),
-                                hoverForeground: .white
+                                normalBackground: Color.primary.opacity(0.12),
+                                hoverBackground: Color.primary.opacity(0.22),
+                                normalForeground: .primary.opacity(0.88),
+                                hoverForeground: .primary
                             ))
 
                             Button {
@@ -183,26 +216,36 @@ struct CaffeineView: View {
                                 .padding(.vertical, 5.5)
                             }
                             .buttonStyle(HoverCapsuleButtonStyle(
-                                normalBackground: manager.isActive ? Color.white.opacity(0.14) : amber,
-                                hoverBackground: manager.isActive ? Color.white.opacity(0.24) : amber.opacity(0.88),
-                                normalForeground: manager.isActive ? .white : .black,
-                                hoverForeground: manager.isActive ? .white : .black
+                                normalBackground: manager.isActive ? Color.primary.opacity(0.14) : amber,
+                                hoverBackground: manager.isActive ? Color.primary.opacity(0.24) : amber.opacity(0.88),
+                                normalForeground: manager.isActive ? .primary : .black,
+                                hoverForeground: manager.isActive ? .primary : .black
                             ))
 
                             Toggle("Keep display on", isOn: $manager.keepDisplayOn)
                                 .toggleStyle(.switch)
                                 .controlSize(.mini)
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.78))
+                                .foregroundStyle(.primary.opacity(0.78))
                         }
                     }
                 }
                 .frame(height: 32, alignment: .center)
 
                 Spacer(minLength: 0)
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+        }
+        .onAppear {
+            revealProgress = 0
+            withAnimation(.easeOut(duration: 0.45)) {
+                revealProgress = 1
+            }
+        }
+        .onDisappear {
+            revealProgress = 0
         }
     }
 

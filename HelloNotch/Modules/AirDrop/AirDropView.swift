@@ -16,30 +16,32 @@ struct AirDropView: View {
         Button(action: openFilePicker) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(isDropTargeted ? 0.16 : (isHovered ? 0.10 : 0.05)))
+                    .fill(Color.primary.opacity(isDropTargeted ? 0.14 : (isHovered ? 0.08 : 0.04)))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
-                                isDropTargeted ? settings.accentColor.color : Color.white.opacity(isHovered ? 0.28 : 0.14),
+                                isDropTargeted ? settings.accentColor.color : Color.primary.opacity(isHovered ? 0.28 : 0.14),
                                 style: StrokeStyle(lineWidth: isDropTargeted ? 1.75 : 1, dash: [6, 4])
                             )
                     )
 
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
                     Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 30, weight: .light))
-                        .foregroundStyle(isDropTargeted || isHovered ? settings.accentColor.color : .white.opacity(0.85))
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundStyle(isDropTargeted || isHovered ? settings.accentColor.color : Color.primary.opacity(0.55))
                         .symbolEffect(.pulse, isActive: isDropTargeted)
 
-                    Text(statusMessage ?? (isDropTargeted ? "Release to open AirDrop" : "Drop files here for instant AirDrop"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                    Text(statusMessage ?? (isDropTargeted ? "Release for AirDrop" : "Drop files for AirDrop"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.82))
+                        .lineLimit(1)
 
-                    Text("Click to select files manually")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.55))
+                    Text("Drop files here or click to select files manually.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.primary.opacity(0.48))
+                        .lineLimit(2)
                 }
-                .padding(16)
+                .padding(.horizontal, 12)
                 .multilineTextAlignment(.center)
             }
         }

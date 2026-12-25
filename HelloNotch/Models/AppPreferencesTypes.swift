@@ -5,6 +5,7 @@ import SwiftUI
 enum SkinMode: String, CaseIterable, Identifiable, Sendable {
     case darkSolid
     case adaptiveGlass
+    case light
 
     var id: String { rawValue }
 
@@ -14,6 +15,8 @@ enum SkinMode: String, CaseIterable, Identifiable, Sendable {
             return "Dark Solid"
         case .adaptiveGlass:
             return "Adaptive Glass"
+        case .light:
+            return "Light"
         }
     }
 }
@@ -152,6 +155,8 @@ enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
     case blue
     case purple
     case pink
+    case light
+    case dark
     case orange
     case green
 
@@ -167,6 +172,10 @@ enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
             return "Purple"
         case .pink:
             return "Pink"
+        case .light:
+            return "Light"
+        case .dark:
+            return "Dark"
         case .orange:
             return "Orange"
         case .green:
@@ -184,6 +193,10 @@ enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
             return .purple
         case .pink:
             return .pink
+        case .light:
+            return .white
+        case .dark:
+            return Color(white: 0.14)
         case .orange:
             return .orange
         case .green:
@@ -197,10 +210,13 @@ enum GlowColorPreset: String, CaseIterable, Identifiable, Sendable {
     case orange
     case yellow
     case green
+    case tosca
     case cyan
     case blue
     case purple
     case pink
+    case light
+    case dark
 
     var id: String { rawValue }
 
@@ -214,6 +230,8 @@ enum GlowColorPreset: String, CaseIterable, Identifiable, Sendable {
             return "Amber"
         case .green:
             return "Green"
+        case .tosca:
+            return "Tosca"
         case .cyan:
             return "Cyan"
         case .blue:
@@ -222,6 +240,10 @@ enum GlowColorPreset: String, CaseIterable, Identifiable, Sendable {
             return "Purple"
         case .pink:
             return "Pink"
+        case .light:
+            return "Light"
+        case .dark:
+            return "Dark"
         }
     }
 
@@ -235,6 +257,8 @@ enum GlowColorPreset: String, CaseIterable, Identifiable, Sendable {
             return .yellow
         case .green:
             return .green
+        case .tosca:
+            return Color(red: 0.0, green: 0.78, blue: 0.74)
         case .cyan:
             return .cyan
         case .blue:
@@ -243,6 +267,10 @@ enum GlowColorPreset: String, CaseIterable, Identifiable, Sendable {
             return .purple
         case .pink:
             return .pink
+        case .light:
+            return .white
+        case .dark:
+            return Color(white: 0.14)
         }
     }
 }
@@ -390,6 +418,31 @@ enum ClipboardViewMode: String, CaseIterable, Identifiable, Sendable {
             return "list.bullet"
         case .grid:
             return "square.grid.2x2"
+        }
+    }
+}
+
+enum GlowAnimationStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case pulse
+    case orbit
+    case doublePulse
+    case shimmer
+    case staticGlow
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .pulse:
+            return "Pulse / Breathe"
+        case .orbit:
+            return "Orbit / Border Sweep"
+        case .doublePulse:
+            return "Dual Ripple"
+        case .shimmer:
+            return "Edge Wave / Shimmer"
+        case .staticGlow:
+            return "Static Glow"
         }
     }
 }

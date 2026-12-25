@@ -13,11 +13,11 @@ struct ShelfView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(isDropTargeted ? 0.12 : 0.04))
+                .fill(Color.primary.opacity(isDropTargeted ? 0.12 : 0.04))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(
-                            isDropTargeted ? settings.accentColor.color : Color.white.opacity(0.10),
+                            isDropTargeted ? settings.accentColor.color : Color.primary.opacity(0.12),
                             style: StrokeStyle(lineWidth: isDropTargeted ? 1.5 : 1, dash: store.items.isEmpty ? [5, 4] : [])
                         )
                 )
@@ -42,15 +42,15 @@ struct ShelfView: View {
         VStack(spacing: 6) {
             Image(systemName: isDropTargeted ? "arrow.down.circle.fill" : "tray.and.arrow.down")
                 .font(.system(size: 24, weight: .light))
-                .foregroundStyle(isDropTargeted ? settings.accentColor.color : .white.opacity(0.55))
+                .foregroundStyle(isDropTargeted ? settings.accentColor.color : Color.primary.opacity(0.55))
 
             Text(isDropTargeted ? "Release to stage files" : "Drop files here to stage them")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(.primary.opacity(0.82))
 
             Text("Only file references are kept in memory. Cmd+Click, Shift+Click, or Cmd+A to select.")
                 .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.primary.opacity(0.48))
         }
         .padding(.horizontal, 12)
         .multilineTextAlignment(.center)

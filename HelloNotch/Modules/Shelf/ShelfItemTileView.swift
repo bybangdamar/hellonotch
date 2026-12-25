@@ -46,7 +46,7 @@ struct ShelfItemTileView: View {
         ZStack(alignment: .topTrailing) {
             VStack(spacing: 5) {
                 if let thumbnailImage {
-                    Color.black.opacity(0.25)
+                    Color.primary.opacity(0.08)
                         .frame(width: 66, height: 46)
                         .overlay {
                             Image(nsImage: thumbnailImage)
@@ -56,7 +56,7 @@ struct ShelfItemTileView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+                                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
                         )
                         .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                 } else {
@@ -69,7 +69,7 @@ struct ShelfItemTileView: View {
 
                 Text(item.fileName)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(.primary.opacity(0.92))
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .multilineTextAlignment(.center)
@@ -80,11 +80,11 @@ struct ShelfItemTileView: View {
             .frame(width: 82, height: 96)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? accentColor.opacity(0.28) : Color.white.opacity(showRemoveButton ? 0.14 : 0.06))
+                    .fill(isSelected ? accentColor.opacity(0.28) : Color.primary.opacity(showRemoveButton ? 0.14 : 0.06))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isSelected ? accentColor : Color.white.opacity(showRemoveButton ? 0.25 : 0.08), lineWidth: isSelected ? 1.5 : 0.75)
+                    .strokeBorder(isSelected ? accentColor : Color.primary.opacity(showRemoveButton ? 0.25 : 0.08), lineWidth: isSelected ? 1.5 : 0.75)
             )
             .overlay(
                 ShelfDragInteractionOverlay(

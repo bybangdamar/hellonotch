@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreGraphics
 import Foundation
+import UniformTypeIdentifiers
 
 final class ClipboardStore: ObservableObject {
     @Published private(set) var items: [ClipboardItem] = []
@@ -102,7 +103,10 @@ final class ClipboardStore: ObservableObject {
             let urls = item.filePaths.map { URL(fileURLWithPath: $0) as NSURL }
             pasteboard.writeObjects(urls)
         case .image:
-            if let image = thumbnailImage(for: item) {
+            if !item.filePaths.isEmpty {
+                let urls = item.filePaths.map { URL(fileURLWithPath: $0) as NSURL }
+                pasteboard.writeObjects(urls)
+            } else if let image = thumbnailImage(for: item) {
                 pasteboard.writeObjects([image])
             }
         }
@@ -342,8 +346,8 @@ final class ClipboardStore: ObservableObject {
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
         ) as? [URL], !fileURLs.isEmpty {
-            let paths = fileURLs.map(\.path)
-            insertOrPromoteDoc(paths: paths)
+            let paths = fileURLs.map { $0.standardizedFileURL.path }
+            insertOrPromoteDocs(paths: paths)
             return
         }
 
@@ -421,31 +425,97 @@ final class ClipboardStore: ObservableObject {
         insertAtTop(newItem)
     }
 
-    private func insertOrPromoteDoc(paths: [String]) {
-        if let existingIndex = items.firstIndex(where: { $0.category == .doc && $0.filePaths == paths }) {
-            let existing = items.remove(at: existingIndex)
-            items.insert(
-                ClipboardItem(
-                    id: existing.id,
-                    category: .doc,
-                    filePaths: paths,
-                    createdAt: Date(),
-                    isPinned: existing.isPinned
-                ),
-                at: 0
-            )
-            saveHistory()
-            return
+    private let supportedDocumentExtensions: Set<String> = [
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "txt", "rtf", "rtfd", "md", "markdown", "csv", "tsv",
+        "json", "xml", "yaml", "yml", "log",
+        "pages", "numbers", "key",
+        "odt", "ods", "odp", "epub"
+    ]
+
+    private func classifyFileCategory(for path: String) -> ClipboardItemCategory? {
+        let url = URL(fileURLWithPath: path)
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+            return nil
         }
 
-        let newItem = ClipboardItem(category: .doc, filePaths: paths)
-        insertAtTop(newItem)
+        let ext = url.pathExtension.lowercased()
+        if let utType = UTType(filenameExtension: ext) {
+            if utType.conforms(to: .image) {
+                return .image
+            }
+            if utType.conforms(to: .pdf) ||
+                utType.conforms(to: .text) ||
+                utType.conforms(to: .rtf) ||
+                utType.conforms(to: .spreadsheet) ||
+                utType.conforms(to: .presentation) {
+                return .doc
+            }
+        }
+
+        if supportedDocumentExtensions.contains(ext) {
+            return .doc
+        }
+
+        return nil
+    }
+
+    private func insertOrPromoteDocs(paths: [String]) {
+        // Deduplicate within the same copy batch while preserving order,
+        // and only allow supported image/doc file types.
+        var seen = Set<String>()
+        let classifiedPaths: [(path: String, category: ClipboardItemCategory)] = paths.compactMap { path in
+            guard seen.insert(path).inserted,
+                  let category = classifyFileCategory(for: path) else {
+                return nil
+            }
+            return (path, category)
+        }
+        guard !classifiedPaths.isEmpty else { return }
+
+        // Insert in reverse order so the first copied file appears at the top.
+        for entry in classifiedPaths.reversed() {
+            let fileName = URL(fileURLWithPath: entry.path).lastPathComponent
+            let textContent = entry.category == .image ? fileName : ""
+
+            if let existingIndex = items.firstIndex(where: { $0.filePaths == [entry.path] }) {
+                let existing = items.remove(at: existingIndex)
+                items.insert(
+                    ClipboardItem(
+                        id: existing.id,
+                        category: entry.category,
+                        textContent: textContent,
+                        filePaths: [entry.path],
+                        createdAt: Date(),
+                        isPinned: existing.isPinned
+                    ),
+                    at: 0
+                )
+            } else {
+                let newItem = ClipboardItem(
+                    category: entry.category,
+                    textContent: textContent,
+                    filePaths: [entry.path]
+                )
+                items.insert(newItem, at: 0)
+            }
+        }
+
+        let previousCount = items.count
+        prune(to: settings.clipboardMaxLimit)
+        if items.count == previousCount {
+            saveHistory()
+        }
     }
 
     private func insertAtTop(_ item: ClipboardItem) {
         items.insert(item, at: 0)
+        let previousCount = items.count
         prune(to: settings.clipboardMaxLimit)
-        saveHistory()
+        if items.count == previousCount {
+            saveHistory()
+        }
     }
 
     // MARK: - Persistence

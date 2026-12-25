@@ -2,6 +2,168 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Traces only the visible outer perimeter of `NotchShape` (right ear → right → bottom → left → left ear)
+/// WITHOUT the top horizontal edge touching the MacBook screen bezel, so strokes & blurs never leak at the top.
+private struct NotchOpenOutlineShape: Shape {
+    let shape: NotchShape
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let earR = max(0, min(shape.concaveTopEarRadius, rect.width / 4, rect.height / 2))
+        guard earR > 0 else {
+            return shape.inset(by: inset).path(in: rect)
+        }
+
+        let r = CGRect(
+            x: rect.minX + inset,
+            y: rect.minY,
+            width: max(0, rect.width - inset * 2),
+            height: max(0, rect.height - inset)
+        )
+        let botR = max(0, min(shape.bottomCornerRadius - inset, (r.width - earR * 2) / 2, r.height / 2))
+
+        var path = Path()
+        // Start at top-right ear tip (no top horizontal edge!)
+        path.move(to: CGPoint(x: r.maxX, y: r.minY))
+        path.addQuadCurve(
+            to: CGPoint(x: r.maxX - earR, y: r.minY + earR),
+            control: CGPoint(x: r.maxX - earR, y: r.minY)
+        )
+        path.addLine(to: CGPoint(x: r.maxX - earR, y: r.maxY - botR))
+        path.addQuadCurve(
+            to: CGPoint(x: r.maxX - earR - botR, y: r.maxY),
+            control: CGPoint(x: r.maxX - earR, y: r.maxY)
+        )
+        path.addLine(to: CGPoint(x: r.minX + earR + botR, y: r.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: r.minX + earR, y: r.maxY - botR),
+            control: CGPoint(x: r.minX + earR, y: r.maxY)
+        )
+        path.addLine(to: CGPoint(x: r.minX + earR, y: r.minY + earR))
+        path.addQuadCurve(
+            to: CGPoint(x: r.minX, y: r.minY),
+            control: CGPoint(x: r.minX + earR, y: r.minY)
+        )
+        return path
+    }
+}
+
+private struct OrbitGlowBorderView: View {
+    let shape: NotchShape
+    let color: Color
+    let maskTopEdge: Bool
+
+    var body: some View {
+        let outline = NotchOpenOutlineShape(shape: shape)
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let angle = Angle.degrees((t * 110.0).truncatingRemainder(dividingBy: 360.0))
+            let gradient = AngularGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: color.opacity(0.45), location: 0.06),
+                    .init(color: color, location: 0.22),
+                    .init(color: .white, location: 0.26),
+                    .init(color: .clear, location: 0.31),
+                    .init(color: .clear, location: 0.56),
+                    .init(color: color, location: 0.65),
+                    .init(color: .clear, location: 0.73),
+                    .init(color: .clear, location: 1.0)
+                ],
+                center: .center,
+                angle: angle
+            )
+            ZStack {
+                if maskTopEdge {
+                    outline.stroke(gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 7)
+                    outline.stroke(gradient, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 2.5)
+                } else {
+                    shape.stroke(gradient, lineWidth: 10).blur(radius: 7)
+                    shape.stroke(gradient, lineWidth: 5).blur(radius: 2.5)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct OrbitGlowBorderStrokeView: View {
+    let shape: NotchShape
+    let color: Color
+    let maskTopEdge: Bool
+
+    var body: some View {
+        let outline = NotchOpenOutlineShape(shape: shape, inset: 0.9)
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let angle = Angle.degrees((t * 110.0).truncatingRemainder(dividingBy: 360.0))
+            let gradient = AngularGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: color.opacity(0.35), location: 0.06),
+                    .init(color: color, location: 0.22),
+                    .init(color: .white, location: 0.26),
+                    .init(color: .clear, location: 0.31),
+                    .init(color: .clear, location: 0.56),
+                    .init(color: color.opacity(0.9), location: 0.65),
+                    .init(color: .clear, location: 0.73),
+                    .init(color: .clear, location: 1.0)
+                ],
+                center: .center,
+                angle: angle
+            )
+            Group {
+                if maskTopEdge {
+                    outline.stroke(gradient, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                } else {
+                    shape.strokeBorder(gradient, lineWidth: 1.8)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct ShimmerGlowBorderView: View {
+    let shape: NotchShape
+    let color: Color
+    let maskTopEdge: Bool
+
+    var body: some View {
+        let outline = NotchOpenOutlineShape(shape: shape)
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let phase = (t * 0.55).truncatingRemainder(dividingBy: 1.0)
+            let centerX = 1.4 - phase * 1.8
+            let gradient = LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: color.opacity(0.65), location: 0.25),
+                    .init(color: color, location: 0.50),
+                    .init(color: color.opacity(0.65), location: 0.75),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: UnitPoint(x: centerX - 0.38, y: 0.5),
+                endPoint: UnitPoint(x: centerX + 0.38, y: 0.5)
+            )
+            ZStack {
+                if maskTopEdge {
+                    outline.stroke(gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 7)
+                    outline.stroke(gradient, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 2.5)
+                } else {
+                    shape.stroke(gradient, lineWidth: 10).blur(radius: 7)
+                    shape.stroke(gradient, lineWidth: 5).blur(radius: 2.5)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 nonisolated struct NotchShape: InsettableShape {
     var topCornerRadius: CGFloat
     var bottomCornerRadius: CGFloat
@@ -105,6 +267,8 @@ struct NotchShellView: View {
 
     @State private var isShellDropTargeted = false
     @State private var isGlowPulsing = false
+    @State private var isPreviewingGlow = false
+    @State private var glowPreviewTask: Task<Void, Never>?
     @State private var glowAutoDismissTask: Task<Void, Never>?
 
     private var expandedSize: CGSize {
@@ -316,7 +480,7 @@ struct NotchShellView: View {
                 }
             }
         }
-        let collapsedHeight = state.metrics.collapsedSize.height + (state.metrics.hasPhysicalNotch ? 1 : 2)
+        let collapsedHeight = state.metrics.collapsedSize.height + (state.metrics.hasPhysicalNotch ? 3 : 4)
         return CGSize(width: width, height: collapsedHeight)
     }
 
@@ -330,10 +494,10 @@ struct NotchShellView: View {
                 minimumExpandedWidth: base.width,
                 screenWidth: state.metrics.screenFrame.width
             )
-            let height = max(state.metrics.topSafeHeight, state.metrics.collapsedSize.height)
+            let height = max(state.metrics.topSafeHeight, state.metrics.collapsedSize.height) + 3
             return CGSize(width: max(base.width, layout.totalBarWidth), height: height)
         }
-        return CGSize(width: base.width, height: 42)
+        return CGSize(width: base.width, height: 45)
     }
 
     private var helloIntroSize: CGSize {
@@ -374,7 +538,7 @@ struct NotchShellView: View {
             return 22
         }
         if state.isPeeking {
-            return state.metrics.hasPhysicalNotch ? 12 : 16
+            return state.metrics.hasPhysicalNotch ? 14 : 16
         }
         if state.isPlayingHelloIntro {
             return state.metrics.hasPhysicalNotch ? 18 : 20
@@ -384,7 +548,7 @@ struct NotchShellView: View {
 
     private var concaveTopEarRadius: CGFloat {
         guard state.metrics.hasPhysicalNotch else { return 0 }
-        return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 12 : 6
+        return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 16 : 8
     }
 
     private enum ShellPhase: Equatable {
@@ -414,7 +578,8 @@ struct NotchShellView: View {
         )
 
         VStack(spacing: 0) {
-            ZStack(alignment: .top) {
+            attachLifecycleObservers(
+                to: ZStack(alignment: .top) {
                 notchBackground
                 if state.isExpanded || state.isPeeking {
                     if state.isPeeking && !state.isExpanded {
@@ -438,8 +603,13 @@ struct NotchShellView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.bottom, state.isExpanded ? 12 : 0)
-                    .padding(.horizontal, earR)
-                    .transition(.opacity)
+                    .frame(width: state.isExpanded ? expandedSize.width : peekSize.width, alignment: .top)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.06)),
+                            removal: .opacity.animation(.easeOut(duration: 0.14))
+                        )
+                    )
                 } else if state.isPlayingHelloIntro {
                     VStack(spacing: 0) {
                         if state.metrics.hasPhysicalNotch {
@@ -470,16 +640,33 @@ struct NotchShellView: View {
                     .transition(.opacity)
                 } else {
                     collapsedContent
-                        .padding(.horizontal, earR)
-                        .transition(.opacity)
+                        .frame(width: collapsedDisplaySize.width, height: collapsedDisplaySize.height)
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.08)),
+                                removal: .opacity.animation(.easeOut(duration: 0.12))
+                            )
+                        )
                 }
             }
             .frame(width: currentSize.width + earR * 2, height: currentSize.height, alignment: .top)
             .clipShape(shape)
             .overlay(
                 shape
-                    .strokeBorder(borderColor, lineWidth: settings.showNotchBorder ? (settings.skinMode == .adaptiveGlass ? 0.75 : 0.5) : 0)
+                    .strokeBorder(borderColor, lineWidth: settings.showNotchBorder ? (settings.skinMode == .darkSolid ? 0.5 : 0.75) : 0)
             )
+            .overlay {
+                if isAnyGlowActive && settings.showNotchShadowGlow && settings.glowAnimationStyle == .orbit {
+                    OrbitGlowBorderStrokeView(
+                        shape: shape,
+                        color: activeGlowBaseColor,
+                        maskTopEdge: state.metrics.hasPhysicalNotch
+                    )
+                }
+            }
+            .background {
+                glowBorderOverlay(shape: shape)
+            }
             .shadow(
                 color: glowShadowColor,
                 radius: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 18 : 8) : (state.isExpanded ? 14 : (state.isPeeking ? 9 : 6))) : 0,
@@ -517,32 +704,41 @@ struct NotchShellView: View {
                 state.collapsedHitSize = collapsedDisplaySize
                 updateGlowPulseState()
             }
+            )
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, (settings.skinMode == .light && (state.isExpanded || state.isPeeking)) ? .light : .dark)
+    }
+
+    private func attachLifecycleObservers<Content: View>(to content: Content) -> some View {
+        content
             .onChange(of: collapsedDisplaySize) { _, newSize in
                 state.collapsedHitSize = newSize
             }
-            .onChange(of: isAnyGlowActive) { _, active in
+            .onChange(of: isAnyGlowActive) { _, _ in
                 updateGlowPulseState()
+                updateGlowAutoDismiss(isActive: isModuleAlertGlowActive)
+            }
+            .onChange(of: isModuleAlertGlowActive) { _, active in
                 updateGlowAutoDismiss(isActive: active)
             }
             .onChange(of: settings.showNotchShadowGlow) { _, _ in
                 updateGlowPulseState()
-                updateGlowAutoDismiss(isActive: isAnyGlowActive)
+                updateGlowAutoDismiss(isActive: isModuleAlertGlowActive)
             }
-            .onChange(of: settings.timersMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
-            .onChange(of: settings.hydrationMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
-            .onChange(of: settings.prayerMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
-            .onChange(of: settings.batteryMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
-            .onChange(of: settings.caffeineMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isAnyGlowActive) }
-            .onDisappear {
-                glowAutoDismissTask?.cancel()
-                glowAutoDismissTask = nil
-            }
+            .onChange(of: settings.globalMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isModuleAlertGlowActive) }
+            .onChange(of: settings.glowAnimationStyle) { _, _ in triggerGlowPreview() }
             .onChange(of: state.isExpanded) { _, _ in
                 syncMirrorLifecycle()
                 syncTeleprompterLifecycle()
             }
             .onChange(of: state.activeModule) { _, _ in
                 syncMirrorLifecycle()
+                syncTeleprompterLifecycle()
+            }
+            .onChange(of: teleprompterStore.viewMode) { _, _ in
                 syncTeleprompterLifecycle()
             }
             .onChange(of: settings.enableMirror) { _, _ in
@@ -561,22 +757,56 @@ struct NotchShellView: View {
             .onChange(of: settings.enablePrayerTimes) { _, _ in ensureActiveModuleEnabled() }
             .onChange(of: settings.enableBattery) { _, _ in ensureActiveModuleEnabled() }
             .onChange(of: settings.enableCaffeine) { _, _ in ensureActiveModuleEnabled() }
+            .onDisappear(perform: cancelGlowTasks)
+    }
 
-            Spacer(minLength: 0)
+    private func cancelGlowTasks() {
+        glowAutoDismissTask?.cancel()
+        glowAutoDismissTask = nil
+        glowPreviewTask?.cancel()
+        glowPreviewTask = nil
+    }
+
+    private func triggerGlowPreview() {
+        guard settings.showNotchShadowGlow else { return }
+        glowPreviewTask?.cancel()
+        isPreviewingGlow = true
+        updateGlowPulseState()
+        glowPreviewTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5.0))
+            guard !Task.isCancelled else { return }
+            isPreviewingGlow = false
+            updateGlowPulseState()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func updateGlowPulseState() {
-        let shouldPulse = isAnyGlowActive && settings.showNotchShadowGlow
-        if shouldPulse {
+        let shouldGlow = isAnyGlowActive && settings.showNotchShadowGlow
+        guard shouldGlow else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                isGlowPulsing = false
+            }
+            return
+        }
+
+        switch settings.glowAnimationStyle {
+        case .staticGlow:
+            withAnimation(.easeOut(duration: 0.2)) {
+                isGlowPulsing = true
+            }
+        case .orbit, .shimmer:
+            withAnimation(.easeOut(duration: 0.2)) {
+                isGlowPulsing = false
+            }
+        case .doublePulse:
+            isGlowPulsing = false
+            withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+                isGlowPulsing = true
+            }
+        case .pulse:
             isGlowPulsing = false
             withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
                 isGlowPulsing = true
-            }
-        } else {
-            withAnimation(.easeOut(duration: 0.2)) {
-                isGlowPulsing = false
             }
         }
     }
@@ -586,21 +816,7 @@ struct NotchShellView: View {
         glowAutoDismissTask = nil
         guard isActive, settings.showNotchShadowGlow else { return }
 
-        let minutes: Int
-        if isHydrationGlowActive {
-            minutes = settings.hydrationMaxGlowMinutes
-        } else if isPrayerGlowActive {
-            minutes = settings.prayerMaxGlowMinutes
-        } else if isTimersGlowActive {
-            minutes = settings.timersMaxGlowMinutes
-        } else if isBatteryGlowActive {
-            minutes = settings.batteryMaxGlowMinutes
-        } else if isCaffeineGlowActive {
-            minutes = settings.caffeineMaxGlowMinutes
-        } else {
-            minutes = 5
-        }
-        let seconds = max(60, minutes * 60)
+        let seconds = max(60, settings.globalMaxGlowMinutes * 60)
         glowAutoDismissTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
@@ -635,6 +851,10 @@ struct NotchShellView: View {
 
     private func syncTeleprompterLifecycle() {
         let activeInNotch = state.isExpanded && state.activeModule == .teleprompter && settings.enableTeleprompter
+        state.isTeleprompterReading = activeInNotch && teleprompterStore.viewMode == .player
+        if state.isTeleprompterReading {
+            state.cancelScheduledCollapse()
+        }
         if !activeInNotch {
             teleprompterStore.stopForCollapse(popOutOpen: isTeleprompterPopOutOpen())
         }
@@ -660,8 +880,16 @@ struct NotchShellView: View {
         settings.enableCaffeine && settings.caffeineShowNotchGlow && caffeineManager.isComplete
     }
 
-    private var isAnyGlowActive: Bool {
+    private var isHelloGlowActive: Bool {
+        state.isPlayingHelloIntro
+    }
+
+    private var isModuleAlertGlowActive: Bool {
         isHydrationGlowActive || isPrayerGlowActive || isTimersGlowActive || isBatteryGlowActive || isCaffeineGlowActive
+    }
+
+    private var isAnyGlowActive: Bool {
+        isHelloGlowActive || isPreviewingGlow || isModuleAlertGlowActive
     }
 
     private func activeGlowModule() -> NotchModule? {
@@ -681,13 +909,23 @@ struct NotchShellView: View {
 
     @ViewBuilder
     private var notchBackground: some View {
-        switch settings.skinMode {
-        case .darkSolid:
+        let isOpen = state.isExpanded || state.isPeeking
+        ZStack {
+            // Base always matches physical black bezel when minimized/collapsed.
             Color.black
-        case .adaptiveGlass:
-            ZStack {
-                VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow, state: .active)
-                Color.black.opacity(0.38)
+
+            switch settings.skinMode {
+            case .darkSolid:
+                EmptyView()
+            case .adaptiveGlass:
+                ZStack {
+                    VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow, state: .active)
+                    Color.black.opacity(0.38)
+                }
+                .opacity(isOpen ? 1 : 0)
+            case .light:
+                Color(white: 0.96)
+                    .opacity(isOpen ? 1 : 0)
             }
         }
     }
@@ -697,42 +935,81 @@ struct NotchShellView: View {
         if isAnyGlowActive {
             return .clear
         }
-        if settings.skinMode == .adaptiveGlass {
+        switch settings.skinMode {
+        case .adaptiveGlass:
             return .white.opacity(0.18)
+        case .light:
+            return state.isExpanded ? .black.opacity(0.12) : .clear
+        case .darkSolid:
+            return state.isExpanded ? .white.opacity(0.10) : .clear
         }
-        return state.isExpanded ? .white.opacity(0.10) : .clear
+    }
+
+    @ViewBuilder
+    private func glowBorderOverlay(shape: NotchShape) -> some View {
+        if isAnyGlowActive && settings.showNotchShadowGlow {
+            switch settings.glowAnimationStyle {
+            case .orbit:
+                OrbitGlowBorderView(
+                    shape: shape,
+                    color: activeGlowBaseColor,
+                    maskTopEdge: state.metrics.hasPhysicalNotch
+                )
+            case .shimmer:
+                ShimmerGlowBorderView(
+                    shape: shape,
+                    color: activeGlowBaseColor,
+                    maskTopEdge: state.metrics.hasPhysicalNotch
+                )
+            case .pulse, .doublePulse, .staticGlow:
+                EmptyView()
+            }
+        }
+    }
+
+    private var activeGlowBaseColor: Color {
+        if isHelloGlowActive {
+            return .white
+        }
+        if isPreviewingGlow {
+            return settings.accentColor.color
+        }
+        if isHydrationGlowActive {
+            return settings.hydrationGlowColor.color
+        }
+        if isTimersGlowActive {
+            if timersStore.isCountdownComplete {
+                return settings.timersCountdownGlowColor.color
+            }
+            if timersStore.isBreakPromptDue {
+                return .orange
+            }
+            return settings.timersPomodoroGlowColor.color
+        }
+        if isPrayerGlowActive {
+            return settings.prayerGlowColor.color
+        }
+        if isCaffeineGlowActive {
+            return settings.caffeineGlowColor.color
+        }
+        if isBatteryGlowActive {
+            switch batteryManager.activeAlert {
+            case .lowBattery(let pct):
+                return pct < 5 ? .red : settings.batteryLowGlowColor.color
+            case .chargeLimitReached:
+                return settings.batteryFullGlowColor.color
+            case .none:
+                break
+            }
+        }
+        return settings.accentColor.color
     }
 
     private var glowShadowColor: Color {
         guard settings.showNotchShadowGlow else { return .clear }
         let intensity = isGlowPulsing ? 0.78 : 0.35
-        if isHydrationGlowActive {
-            return settings.hydrationGlowColor.color.opacity(intensity)
-        }
-        if isTimersGlowActive {
-            if timersStore.isCountdownComplete {
-                return settings.timersCountdownGlowColor.color.opacity(intensity)
-            }
-            if timersStore.isBreakPromptDue {
-                return Color.orange.opacity(intensity)
-            }
-            return settings.timersPomodoroGlowColor.color.opacity(intensity)
-        }
-        if isPrayerGlowActive {
-            return settings.prayerGlowColor.color.opacity(intensity)
-        }
-        if isCaffeineGlowActive {
-            return settings.caffeineGlowColor.color.opacity(intensity)
-        }
-        if isBatteryGlowActive {
-            switch batteryManager.activeAlert {
-            case .lowBattery(let pct):
-                return (pct < 5 ? Color.red : settings.batteryLowGlowColor.color).opacity(intensity)
-            case .chargeLimitReached:
-                return settings.batteryFullGlowColor.color.opacity(intensity)
-            case .none:
-                break
-            }
+        if isAnyGlowActive {
+            return activeGlowBaseColor.opacity(intensity)
         }
         return state.isExpanded ? .black.opacity(0.35) : .black.opacity(state.metrics.hasPhysicalNotch ? 0 : 0.28)
     }
@@ -978,7 +1255,7 @@ struct NotchShellView: View {
                         Button(action: onOpenPreferences) {
                             Image(systemName: "gearshape")
                                 .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.82))
+                                .foregroundStyle(.primary.opacity(0.82))
                                 .frame(width: 24, height: 24)
                         }
                         .buttonStyle(HoverCircleIconButtonStyle())
@@ -1002,7 +1279,7 @@ struct NotchShellView: View {
                     Button(action: onOpenPreferences) {
                         Image(systemName: "gearshape")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
+                            .foregroundStyle(.primary.opacity(0.82))
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(HoverCircleIconButtonStyle())
@@ -1037,10 +1314,10 @@ struct NotchShellView: View {
             .padding(.vertical, compact ? 4 : 5)
         }
         .buttonStyle(HoverCapsuleButtonStyle(
-            normalBackground: isActive ? Color.white.opacity(0.18) : Color.clear,
-            hoverBackground: isActive ? Color.white.opacity(0.24) : Color.white.opacity(0.11),
-            normalForeground: isActive ? .white : .white.opacity(0.68),
-            hoverForeground: .white
+            normalBackground: isActive ? Color.primary.opacity(0.14) : Color.clear,
+            hoverBackground: isActive ? Color.primary.opacity(0.20) : Color.primary.opacity(0.09),
+            normalForeground: isActive ? .primary : .primary.opacity(0.68),
+            hoverForeground: .primary
         ))
         .help(module.title)
     }

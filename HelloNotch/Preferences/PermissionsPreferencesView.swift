@@ -208,7 +208,9 @@ struct PermissionCardView: View {
             }
         }
         .onAppear {
-            permissions.refresh()
+            if embeddedInForm {
+                permissions.refresh()
+            }
         }
     }
 

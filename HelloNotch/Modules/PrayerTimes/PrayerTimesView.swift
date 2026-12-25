@@ -5,18 +5,14 @@ private struct PrayerArcPath: Shape {
     var endT: Double = 1.0
 
     func path(in rect: CGRect) -> Path {
-        let p0 = CGPoint(x: rect.minX, y: rect.maxY)
-        let p2 = CGPoint(x: rect.maxX, y: rect.maxY)
-        let control = CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.65)
-
-        let steps = 40
+        let steps = 60
         let t0 = max(0, min(1, startT))
         let t1 = max(t0, min(1, endT))
 
         var path = Path()
         for i in 0...steps {
             let t = t0 + (t1 - t0) * (Double(i) / Double(steps))
-            let pt = Self.point(at: t, p0: p0, control: control, p2: p2)
+            let pt = Self.point(at: t, in: rect)
             if i == 0 {
                 path.move(to: pt)
             } else {
@@ -27,23 +23,124 @@ private struct PrayerArcPath: Shape {
     }
 
     static func point(at t: Double, in rect: CGRect) -> CGPoint {
-        let p0 = CGPoint(x: rect.minX, y: rect.maxY)
-        let p2 = CGPoint(x: rect.maxX, y: rect.maxY)
-        let control = CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.65)
-        return point(at: max(0, min(1, t)), p0: p0, control: control, p2: p2)
+        let clamped = max(0.0, min(1.0, t))
+        // Smooth bell/sine curve: flat at ends (t=0, t=1), peaks cleanly at center (t=0.5).
+        let x = rect.minX + rect.width * CGFloat(clamped)
+        let s = sin(.pi * clamped)
+        let y = rect.maxY - rect.height * CGFloat(s * s)
+        return CGPoint(x: x, y: y)
+    }
+}
+
+private struct PrayerArcCanvasView: View, Animatable {
+    var progress: Double
+    let accentGlowColor: Color
+    let prayers: [PrayerEntry]
+    let next: PrayerEntry?
+    let now: Date
+    let isPulsing: Bool
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
     }
 
-    private static func point(at t: Double, p0: CGPoint, control: CGPoint, p2: CGPoint) -> CGPoint {
-        let mt = 1.0 - t
-        let x = mt * mt * p0.x + 2 * mt * t * control.x + t * t * p2.x
-        let y = mt * mt * p0.y + 2 * mt * t * control.y + t * t * p2.y
-        return CGPoint(x: x, y: y)
+    private func slotT(for index: Int, count: Int) -> Double {
+        guard count > 0 else { return 0.5 }
+        return (Double(index) + 0.5) / Double(count)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let arcRect = CGRect(
+                x: 0,
+                y: 12,
+                width: max(40, geo.size.width),
+                height: max(20, geo.size.height - 20)
+            )
+            let clamped = max(0.0, min(1.0, progress))
+
+            ZStack {
+                // Remaining solid curve
+                PrayerArcPath(startT: clamped, endT: 1.0)
+                    .stroke(
+                        Color.primary.opacity(0.20),
+                        style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                    )
+                    .frame(width: arcRect.width, height: arcRect.height)
+                    .position(x: arcRect.midX, y: arcRect.midY)
+
+                // Elapsed solid arc
+                if clamped > 0 {
+                    PrayerArcPath(startT: 0.0, endT: clamped)
+                        .stroke(
+                            accentGlowColor,
+                            style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
+                        )
+                        .frame(width: arcRect.width, height: arcRect.height)
+                        .position(x: arcRect.midX, y: arcRect.midY)
+                }
+
+                // 5 Prayer dots aligned directly above each of the 5 equal-width schedule columns
+                ForEach(0..<prayers.count, id: \.self) { index in
+                    let entry = prayers[index]
+                    let t = slotT(for: index, count: prayers.count)
+                    let pt = PrayerArcPath.point(at: t, in: arcRect)
+                    let isUpcoming = entry.prayer == next?.prayer
+                    let isPassed = entry.date <= now && !isUpcoming
+
+                    ZStack {
+                        if isPassed {
+                            Circle()
+                                .fill(accentGlowColor)
+                                .frame(width: 9, height: 9)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(Color.primary.opacity(0.90), lineWidth: 1.5)
+                                )
+                        } else {
+                            Circle()
+                                .fill(Color(nsColor: .windowBackgroundColor))
+                                .frame(width: 9, height: 9)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isUpcoming ? accentGlowColor.opacity(0.85) : Color.primary.opacity(0.55),
+                                            lineWidth: 1.8
+                                        )
+                                )
+                        }
+                    }
+                    .position(x: pt.x, y: pt.y)
+                }
+
+                // Current time marker: white center + accent border + pulsing accent glow ring
+                let markerPt = PrayerArcPath.point(at: clamped, in: arcRect)
+                ZStack {
+                    Circle()
+                        .fill(accentGlowColor.opacity(isPulsing ? 0.14 : 0.36))
+                        .frame(width: isPulsing ? 24 : 15, height: isPulsing ? 24 : 15)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 10, height: 10)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(accentGlowColor, lineWidth: 2.5)
+                        )
+                        .shadow(color: accentGlowColor.opacity(0.8), radius: 5)
+                }
+                .position(x: markerPt.x, y: markerPt.y)
+            }
+        }
     }
 }
 
 struct PrayerTimesView: View {
     @ObservedObject var store: PrayerTimesStore
     @ObservedObject var settings: AppSettings
+
+    @State private var revealProgress: CGFloat = 0
+    @State private var isMarkerPulsing = false
 
     private var obligatoryEntries: [PrayerEntry] {
         store.todaySchedule.filter { $0.prayer.isObligatoryPrayer }
@@ -79,187 +176,135 @@ struct PrayerTimesView: View {
                 let cycleProgress = intervalProgress(from: prev, to: next, now: now)
                 let arcProgress = dailyArcProgress(prayers: prayers, now: now)
 
-                HStack(alignment: .bottom, spacing: 24) {
-                    // LEFT COLUMN: Next prayer, live HH:mm:ss countdown, progress bar, city & method
-                    leftColumn(next: next, prev: prev, now: now, progress: cycleProgress)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 6) {
+                    headerRow(next: next, prev: prev, now: now, progress: cycleProgress)
 
-                    // RIGHT COLUMN: Wide curved arc with 5 prayer nodes + glowing sun + 5-column row
-                    rightColumn(prayers: prayers, next: next, arcProgress: arcProgress, now: now)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    // Full-width smooth bell curve with 5 column-aligned prayer dots + pulsing current marker
+                    PrayerArcCanvasView(
+                        progress: arcProgress * Double(revealProgress),
+                        accentGlowColor: accentGlowColor,
+                        prayers: prayers,
+                        next: next,
+                        now: now,
+                        isPulsing: isMarkerPulsing
+                    )
+                    .frame(height: 56)
+
+                    // Full-width 5-column prayer schedule row
+                    scheduleRow(prayers: prayers, next: next)
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }
         .onAppear {
             store.recalculateIfNeeded()
+            revealProgress = 0
+            withAnimation(.easeOut(duration: 0.65)) {
+                revealProgress = 1
+            }
+            isMarkerPulsing = false
+            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                isMarkerPulsing = true
+            }
+        }
+        .onDisappear {
+            revealProgress = 0
+            isMarkerPulsing = false
         }
     }
 
-    // MARK: - Left Column
+    // MARK: - Top Header Row
 
-    private func leftColumn(
+    private func headerRow(
         next: PrayerEntry?,
         prev: PrayerEntry?,
         now: Date,
         progress: Double
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Row 1: Prayer name + scheduled time
-            HStack(alignment: .firstTextBaseline) {
-                Text(next?.prayer.title ?? "--")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text(next?.formattedTime ?? "--:--")
-                    .font(.system(size: 19, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
-            }
+        HStack(alignment: .top, spacing: 12) {
+            // Left: Next prayer + time, and live countdown
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(next?.prayer.title ?? "--")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text(next?.formattedTime ?? "--:--")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary.opacity(0.60))
+                }
 
-            // Row 2: Live HH:mm:ss countdown + "left"
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(formattedLiveCountdown(to: next?.date, now: now))
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                Text("left")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(.white.opacity(0.45))
-            }
-            .padding(.top, 4)
-
-            // Row 3: Thin horizontal progress bar
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.white.opacity(0.14))
-                    Capsule()
-                        .fill(accentGlowColor)
-                        .frame(width: max(0, geo.size.width * progress))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(formattedLiveCountdown(to: next?.date, now: now))
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text("left")
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(.primary.opacity(0.48))
                 }
             }
-            .frame(height: 4.5)
-            .padding(.top, 12)
 
-            // Row 4: Prev -> Next labels
-            HStack {
-                Text(prev?.prayer.title ?? "")
-                Spacer()
-                Text(next?.prayer.title ?? "")
-            }
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(.white.opacity(0.42))
-            .padding(.top, 6)
+            Spacer(minLength: 8)
 
-            // Row 5: Uppercased City + Method
-            HStack {
+            // Right: City, calculation method, and inline prev -> next progress bar
+            VStack(alignment: .trailing, spacing: 3) {
                 Text(store.activeLocationName.uppercased())
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .tracking(0.6)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.primary.opacity(0.55))
                     .lineLimit(1)
-                Spacer()
+
                 Text(settings.prayerCalculationMethod.displayName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.82))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(0.90))
+                    .lineLimit(1)
+
+                HStack(spacing: 6) {
+                    Text(prev?.prayer.title ?? "")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.55))
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.primary.opacity(0.16))
+                            Capsule()
+                                .fill(accentGlowColor)
+                                .frame(width: max(0, geo.size.width * progress * revealProgress))
+                        }
+                    }
+                    .frame(width: 68, height: 4.5)
+
+                    Text(next?.prayer.title ?? "")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.72))
+                }
+                .padding(.top, 5)
             }
-            .padding(.top, 16)
         }
     }
 
-    // MARK: - Right Column
+    // MARK: - Bottom 5-Column Prayer Schedule Row
 
-    private func rightColumn(
-        prayers: [PrayerEntry],
-        next: PrayerEntry?,
-        arcProgress: (isDaytime: Bool, value: Double),
-        now: Date
-    ) -> some View {
-        VStack(spacing: 10) {
-            // Wide gentle curved arc
-            GeometryReader { geo in
-                let arcRect = CGRect(
-                    x: 16,
-                    y: 12,
-                    width: max(40, geo.size.width - 32),
-                    height: max(24, geo.size.height - 20)
-                )
+    private func scheduleRow(prayers: [PrayerEntry], next: PrayerEntry?) -> some View {
+        HStack(spacing: 0) {
+            ForEach(prayers) { entry in
+                let isUpcoming = next?.prayer == entry.prayer
+                VStack(spacing: 2) {
+                    Text(entry.prayer.title)
+                        .font(.system(size: 11, weight: isUpcoming ? .bold : .regular))
+                        .foregroundStyle(isUpcoming ? Color.primary : Color.primary.opacity(0.52))
+                        .lineLimit(1)
 
-                ZStack {
-                    // Remaining dashed arc
-                    PrayerArcPath(startT: arcProgress.value, endT: 1.0)
-                        .stroke(
-                            Color.white.opacity(0.22),
-                            style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [2.5, 4])
-                        )
-                        .frame(width: arcRect.width, height: arcRect.height)
-                        .position(x: arcRect.midX, y: arcRect.midY)
-
-                    // Elapsed solid arc
-                    if arcProgress.value > 0 {
-                        PrayerArcPath(startT: 0.0, endT: arcProgress.value)
-                            .stroke(
-                                accentGlowColor,
-                                style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
-                            )
-                            .frame(width: arcRect.width, height: arcRect.height)
-                            .position(x: arcRect.midX, y: arcRect.midY)
-                    }
-
-                    // 5 Prayer dots placed proportionally by actual elapsed time (Fajr -> Isha)
-                    ForEach(0..<prayers.count, id: \.self) { index in
-                        let entry = prayers[index]
-                        let t = prayerTimePosition(for: entry.date, prayers: prayers)
-                        let pt = PrayerArcPath.point(at: t, in: arcRect)
-                        let isUpcoming = entry.prayer == next?.prayer
-                        let isPassed = entry.date < now && !isUpcoming
-
-                        Circle()
-                            .fill(isUpcoming ? accentGlowColor : (isPassed ? accentGlowColor.opacity(0.75) : Color.white.opacity(0.32)))
-                            .frame(width: isUpcoming ? 7 : 5, height: isUpcoming ? 7 : 5)
-                            .position(x: pt.x, y: pt.y)
-                    }
-
-                    // Glowing sun / moon marker along the arc
-                    let markerPt = PrayerArcPath.point(at: arcProgress.value, in: arcRect)
-                    if arcProgress.isDaytime {
-                        Circle()
-                            .fill(Color(red: 1.0, green: 0.88, blue: 0.30))
-                            .frame(width: 15, height: 15)
-                            .shadow(color: Color.yellow.opacity(0.75), radius: 8)
-                            .shadow(color: Color.orange.opacity(0.45), radius: 14)
-                            .position(x: markerPt.x, y: markerPt.y)
-                    } else {
-                        Image(systemName: "moon.fill")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.78, green: 0.84, blue: 1.0))
-                            .shadow(color: Color.indigo.opacity(0.7), radius: 6)
-                            .position(x: markerPt.x, y: markerPt.y)
-                    }
+                    Text(entry.formattedTime)
+                        .font(.system(size: 12, weight: isUpcoming ? .bold : .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(isUpcoming ? Color.primary : Color.primary.opacity(0.60))
                 }
-            }
-            .frame(height: 86)
-
-            // 5-column prayer schedule row
-            HStack(spacing: 4) {
-                ForEach(prayers) { entry in
-                    let isUpcoming = next?.prayer == entry.prayer
-                    VStack(spacing: 3) {
-                        Text(entry.prayer.title)
-                            .font(.system(size: 11, weight: isUpcoming ? .bold : .regular))
-                            .foregroundStyle(isUpcoming ? .white : .white.opacity(0.48))
-                            .lineLimit(1)
-
-                        Text(entry.formattedTime)
-                            .font(.system(size: 12, weight: isUpcoming ? .bold : .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(isUpcoming ? .white : .white.opacity(0.55))
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -281,34 +326,43 @@ struct PrayerTimesView: View {
         return max(0, min(1, now.timeIntervalSince(prev.date) / span))
     }
 
-    private func prayerTimePosition(for date: Date, prayers: [PrayerEntry]) -> Double {
-        guard let fajr = prayers.first,
-              let isha = prayers.last else {
-            return 0
-        }
-        let totalSpan = isha.date.timeIntervalSince(fajr.date)
-        guard totalSpan > 0 else { return 0 }
-        return max(0, min(1, date.timeIntervalSince(fajr.date) / totalSpan))
-    }
+    private func dailyArcProgress(prayers: [PrayerEntry], now: Date) -> Double {
+        let count = prayers.count
+        guard count == 5 else { return 0 }
 
-    private func dailyArcProgress(prayers: [PrayerEntry], now: Date) -> (isDaytime: Bool, value: Double) {
-        guard prayers.count == 5,
-              let fajr = prayers.first,
-              let maghrib = prayers.first(where: { $0.prayer == .maghrib }),
-              let isha = prayers.last else {
-            return (false, 0)
+        func slotT(_ index: Int) -> Double {
+            (Double(index) + 0.5) / Double(count)
         }
 
-        if now < fajr.date {
-            return (false, 0.0)
+        let ishaSlot = slotT(count - 1)
+        let fajrDate = prayers[0].date
+        let ishaDate = prayers[count - 1].date
+
+        if now < fajrDate {
+            // After midnight, approaching today's Fajr: show progress nearing the end past Isha (0.95 -> 1.0)
+            let prevIsha = Calendar.current.date(byAdding: .day, value: -1, to: ishaDate) ?? ishaDate.addingTimeInterval(-86400)
+            let nightSpan = max(1, fajrDate.timeIntervalSince(prevIsha))
+            let frac = max(0, min(1, now.timeIntervalSince(prevIsha) / nightSpan))
+            return ishaSlot + (1.0 - ishaSlot) * frac
         }
-        if now >= isha.date {
-            return (false, 1.0)
+        if now >= ishaDate {
+            // After today's Isha, moving past the Isha dot toward tomorrow's Fajr (0.9 -> 1.0)
+            let nextFajr = Calendar.current.date(byAdding: .day, value: 1, to: fajrDate) ?? fajrDate.addingTimeInterval(86400)
+            let nightSpan = max(1, nextFajr.timeIntervalSince(ishaDate))
+            let frac = max(0, min(1, now.timeIntervalSince(ishaDate) / nightSpan))
+            return ishaSlot + (1.0 - ishaSlot) * frac
         }
 
-        let t = prayerTimePosition(for: now, prayers: prayers)
-        let isDay = now >= fajr.date && now < maghrib.date
-        return (isDay, t)
+        for i in 0..<(count - 1) {
+            let start = prayers[i].date
+            let end = prayers[i + 1].date
+            if now >= start && now < end {
+                let span = end.timeIntervalSince(start)
+                let frac = span > 0 ? max(0, min(1, now.timeIntervalSince(start) / span)) : 0
+                return slotT(i) + (slotT(i + 1) - slotT(i)) * frac
+            }
+        }
+        return slotT(count - 1)
     }
 
     private func formattedLiveCountdown(to target: Date?, now: Date) -> String {

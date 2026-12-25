@@ -74,10 +74,7 @@ struct GeneralPreferencesView: View {
                         options: Array(SkinMode.allCases),
                         selection: settings.skinMode,
                         title: \.displayName
-                    ) { newValue in
-                        guard newValue != settings.skinMode else { return }
-                        DispatchQueue.main.async { settings.skinMode = newValue }
-                    }
+                    ) { settings.skinMode = $0 }
                 }
 
                 HStack {
@@ -87,10 +84,7 @@ struct GeneralPreferencesView: View {
                         options: Array(NotchSizePreset.allCases),
                         selection: settings.notchSize,
                         title: \.displayName
-                    ) { newValue in
-                        guard newValue != settings.notchSize else { return }
-                        DispatchQueue.main.async { settings.notchSize = newValue }
-                    }
+                    ) { settings.notchSize = $0 }
                 }
 
                 Picker("Accent Color", selection: $settings.accentColor) {
@@ -103,6 +97,24 @@ struct GeneralPreferencesView: View {
                     .pointerOnHover()
                 Toggle("Show Shadow Glow", isOn: $settings.showNotchShadowGlow)
                     .pointerOnHover()
+
+                if settings.showNotchShadowGlow {
+                    Picker("Glow Animation", selection: $settings.glowAnimationStyle) {
+                        ForEach(GlowAnimationStyle.allCases) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+
+                    Picker("Maximum Glow Time", selection: $settings.globalMaxGlowMinutes) {
+                        Text("1 min").tag(1)
+                        Text("2 min").tag(2)
+                        Text("3 min").tag(3)
+                        Text("5 min").tag(5)
+                        Text("10 min").tag(10)
+                        Text("15 min").tag(15)
+                        Text("30 min").tag(30)
+                    }
+                }
             }
 
             Section("Behavior") {
@@ -114,10 +126,7 @@ struct GeneralPreferencesView: View {
                             options: Array(NotchOpenTrigger.allCases),
                             selection: settings.openTrigger,
                             title: \.displayName
-                        ) { newValue in
-                            guard newValue != settings.openTrigger else { return }
-                            DispatchQueue.main.async { settings.openTrigger = newValue }
-                        }
+                        ) { settings.openTrigger = $0 }
                     }
 
                     Text(settings.openTrigger.descriptionText)
@@ -168,10 +177,7 @@ struct GeneralPreferencesView: View {
                             options: Array(NotchCloseTrigger.allCases),
                             selection: settings.closeTrigger,
                             title: \.displayName
-                        ) { newValue in
-                            guard newValue != settings.closeTrigger else { return }
-                            DispatchQueue.main.async { settings.closeTrigger = newValue }
-                        }
+                        ) { settings.closeTrigger = $0 }
                     }
 
                     Text(settings.closeTrigger.descriptionText)
@@ -193,6 +199,9 @@ struct GeneralPreferencesView: View {
         if status == .requiresApproval {
             loginErrorMessage = "Approval is required in System Settings to run Hello Notch at login."
             showOpenLoginSettingsButton = true
+        } else {
+            loginErrorMessage = nil
+            showOpenLoginSettingsButton = false
         }
     }
 

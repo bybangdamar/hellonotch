@@ -1,6 +1,33 @@
 import Foundation
 import SwiftUI
 
+private func contrastForeground(on background: Color) -> Color {
+    guard let rgb = NSColor(background).usingColorSpace(.sRGB) else { return .white }
+    let luminance = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
+    return luminance > 0.65 ? .black : .white
+}
+
+private struct AnimatedDurationText: View, Animatable {
+    var seconds: Double
+
+    var animatableData: Double {
+        get { seconds }
+        set { seconds = newValue }
+    }
+
+    var body: some View {
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            Text(String(format: "%02d:%02d:%02d", hours, minutes, secs))
+        } else {
+            Text(String(format: "%02d:%02d", minutes, secs))
+        }
+    }
+}
+
 struct TimersView: View {
     @ObservedObject var store: TimersStore
     @ObservedObject var settings: AppSettings
@@ -16,6 +43,7 @@ struct TimersView: View {
     @State private var selectedBreakPromptMinutes: Int?
     @State private var isEditingBreakPromptCustom = false
     @State private var breakPromptCustomText = "10"
+    @State private var revealProgress: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 8) {
@@ -34,6 +62,23 @@ struct TimersView: View {
         .onAppear {
             timerMinutesText = "\(store.customTimerMinutes)"
             timerSecondsText = String(format: "%02d", store.customTimerSeconds)
+            triggerRevealAnimation()
+        }
+        .onDisappear {
+            revealProgress = 0
+        }
+        .onChange(of: store.mode) { _, _ in
+            triggerRevealAnimation()
+        }
+        .onChange(of: store.isBreakMode) { _, _ in
+            triggerRevealAnimation()
+        }
+    }
+
+    private func triggerRevealAnimation() {
+        revealProgress = 0
+        withAnimation(.easeOut(duration: 0.45)) {
+            revealProgress = 1
         }
     }
 
@@ -119,16 +164,16 @@ struct TimersView: View {
 
                         Text("Time to break")
                             .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
 
                         (
                             Text("Pomodoro complete — recharge for ")
-                                .foregroundStyle(.white.opacity(0.60))
+                                .foregroundStyle(.primary.opacity(0.60))
                             + Text("\(breakChoice)m")
                                 .foregroundStyle(breakTint)
                                 .fontWeight(.semibold)
                             + Text(".")
-                                .foregroundStyle(.white.opacity(0.60))
+                                .foregroundStyle(.primary.opacity(0.60))
                         )
                         .font(.system(size: 11.5, weight: .regular))
                     }
@@ -141,11 +186,11 @@ struct TimersView: View {
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 28, weight: .bold, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .multilineTextAlignment(.center)
                                 .frame(width: 78)
                                 .padding(.vertical, 3)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.10)))
                                 .onChange(of: breakPromptCustomText) { _, newValue in
                                     let filtered = String(newValue.filter(\.isNumber).prefix(3))
                                     if filtered != newValue { breakPromptCustomText = filtered }
@@ -162,21 +207,21 @@ struct TimersView: View {
 
                             Text(":")
                                 .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(.primary.opacity(0.6))
 
                             Text("00")
                                 .font(.system(size: 28, weight: .bold, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.45))
+                                .foregroundStyle(.primary.opacity(0.45))
                                 .frame(width: 78)
                                 .padding(.vertical, 3)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                         }
                         .frame(height: 46, alignment: .center)
 
                         Text("Choose a custom duration (1–999 min)")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(.primary.opacity(0.55))
                             .lineLimit(1)
                             .frame(height: 22, alignment: .center)
 
@@ -213,10 +258,10 @@ struct TimersView: View {
                                         .padding(.vertical, 3.5)
                                 }
                                 .buttonStyle(HoverCapsuleButtonStyle(
-                                    normalBackground: isSelected ? breakTint : Color.white.opacity(0.08),
-                                    hoverBackground: isSelected ? breakTint.opacity(0.88) : Color.white.opacity(0.18),
-                                    normalForeground: .white.opacity(isSelected ? 1.0 : 0.75),
-                                    hoverForeground: .white
+                                    normalBackground: isSelected ? breakTint : Color.primary.opacity(0.08),
+                                    hoverBackground: isSelected ? breakTint.opacity(0.88) : Color.primary.opacity(0.18),
+                                    normalForeground: isSelected ? contrastForeground(on: pomodoroGlow) : .primary.opacity(0.78),
+                                    hoverForeground: isSelected ? contrastForeground(on: pomodoroGlow) : .primary
                                 ))
                             }
 
@@ -232,10 +277,10 @@ struct TimersView: View {
                                     .padding(.vertical, 3.5)
                             }
                             .buttonStyle(HoverCapsuleButtonStyle(
-                                normalBackground: isCustomBreak ? breakTint : Color.white.opacity(0.08),
-                                hoverBackground: isCustomBreak ? breakTint.opacity(0.88) : Color.white.opacity(0.18),
-                                normalForeground: .white.opacity(isCustomBreak ? 1.0 : 0.75),
-                                hoverForeground: .white
+                                normalBackground: isCustomBreak ? breakTint : Color.primary.opacity(0.08),
+                                hoverBackground: isCustomBreak ? breakTint.opacity(0.88) : Color.primary.opacity(0.18),
+                                normalForeground: isCustomBreak ? contrastForeground(on: pomodoroGlow) : .primary.opacity(0.78),
+                                hoverForeground: isCustomBreak ? contrastForeground(on: pomodoroGlow) : .primary
                             ))
                         }
                     }
@@ -270,10 +315,10 @@ struct TimersView: View {
                                     .padding(.vertical, 5.5)
                             }
                             .buttonStyle(HoverCapsuleButtonStyle(
-                                normalBackground: Color.white.opacity(0.10),
-                                hoverBackground: Color.white.opacity(0.20),
-                                normalForeground: .white.opacity(0.85),
-                                hoverForeground: .white
+                                normalBackground: Color.primary.opacity(0.10),
+                                hoverBackground: Color.primary.opacity(0.20),
+                                normalForeground: .primary.opacity(0.85),
+                                hoverForeground: .primary
                             ))
                         }
                     }
@@ -304,10 +349,10 @@ struct TimersView: View {
                             .padding(.vertical, 3.5)
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: isSelected ? pomodoroGlow : Color.white.opacity(0.08),
-                        hoverBackground: isSelected ? pomodoroGlow.opacity(0.88) : Color.white.opacity(0.18),
-                        normalForeground: .white.opacity(isSelected ? 1.0 : 0.72),
-                        hoverForeground: .white
+                        normalBackground: isSelected ? pomodoroGlow : Color.primary.opacity(0.08),
+                        hoverBackground: isSelected ? pomodoroGlow.opacity(0.88) : Color.primary.opacity(0.18),
+                        normalForeground: isSelected ? contrastForeground(on: pomodoroGlow) : .primary.opacity(0.78),
+                        hoverForeground: isSelected ? contrastForeground(on: pomodoroGlow) : .primary
                     ))
                 }
 
@@ -329,10 +374,10 @@ struct TimersView: View {
                         .padding(.vertical, 3.5)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: isCustomActive ? pomodoroGlow : Color.white.opacity(0.08),
-                    hoverBackground: isCustomActive ? pomodoroGlow.opacity(0.88) : Color.white.opacity(0.18),
-                    normalForeground: .white.opacity(isCustomActive ? 1.0 : 0.72),
-                    hoverForeground: .white
+                    normalBackground: isCustomActive ? pomodoroGlow : Color.primary.opacity(0.08),
+                    hoverBackground: isCustomActive ? pomodoroGlow.opacity(0.88) : Color.primary.opacity(0.18),
+                    normalForeground: isCustomActive ? contrastForeground(on: pomodoroGlow) : .primary.opacity(0.78),
+                    hoverForeground: isCustomActive ? contrastForeground(on: pomodoroGlow) : .primary
                 ))
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -348,11 +393,11 @@ struct TimersView: View {
                             .textFieldStyle(.plain)
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                             .multilineTextAlignment(.center)
                             .frame(width: 78)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)))
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.10)))
                             .onChange(of: customPomodoroText) { _, newValue in
                                 let filtered = String(newValue.filter(\.isNumber).prefix(3))
                                 if filtered != newValue { customPomodoroText = filtered }
@@ -366,21 +411,23 @@ struct TimersView: View {
 
                         Text(":")
                             .font(.system(size: 26, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(.primary.opacity(0.6))
 
                         Text("00")
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.primary.opacity(0.45))
                             .frame(width: 78)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                     }
                 } else {
-                    Text(store.formattedRemaining)
+                    let targetSeconds = store.isRunning ? store.remainingSeconds : store.remainingSeconds * Double(revealProgress)
+                    AnimatedDurationText(seconds: targetSeconds)
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
+                        .animation(store.isRunning ? nil : .easeOut(duration: 0.35), value: store.remainingSeconds)
                 }
             }
             .frame(height: 46, alignment: .center)
@@ -388,7 +435,7 @@ struct TimersView: View {
             // Row 3: Description based on timer state
             Text(pomodoroDescription)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.primary.opacity(0.55))
                 .lineLimit(1)
                 .frame(height: 22, alignment: .center)
 
@@ -433,10 +480,10 @@ struct TimersView: View {
                                 .padding(.vertical, 5.5)
                         }
                         .buttonStyle(HoverCapsuleButtonStyle(
-                            normalBackground: Color.white.opacity(store.isBreakMode ? 0.18 : 0.12),
-                            hoverBackground: Color.white.opacity(0.24),
-                            normalForeground: store.isBreakMode ? .orange : .white.opacity(0.88),
-                            hoverForeground: store.isBreakMode ? .orange : .white
+                            normalBackground: Color.primary.opacity(store.isBreakMode ? 0.18 : 0.12),
+                            hoverBackground: Color.primary.opacity(0.24),
+                            normalForeground: store.isBreakMode ? .orange : .primary.opacity(0.88),
+                            hoverForeground: store.isBreakMode ? .orange : .primary
                         ))
                     }
                 }
@@ -518,10 +565,10 @@ struct TimersView: View {
                             .padding(.vertical, 3.5)
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: isSelected ? countdownGlow : Color.white.opacity(0.08),
-                        hoverBackground: isSelected ? countdownGlow.opacity(0.88) : Color.white.opacity(0.18),
-                        normalForeground: .white.opacity(isSelected ? 1.0 : 0.72),
-                        hoverForeground: .white
+                        normalBackground: isSelected ? countdownGlow : Color.primary.opacity(0.08),
+                        hoverBackground: isSelected ? countdownGlow.opacity(0.88) : Color.primary.opacity(0.18),
+                        normalForeground: isSelected ? contrastForeground(on: countdownGlow) : .primary.opacity(0.78),
+                        hoverForeground: isSelected ? contrastForeground(on: countdownGlow) : .primary
                     ))
                 }
 
@@ -540,10 +587,10 @@ struct TimersView: View {
                         .padding(.vertical, 3.5)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: isCustomActive ? countdownGlow : Color.white.opacity(0.08),
-                    hoverBackground: isCustomActive ? countdownGlow.opacity(0.88) : Color.white.opacity(0.18),
-                    normalForeground: .white.opacity(isCustomActive ? 1.0 : 0.72),
-                    hoverForeground: .white
+                    normalBackground: isCustomActive ? countdownGlow : Color.primary.opacity(0.08),
+                    hoverBackground: isCustomActive ? countdownGlow.opacity(0.88) : Color.primary.opacity(0.18),
+                    normalForeground: isCustomActive ? contrastForeground(on: countdownGlow) : .primary.opacity(0.78),
+                    hoverForeground: isCustomActive ? contrastForeground(on: countdownGlow) : .primary
                 ))
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -559,11 +606,11 @@ struct TimersView: View {
                             .textFieldStyle(.plain)
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                             .multilineTextAlignment(.center)
                             .frame(width: 78)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)))
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.10)))
                             .onChange(of: timerMinutesText) { _, newValue in
                                 let filtered = String(newValue.filter(\.isNumber).prefix(3))
                                 if filtered != newValue { timerMinutesText = filtered }
@@ -572,17 +619,17 @@ struct TimersView: View {
 
                         Text(":")
                             .font(.system(size: 26, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(.primary.opacity(0.6))
 
                         TextField("00", text: $timerSecondsText)
                             .textFieldStyle(.plain)
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                             .multilineTextAlignment(.center)
                             .frame(width: 78)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)))
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.10)))
                             .onChange(of: timerSecondsText) { _, newValue in
                                 let filtered = String(newValue.filter(\.isNumber).prefix(2))
                                 if filtered != newValue { timerSecondsText = filtered }
@@ -594,13 +641,19 @@ struct TimersView: View {
                         Text(store.formattedCountdownMS(at: context.date))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                     }
-                } else {
-                    Text(store.isCountdownStarted ? store.formattedCountdownMS(at: Date()) : store.formattedCountdownRemaining)
+                } else if store.isCountdownStarted {
+                    Text(store.formattedCountdownMS(at: Date()))
                         .font(.system(size: 36, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
+                } else {
+                    AnimatedDurationText(seconds: store.countdownRemaining * Double(revealProgress))
+                        .font(.system(size: 36, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .animation(.easeOut(duration: 0.35), value: store.countdownRemaining)
                 }
             }
             .frame(height: 46, alignment: .center)
@@ -608,7 +661,7 @@ struct TimersView: View {
             // Row 3: Description based on timer state
             Text(timerDescription)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.primary.opacity(0.55))
                 .lineLimit(1)
                 .frame(height: 22, alignment: .center)
 
@@ -683,13 +736,13 @@ struct TimersView: View {
                             Text(store.formattedStopwatchMS(at: context.date))
                                 .font(.system(size: 36, weight: .bold, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                     } else {
                         Text(store.isStopwatchStarted ? store.formattedStopwatchMS(at: Date()) : TimersStore.formatMMSS(store.stopwatchElapsed))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                     }
                 }
                 .frame(height: 46, alignment: .center)
@@ -697,7 +750,7 @@ struct TimersView: View {
                 // Row 3: Description text
                 Text(stopwatchDescription)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.50))
+                    .foregroundStyle(.primary.opacity(0.50))
                     .lineLimit(1)
                     .frame(height: 22, alignment: .center)
 
@@ -764,11 +817,11 @@ struct TimersView: View {
                 Text("LAPS")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.primary.opacity(0.55))
                 Text("\(store.laps.count)")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.primary.opacity(0.45))
                 Spacer()
                 Button {
                     guard store.copyLapsToPasteboard() else { return }
@@ -788,12 +841,12 @@ struct TimersView: View {
                 } label: {
                     Image(systemName: didCopyLaps ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(didCopyLaps ? .green : .white.opacity(0.82))
+                        .foregroundStyle(didCopyLaps ? Color.green : Color.primary.opacity(0.82))
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
-                    normalBackground: didCopyLaps ? Color.green.opacity(0.22) : Color.white.opacity(0.10),
-                    hoverBackground: didCopyLaps ? Color.green.opacity(0.28) : Color.white.opacity(0.20)
+                    normalBackground: didCopyLaps ? Color.green.opacity(0.22) : Color.primary.opacity(0.10),
+                    hoverBackground: didCopyLaps ? Color.green.opacity(0.28) : Color.primary.opacity(0.20)
                 ))
                 .help(didCopyLaps ? "Copied!" : "Copy all recorded laps to clipboard")
             }
@@ -809,13 +862,13 @@ struct TimersView: View {
                             Spacer()
                             Text(TimersStore.formatMMSSms(lap.elapsed))
                                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.92))
+                                .foregroundStyle(.primary.opacity(0.92))
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.white.opacity(0.055))
+                                .fill(Color.primary.opacity(0.055))
                         )
                     }
                 }
@@ -824,10 +877,10 @@ struct TimersView: View {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.04))
+                .fill(Color.primary.opacity(0.04))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
                 )
         )
     }
@@ -842,10 +895,10 @@ struct TimersView: View {
                 .padding(.vertical, 3.5)
         }
         .buttonStyle(HoverCapsuleButtonStyle(
-            normalBackground: Color.white.opacity(0.08),
-            hoverBackground: Color.white.opacity(0.20),
-            normalForeground: .white.opacity(0.82),
-            hoverForeground: .white
+            normalBackground: Color.primary.opacity(0.08),
+            hoverBackground: Color.primary.opacity(0.20),
+            normalForeground: .primary.opacity(0.82),
+            hoverForeground: .primary
         ))
     }
 
@@ -865,8 +918,8 @@ struct TimersView: View {
         .buttonStyle(HoverCapsuleButtonStyle(
             normalBackground: tint,
             hoverBackground: tint.opacity(0.86),
-            normalForeground: .white,
-            hoverForeground: .white
+            normalForeground: contrastForeground(on: tint),
+            hoverForeground: contrastForeground(on: tint)
         ))
     }
 
@@ -884,10 +937,10 @@ struct TimersView: View {
             .padding(.vertical, 5.5)
         }
         .buttonStyle(HoverCapsuleButtonStyle(
-            normalBackground: Color.white.opacity(0.12),
-            hoverBackground: Color.white.opacity(0.22),
-            normalForeground: .white.opacity(0.88),
-            hoverForeground: .white
+            normalBackground: Color.primary.opacity(0.12),
+            hoverBackground: Color.primary.opacity(0.22),
+            normalForeground: .primary.opacity(0.88),
+            hoverForeground: .primary
         ))
     }
 

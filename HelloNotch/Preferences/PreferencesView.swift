@@ -308,7 +308,7 @@ struct PreferencesView: View {
     private func isModuleDisabled(_ section: PreferencesSection) -> Bool {
         switch section {
         case .dropzone:
-            return false
+            return !settings.enableShelf && !settings.enableAirDrop
         case .clipboard:
             return !settings.enableClipboard
         case .timers:
@@ -374,6 +374,7 @@ private struct SidebarRowButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering in
+            guard hovering != isHovered else { return }
             withAnimation(.easeOut(duration: 0.12)) {
                 isHovered = hovering
             }

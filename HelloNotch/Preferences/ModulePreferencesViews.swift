@@ -280,7 +280,6 @@ struct TimersModulePreferencesView: View {
                         glowColorPicker("Pomodoro Glow", selection: $settings.timersPomodoroGlowColor)
                         glowColorPicker("Timer Glow", selection: $settings.timersCountdownGlowColor)
                         glowColorPicker("Stopwatch Glow", selection: $settings.timersStopwatchGlowColor)
-                        maxGlowTimePicker(selection: $settings.timersMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.timersShowCollapsedCountdown)
                         .pointerOnHover()
@@ -431,7 +430,6 @@ struct HydrationModulePreferencesView: View {
                         .pointerOnHover()
                     if settings.hydrationShowNotchGlow {
                         glowColorPicker("Glow Color", selection: $settings.hydrationGlowColor)
-                        maxGlowTimePicker(selection: $settings.hydrationMaxGlowMinutes)
                     }
                 }
             }
@@ -667,7 +665,6 @@ struct PrayerTimesModulePreferencesView: View {
                         .pointerOnHover()
                     if settings.prayerShowNotchGlow {
                         glowColorPicker("Glow Color", selection: $settings.prayerGlowColor)
-                        maxGlowTimePicker(selection: $settings.prayerMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.prayerShowCollapsedIndicator)
                         .pointerOnHover()
@@ -1151,7 +1148,6 @@ struct BatteryModulePreferencesView: View {
                     if settings.batteryShowNotchGlow {
                         glowColorPicker("Low Battery Glow", selection: $settings.batteryLowGlowColor)
                         glowColorPicker("Full Charge Glow", selection: $settings.batteryFullGlowColor)
-                        maxGlowTimePicker(selection: $settings.batteryMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.batteryShowCollapsedIndicator)
                         .pointerOnHover()
@@ -1166,18 +1162,6 @@ struct BatteryModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
-    }
-}
-
-private func maxGlowTimePicker(selection: Binding<Int>) -> some View {
-    HStack {
-        Text("Maximum Glow Time")
-        Spacer()
-        PreferencesSegmentedControl(
-            options: [5, 10, 15, 20],
-            selection: selection.wrappedValue,
-            title: { "\($0)m" }
-        ) { selection.wrappedValue = $0 }
     }
 }
 
@@ -1267,7 +1251,6 @@ struct CaffeineModulePreferencesView: View {
                         .pointerOnHover()
                     if settings.caffeineShowNotchGlow {
                         glowColorPicker("Glow Color", selection: $settings.caffeineGlowColor)
-                        maxGlowTimePicker(selection: $settings.caffeineMaxGlowMinutes)
                     }
                     Toggle("Show on Collapse", isOn: $settings.caffeineShowCollapsedIndicator)
                         .pointerOnHover()

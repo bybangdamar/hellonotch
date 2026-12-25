@@ -4,6 +4,8 @@ struct BatteryView: View {
     @ObservedObject var manager: BatteryManager
     @ObservedObject var settings: AppSettings
 
+    @State private var revealProgress: CGFloat = 0
+
     private var adaptiveColor: Color {
         if manager.percentage < 5 {
             return .red
@@ -61,10 +63,7 @@ struct BatteryView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         HStack(spacing: 10) {
-                            metricBentoCard(
-                                title: "CYCLES",
-                                value: manager.cycleCount.map { "\($0)" } ?? "--"
-                            )
+                            cyclesBentoCard
                             metricBentoCard(
                                 title: "POWER",
                                 value: manager.isCharging ? "Charging" : (manager.isPluggedIn ? "AC Power" : "Battery")
@@ -82,6 +81,13 @@ struct BatteryView: View {
         .onAppear {
             manager.refresh()
             manager.refreshBluetoothDevices()
+            revealProgress = 0
+            withAnimation(.easeOut(duration: 0.7)) {
+                revealProgress = 1
+            }
+        }
+        .onDisappear {
+            revealProgress = 0
         }
     }
 
@@ -95,25 +101,26 @@ struct BatteryView: View {
                 BatterySegmentedRingView(
                     percentage: manager.percentage,
                     color: adaptiveColor,
-                    segmentCount: 24
+                    segmentCount: 24,
+                    revealProgress: revealProgress
                 )
                 .frame(width: showBluetooth ? 86 : 112, height: showBluetooth ? 86 : 112)
                 .scaleEffect(showBluetooth ? 0.77 : 1.0)
 
-                Text("\(manager.percentage)%")
+                BatteryAnimatedText(value: Double(manager.percentage) * Double(revealProgress), format: .percent)
                     .font(.system(size: showBluetooth ? 22 : 28, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
             }
 
             Text(manager.timeRemainingText)
                 .font(.system(size: showBluetooth ? 10 : 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.primary.opacity(0.85))
                 .lineLimit(1)
 
             if showBluetooth {
                 Rectangle()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(Color.primary.opacity(0.10))
                     .frame(height: 0.75)
                     .padding(.vertical, 1)
 
@@ -124,23 +131,23 @@ struct BatteryView: View {
                             HStack {
                                 Text(device.name)
                                     .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.92))
+                                    .foregroundStyle(.primary.opacity(0.92))
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer(minLength: 4)
-                                Text("\(device.batteryPercent)%")
+                                BatteryAnimatedText(value: Double(device.batteryPercent) * Double(revealProgress), format: .percent)
                                     .font(.system(size: 10, weight: .medium, design: .rounded))
                                     .monospacedDigit()
-                                    .foregroundStyle(.white.opacity(0.65))
+                                    .foregroundStyle(.primary.opacity(0.65))
                             }
 
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
                                     Capsule()
-                                        .fill(Color.white.opacity(0.14))
+                                        .fill(Color.primary.opacity(0.14))
                                     Capsule()
                                         .fill(devColor)
-                                        .frame(width: max(2, geo.size.width * CGFloat(device.batteryPercent) / 100.0))
+                                        .frame(width: max(2, geo.size.width * CGFloat(device.batteryPercent) / 100.0 * revealProgress))
                                 }
                             }
                             .frame(height: 4)
@@ -170,45 +177,65 @@ struct BatteryView: View {
                 Text("POWER DRAW")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
-                    .foregroundStyle(.white.opacity(0.48))
+                    .foregroundStyle(.primary.opacity(0.48))
 
                 Spacer()
 
-                Text(manager.wattageW.map { String(format: "%+.1fW", $0) } ?? "--")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                if let wattage = manager.wattageW {
+                    BatteryAnimatedText(value: wattage * Double(revealProgress), format: .wattage)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                } else {
+                    Text("--")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.top, 9)
             .padding(.bottom, 4)
 
             // Full-width smooth Line Gradient Chart
-            PowerSparklineView(samples: samples, color: adaptiveColor)
+            PowerSparklineView(samples: samples, color: adaptiveColor, revealProgress: revealProgress)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.vertical, 2)
 
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.primary.opacity(0.08))
                 .frame(height: 0.75)
 
             // Bottom Peak & Avg row
             HStack {
                 HStack(spacing: 4) {
                     Text("Peak")
-                        .foregroundStyle(.white.opacity(0.45))
-                    Text(peakVal.map { String(format: "%+.1fW", $0) } ?? "--")
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.primary.opacity(0.45))
+                    if let peakVal {
+                        BatteryAnimatedText(value: peakVal * Double(revealProgress), format: .wattage)
+                            .monospacedDigit()
+                            .foregroundStyle(.primary.opacity(0.85))
+                    } else {
+                        Text("--")
+                            .monospacedDigit()
+                            .foregroundStyle(.primary.opacity(0.85))
+                    }
                 }
                 Spacer()
                 HStack(spacing: 4) {
                     Text("Avg")
-                        .foregroundStyle(.white.opacity(0.45))
-                    Text(avgVal.map { String(format: "%+.1fW", $0) } ?? "--")
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.primary.opacity(0.45))
+                    if let avgVal {
+                        BatteryAnimatedText(value: avgVal * Double(revealProgress), format: .wattage)
+                            .monospacedDigit()
+                            .foregroundStyle(.primary.opacity(0.85))
+                    } else {
+                        Text("--")
+                            .monospacedDigit()
+                            .foregroundStyle(.primary.opacity(0.85))
+                    }
                 }
             }
             .font(.system(size: 9.5, weight: .medium, design: .rounded))
@@ -222,17 +249,44 @@ struct BatteryView: View {
 
     // MARK: - Right Bottom Metric Cards
 
+    private var cyclesBentoCard: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("CYCLES")
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(.primary.opacity(0.50))
+
+            if let cycleCount = manager.cycleCount {
+                BatteryAnimatedText(value: Double(cycleCount) * Double(revealProgress), format: .integer)
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            } else {
+                Text("--")
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(bentoCardBackground)
+    }
+
     private func metricBentoCard(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.6)
-                .foregroundStyle(.white.opacity(0.50))
+                .foregroundStyle(.primary.opacity(0.50))
 
             Text(value)
                 .font(.system(size: 21, weight: .bold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
@@ -243,18 +297,51 @@ struct BatteryView: View {
 
     private var bentoCardBackground: some View {
         RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Color.white.opacity(0.055))
+            .fill(Color.primary.opacity(0.055))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.75)
+                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
             )
     }
 }
 
-private struct BatterySegmentedRingView: View {
+private struct BatteryAnimatedText: View, Animatable {
+    enum Format {
+        case wattage
+        case percent
+        case integer
+    }
+
+    var value: Double
+    let format: Format
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        switch format {
+        case .wattage:
+            Text(String(format: "%+.1fW", value))
+        case .percent:
+            Text("\(Int(value.rounded()))%")
+        case .integer:
+            Text("\(Int(value.rounded()))")
+        }
+    }
+}
+
+private struct BatterySegmentedRingView: View, Animatable {
     let percentage: Int
     let color: Color
     let segmentCount: Int
+    var revealProgress: CGFloat
+
+    var animatableData: CGFloat {
+        get { revealProgress }
+        set { revealProgress = newValue }
+    }
 
     private var activeSegments: Int {
         let clamped = max(0, min(100, percentage))
@@ -262,25 +349,26 @@ private struct BatterySegmentedRingView: View {
     }
 
     var body: some View {
+        let revealedCount = Int((Double(activeSegments) * Double(revealProgress)).rounded())
         ZStack {
             ForEach(0..<segmentCount, id: \.self) { index in
-                let isActive = index < activeSegments
+                let isActive = index < revealedCount
                 let angle = Double(index) * (360.0 / Double(segmentCount))
 
                 Capsule()
-                    .fill(isActive ? color : Color.white.opacity(0.14))
+                    .fill(isActive ? color : Color.primary.opacity(0.14))
                     .frame(width: 4.5, height: 12)
                     .offset(y: -48)
                     .rotationEffect(.degrees(angle))
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: percentage)
     }
 }
 
 private struct PowerSparklineView: View {
     let samples: [Double]
     let color: Color
+    let revealProgress: CGFloat
 
     var body: some View {
         GeometryReader { geo in
@@ -298,7 +386,7 @@ private struct PowerSparklineView: View {
                     }
                 }
                 .stroke(
-                    Color.white.opacity(0.08),
+                    Color.primary.opacity(0.08),
                     style: StrokeStyle(lineWidth: 0.75, dash: [4, 4])
                 )
 
@@ -335,7 +423,12 @@ private struct PowerSparklineView: View {
                             .overlay(Circle().strokeBorder(color, lineWidth: 1.5))
                     }
                     .position(x: last.x, y: last.y)
+                    .opacity(revealProgress > 0.85 ? 1 : 0)
                 }
+            }
+            .mask(alignment: .leading) {
+                Rectangle()
+                    .frame(width: max(0, w * revealProgress))
             }
         }
     }

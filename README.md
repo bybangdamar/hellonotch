@@ -3,7 +3,7 @@
 **Hello Notch** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.1-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
@@ -17,13 +17,13 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 ### Left Side (Default)
 - **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, compress staged files into a timestamped `.zip` archive with one click (`Zip`), press **`Space`** to preview with native **Quick Look** (`Esc` to close), configure per-module **Auto-Clean** (`Never`, `1h`, `24h`, `On Quit`), and hover to remove staged items.
-- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), per-module **Auto-Clean** (always preserves pinned items), automatic **JSON Prettify** on copy, offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), and **Clear All** that preserves pinned items.
+- **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), automatic **multi-file splitting** (each copied file becomes its own entry, filtering out non-`Image`/`Doc` files like `.mp4`/`.mp3`), per-module **Auto-Clean** (always preserves pinned items), automatic **JSON Prettify** on copy, offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), **fade + blur** staggered entrance animation, and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
   - **Pomodoro** with Work/Break cycles, Work presets (`25m–60m` + custom `1–999m`), Break presets (`5m–20m` + custom), inline **Time to break** duration picker (`chair.lounge` orange accent), **Stop** control, and auto-return to Work mode after Break ends.
   - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.
   - **Stopwatch** with low-CPU elapsed tracking, millisecond display (after start), scrollable laps, and compact one-click **Copy Laps** icon export.
-- **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**243 Kota/Kabupaten across 38 provinces**), manual coordinate fallback, live `HH:mm:ss` countdown, and time-proportional solar arc. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
-- **Hydration** — Daily water goal tracker with active hours, quick interval selector (`15m–90m`), automatic pause once the daily goal is reached, and gentle reminder banners with `+ Drink`.
+- **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**243 Kota/Kabupaten across 38 provinces**), manual coordinate fallback, full-width **smooth bell curve** (`sin²`) with 5 column-aligned prayer nodes, pulsing current-time marker (continues past Isha toward Fajr), inline prev→next progress bar, and live `HH:mm:ss` countdown. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
+- **Hydration** — **Deep Ocean Parallax** redesign with 3 slow animated wave layers (18s/24s/30s) dynamically tinted to the module's glow color, smooth spring water-level transitions, segmented glowing capsule progress bar, animated counting numbers, active hours, quick interval selector (`15m–120m`), and automatic pause once the daily goal is reached.
 
 ### Right Side (Default)
 - **Teleprompter** — Multi-script manager (local JSON persistence, pin/unpin, inline add/edit, `Clear Unpinned`) with 10 standard **WPM** steps (`80–240 WPM`), 10 **Font Size** levels (`12–36 pt`), manual `↑`/`↓` keyboard nudging, `Space` play/pause, centered eye-line highlight, and a floating always-on-top **Pop Out** window with synced controls and saving.
@@ -36,8 +36,8 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 ## Customization & Polish
 
 - **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height. Clicking an active glow reminder opens its module directly; otherwise, reopening restores your **last active tab**.
-- **Appearance & Motion**: `Dark Solid` or `Adaptive Glass` skin modes, `Compact` or `Spacious` sizes, 5 open animation presets with 10-step duration control, border toggle, and animated breathing shadow glow.
-- **Curated Glow Presets & Auto-Dismiss**: Choose from 8 built-in glow colors and set **Maximum Glow Time** (`5m`, `10m`, `15m`, `20m`) per module for **Battery**, **Timers**, **Prayer Times**, **Hydration**, and **Caffeine**.
+- **Appearance & Motion**: `Dark Solid`, `Adaptive Glass`, and **`Light`** skin modes (collapsed/minimized notch stays black to match the physical bezel), `Compact` or `Spacious` sizes, **Hello Intro** with white pulsing glow followed by a 3-second menu preview peek, 5 open animation presets with 10-step duration control, border toggle, and smooth `Animatable` counting/reveal animations across Battery, Timers, Caffeine, Hydration, Prayer Times, and Clipboard.
+- **Global Glow Animation & Auto-Dismiss**: Choose from 5 global glow animation styles (**`Pulse / Breathe`**, **`Orbit / Border Sweep`** with asymmetric rotating outer glow & contour stroke, **`Dual Ripple`**, **`Edge Wave / Shimmer`** sweeping right-to-left, and **`Static Glow`**) with a **5-second live preview** when changed in *Preferences → General*, **11 glow color presets** (including **`Tosca`**, **`Light`**, and **`Dark`**), and a unified global **Maximum Glow Time** (`1m–30m`).
 - **Native macOS UX & Permissions Hub**: Unified `Permissions` tab, compact inline module permission cards, pointer cursor across Preferences controls, native segmented pickers, and native macOS `.alert` confirmation dialogs.
 
 ---

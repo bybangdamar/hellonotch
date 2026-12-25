@@ -43,11 +43,11 @@ struct NotchAlertBanner: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(.primary.opacity(0.68))
                     .lineLimit(1)
             }
 
@@ -76,10 +76,10 @@ struct NotchAlertBanner: View {
                         .padding(.vertical, 4)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: Color.white.opacity(0.10),
-                    hoverBackground: Color.white.opacity(0.22),
-                    normalForeground: .white.opacity(0.86),
-                    hoverForeground: .white
+                    normalBackground: Color.primary.opacity(0.08),
+                    hoverBackground: Color.primary.opacity(0.18),
+                    normalForeground: .primary.opacity(0.86),
+                    hoverForeground: .primary
                 ))
             }
         }
@@ -150,16 +150,16 @@ struct NotchCompletionView: View {
                 VStack(spacing: 4) {
                     Text(title)
                         .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
 
                     (
                         Text(subtitlePrefix)
-                            .foregroundColor(.white.opacity(0.58))
+                            .foregroundColor(.primary.opacity(0.58))
                         + Text(subtitleHighlight)
                             .foregroundColor(tint)
                             .fontWeight(.bold)
                         + Text(subtitleSuffix)
-                            .foregroundColor(.white.opacity(0.58))
+                            .foregroundColor(.primary.opacity(0.58))
                     )
                     .font(.system(size: 11.5, weight: .regular))
                     .multilineTextAlignment(.center)
@@ -186,14 +186,14 @@ struct NotchCompletionView: View {
                             .padding(.vertical, 7)
                             .overlay(
                                 Capsule()
-                                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                                    .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.75)
                             )
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: Color.white.opacity(0.08),
-                        hoverBackground: Color.white.opacity(0.18),
-                        normalForeground: .white.opacity(0.92),
-                        hoverForeground: .white
+                        normalBackground: Color.primary.opacity(0.08),
+                        hoverBackground: Color.primary.opacity(0.16),
+                        normalForeground: .primary.opacity(0.92),
+                        hoverForeground: .primary
                     ))
                 }
                 .padding(.top, 2)

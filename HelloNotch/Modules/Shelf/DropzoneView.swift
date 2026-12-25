@@ -56,7 +56,7 @@ struct DropzoneView: View {
             if !shelfStore.selectedIDs.isEmpty {
                 Text("\(shelfStore.selectedIDs.count) selected")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.primary.opacity(0.65))
             }
 
             Spacer()
@@ -71,10 +71,10 @@ struct DropzoneView: View {
                         .padding(.vertical, 4)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: Color.white.opacity(0.10),
-                    hoverBackground: Color.white.opacity(0.22),
-                    normalForeground: .white.opacity(0.84),
-                    hoverForeground: .white
+                    normalBackground: Color.primary.opacity(0.10),
+                    hoverBackground: Color.primary.opacity(0.22),
+                    normalForeground: .primary.opacity(0.84),
+                    hoverForeground: .primary
                 ))
                 .help("Deselect all selected Shelf items")
             }
@@ -109,10 +109,10 @@ struct DropzoneView: View {
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: Color.white.opacity(0.10),
+                    normalBackground: Color.primary.opacity(0.10),
                     hoverBackground: settings.accentColor.color.opacity(0.75),
-                    normalForeground: .white.opacity(0.86),
-                    hoverForeground: .white
+                    normalForeground: .primary.opacity(0.86),
+                    hoverForeground: .primary
                 ))
                 .disabled(shelfStore.isZipping)
                 .help("Compress all current Dropzone items into a timestamped .zip archive")
@@ -134,11 +134,11 @@ struct DropzoneView: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(shelfStore.items.isEmpty ? .white.opacity(0.28) : .white.opacity(0.84))
+                    .foregroundStyle(shelfStore.items.isEmpty ? Color.primary.opacity(0.28) : Color.primary.opacity(0.84))
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(HoverCircleIconButtonStyle(
-                normalBackground: Color.white.opacity(shelfStore.items.isEmpty ? 0.04 : 0.10),
+                normalBackground: Color.primary.opacity(shelfStore.items.isEmpty ? 0.04 : 0.10),
                 hoverBackground: Color.red.opacity(0.65)
             ))
             .disabled(shelfStore.items.isEmpty)

@@ -443,7 +443,7 @@ final class NotchWindowController {
     }
 
     private func handlePointerMoved() {
-        guard !state.isHiddenForFullscreen, NSApp.modalWindow == nil else { return }
+        guard !state.isHiddenForFullscreen, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
         let mouseLocation = NSEvent.mouseLocation
 
         if state.isExpanded {
@@ -458,6 +458,13 @@ final class NotchWindowController {
                 state.scheduleHoverCollapse(delay: 0.3)
             }
         } else if state.isPeeking {
+            if state.isIntroPeeking {
+                let peekRect = currentPeekingScreenRect().insetBy(dx: -12, dy: -10)
+                if peekRect.contains(mouseLocation) {
+                    state.cancelScheduledPeekHide()
+                }
+                return
+            }
             guard settings.openTrigger == .clickToExpand else {
                 state.cancelScheduledPeek()
                 state.isPeeking = false
@@ -535,7 +542,7 @@ final class NotchWindowController {
     }
 
     private func handleMouseDownOutsideCheck() {
-        guard !state.isPresentingModal, NSApp.modalWindow == nil else { return }
+        guard !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
 
         let mouseLocation = NSEvent.mouseLocation
 
@@ -582,7 +589,7 @@ final class NotchWindowController {
             return
         }
 
-        if settings.closeTrigger.closesOnClickOutside {
+        if settings.closeTrigger.closesOnClickOutside && !state.isTeleprompterReading {
             state.collapse()
         }
     }

@@ -15,10 +15,10 @@ struct MirrorView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.black.opacity(0.65))
+                .fill(cameraManager.isSessionActive ? Color.black.opacity(0.85) : Color.primary.opacity(0.06))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
                 )
 
             content
@@ -58,13 +58,13 @@ struct MirrorView: View {
         if !permissions.isCameraGranted && !didDismissPermissionPrompt {
             NotchCompletionView(
                 icon: "camera",
-                tint: .white,
+                tint: settings.accentColor.color,
                 title: "Camera Required",
                 subtitlePrefix: "Grant permission in macOS to preview ",
                 subtitleHighlight: "Mirror",
                 subtitleSuffix: ".",
                 primaryTitle: "Grant Access",
-                primaryForeground: .black,
+                primaryForeground: .white,
                 primaryAction: {
                     if permissions.isCameraNotDetermined {
                         permissions.requestCamera { granted in
@@ -88,7 +88,7 @@ struct MirrorView: View {
 
                 Text("Mirror is open in a Pop Out window")
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(.primary.opacity(0.9))
 
                 HStack(spacing: 8) {
                     Button {
@@ -116,10 +116,10 @@ struct MirrorView: View {
                             .padding(.vertical, 5)
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: Color.white.opacity(0.10),
+                        normalBackground: Color.primary.opacity(0.10),
                         hoverBackground: Color.red.opacity(0.50),
-                        normalForeground: .white.opacity(0.86),
-                        hoverForeground: .white
+                        normalForeground: .primary.opacity(0.86),
+                        hoverForeground: .primary
                     ))
                     .help("Close the Pop Out window and turn off camera")
                 }
@@ -151,11 +151,11 @@ struct MirrorView: View {
         VStack(spacing: 10) {
             Image(systemName: "camera.fill")
                 .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(.primary.opacity(0.75))
 
             Text("Camera is off to save battery and privacy.")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(.primary.opacity(0.82))
 
             HStack(spacing: 8) {
                 Button {
@@ -194,11 +194,11 @@ struct MirrorView: View {
         VStack(spacing: 8) {
             Image(systemName: "video.slash")
                 .font(.system(size: 24, weight: .light))
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(.primary.opacity(0.65))
 
             Text("Camera access is denied for Hello Notch.")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(.primary.opacity(0.9))
 
             HStack(spacing: 8) {
                 Button {
@@ -237,10 +237,10 @@ struct MirrorView: View {
         VStack(spacing: 6) {
             Image(systemName: "camera")
                 .font(.system(size: 24, weight: .light))
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(.primary.opacity(0.5))
             Text("No camera detected on this Mac.")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(.primary.opacity(0.75))
         }
     }
 
@@ -248,10 +248,10 @@ struct MirrorView: View {
         VStack(spacing: 8) {
             Image(systemName: "camera.fill")
                 .font(.system(size: 24, weight: .light))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(.primary.opacity(0.75))
             Text("Allow camera access to use Mirror.")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(.primary.opacity(0.9))
             Button {
                 cameraManager.requestPermission()
             } label: {
@@ -316,7 +316,7 @@ struct MirrorActiveOverlay: View {
             if let feedback = cameraManager.snapshotFeedback {
                 Text(feedback)
                     .font(.system(size: isPopOut ? 11.5 : 10, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3.5)
                     .background(Capsule().fill(Color.green.opacity(0.85)))
@@ -346,9 +346,9 @@ struct MirrorActiveOverlay: View {
                             .lineLimit(1)
                         Image(systemName: "chevron.down")
                             .font(.system(size: isPopOut ? 10 : 9, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(.primary.opacity(0.85))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .padding(.leading, 4)
                     .padding(.trailing, 4)
                 }
@@ -358,7 +358,7 @@ struct MirrorActiveOverlay: View {
                 .help("Switch Camera")
 
                 Rectangle()
-                    .fill(Color.white.opacity(0.16))
+                    .fill(Color.primary.opacity(0.16))
                     .frame(width: 1, height: isPopOut ? 18 : 15)
 
                 Button {
@@ -366,12 +366,12 @@ struct MirrorActiveOverlay: View {
                 } label: {
                     Image(systemName: "camera.fill")
                         .font(.system(size: isPopOut ? 11.5 : 10, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
-                    normalBackground: Color.white.opacity(0.12),
-                    hoverBackground: Color.white.opacity(0.22)
+                    normalBackground: Color.primary.opacity(0.12),
+                    hoverBackground: Color.primary.opacity(0.22)
                 ))
                 .help("Take a photo (copy & save to Pictures/Hello Notch)")
 
@@ -380,16 +380,16 @@ struct MirrorActiveOverlay: View {
                 } label: {
                     Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
                         .font(.system(size: isPopOut ? 12 : 10.5, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
                     normalBackground: settings.mirrorHorizontalFlip
                         ? Color(red: 0.039, green: 0.518, blue: 1.0)
-                        : Color.white.opacity(0.12),
+                        : Color.primary.opacity(0.12),
                     hoverBackground: settings.mirrorHorizontalFlip
                         ? Color(red: 0.039, green: 0.518, blue: 1.0).opacity(0.85)
-                        : Color.white.opacity(0.22)
+                        : Color.primary.opacity(0.22)
                 ))
                 .help("Toggle horizontal mirroring")
 
@@ -400,17 +400,17 @@ struct MirrorActiveOverlay: View {
                         ? "arrow.down.right.and.arrow.up.left"
                         : "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: isPopOut ? 11.5 : 10, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
-                    normalBackground: Color.white.opacity(0.12),
-                    hoverBackground: Color.white.opacity(0.22)
+                    normalBackground: Color.primary.opacity(0.12),
+                    hoverBackground: Color.primary.opacity(0.22)
                 ))
                 .help(isPopOut ? "Close Pop Out" : "Pop Out")
 
                 Rectangle()
-                    .fill(Color.white.opacity(0.16))
+                    .fill(Color.primary.opacity(0.16))
                     .frame(width: 1, height: isPopOut ? 18 : 15)
 
                 Button {
@@ -418,7 +418,7 @@ struct MirrorActiveOverlay: View {
                 } label: {
                     Image(systemName: "video.slash")
                         .font(.system(size: isPopOut ? 12 : 10.5, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
@@ -433,9 +433,10 @@ struct MirrorActiveOverlay: View {
                 Capsule(style: .continuous)
                     .fill(Color.black.opacity(0.68))
             )
+            .environment(\.colorScheme, .dark)
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
             )
         }
         .padding(isPopOut ? 14 : 10)

@@ -7,6 +7,7 @@ struct ClipboardView: View {
     @ObservedObject var settings: AppSettings
 
     @State private var selectedFilter: ClipboardFilter = .all
+    @State private var hasAppeared = false
 
     private var displayedItems: [ClipboardItem] {
         store.filteredItems(filter: selectedFilter)
@@ -23,6 +24,15 @@ struct ClipboardView: View {
             } else {
                 gridView
             }
+        }
+        .onAppear {
+            hasAppeared = false
+            DispatchQueue.main.async {
+                hasAppeared = true
+            }
+        }
+        .onDisappear {
+            hasAppeared = false
         }
     }
 
@@ -60,16 +70,16 @@ struct ClipboardView: View {
                             .frame(width: 24, height: 20)
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: isSelected ? Color.white.opacity(0.20) : Color.clear,
-                        hoverBackground: isSelected ? Color.white.opacity(0.26) : Color.white.opacity(0.12),
-                        normalForeground: isSelected ? .white : .white.opacity(0.65),
-                        hoverForeground: .white
+                        normalBackground: isSelected ? Color.primary.opacity(0.20) : Color.clear,
+                        hoverBackground: isSelected ? Color.primary.opacity(0.26) : Color.primary.opacity(0.12),
+                        normalForeground: isSelected ? .primary : .primary.opacity(0.65),
+                        hoverForeground: .primary
                     ))
                     .help("Switch to \(mode.displayName) view")
                 }
             }
             .padding(2)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
+            .background(Capsule().fill(Color.primary.opacity(0.08)))
 
             Button {
                 let count = store.items.count
@@ -87,11 +97,11 @@ struct ClipboardView: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(store.items.isEmpty ? .white.opacity(0.28) : .white.opacity(0.82))
+                    .foregroundStyle(store.items.isEmpty ? Color.primary.opacity(0.28) : Color.primary.opacity(0.82))
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(HoverCircleIconButtonStyle(
-                normalBackground: Color.white.opacity(store.items.isEmpty ? 0.04 : 0.10),
+                normalBackground: Color.primary.opacity(store.items.isEmpty ? 0.04 : 0.10),
                 hoverBackground: Color.red.opacity(0.65)
             ))
             .disabled(store.items.isEmpty)
@@ -103,13 +113,13 @@ struct ClipboardView: View {
         VStack(spacing: 5) {
             Image(systemName: "doc.on.clipboard")
                 .font(.system(size: 22, weight: .light))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.primary.opacity(0.45))
             Text(store.items.isEmpty ? "Clipboard history is empty" : "No items match this filter")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.72))
+                .foregroundStyle(.primary.opacity(0.72))
             Text("Sensitive password entries are automatically ignored.")
                 .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(.primary.opacity(0.4))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -117,7 +127,7 @@ struct ClipboardView: View {
     private var listView: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 5) {
-                ForEach(displayedItems) { item in
+                ForEach(Array(displayedItems.enumerated()), id: \.element.id) { index, item in
                     ClipboardRowView(
                         item: item,
                         thumbnail: item.category == .image ? store.thumbnailImage(for: item) : nil,
@@ -131,6 +141,12 @@ struct ClipboardView: View {
                         onTogglePin: { store.togglePin(id: item.id) },
                         onRemove: { store.remove(id: item.id) }
                     )
+                    .opacity(hasAppeared ? 1 : 0)
+                    .blur(radius: hasAppeared ? 0 : 6)
+                    .animation(
+                        .easeOut(duration: 0.22).delay(Double(min(index, 12)) * 0.03),
+                        value: hasAppeared
+                    )
                 }
             }
             .padding(.vertical, 2)
@@ -141,7 +157,7 @@ struct ClipboardView: View {
         let columns = [GridItem(.adaptive(minimum: 112), spacing: 8)]
         return ScrollView(.vertical, showsIndicators: false) {
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(displayedItems) { item in
+                ForEach(Array(displayedItems.enumerated()), id: \.element.id) { index, item in
                     ClipboardGridCardView(
                         item: item,
                         thumbnail: item.category == .image ? store.thumbnailImage(for: item) : nil,
@@ -154,6 +170,12 @@ struct ClipboardView: View {
                         onExtractText: { store.extractTextFromImage(item) },
                         onTogglePin: { store.togglePin(id: item.id) },
                         onRemove: { store.remove(id: item.id) }
+                    )
+                    .opacity(hasAppeared ? 1 : 0)
+                    .blur(radius: hasAppeared ? 0 : 6)
+                    .animation(
+                        .easeOut(duration: 0.22).delay(Double(min(index, 12)) * 0.03),
+                        value: hasAppeared
                     )
                 }
             }
@@ -184,13 +206,13 @@ private struct ClipboardRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.displayText)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(.primary.opacity(0.92))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 Text(item.secondaryText)
                     .font(.system(size: 9.5))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.primary.opacity(0.45))
                     .lineLimit(1)
             }
 
@@ -205,10 +227,10 @@ private struct ClipboardRowView: View {
                 let isSuccess = ocrFeedback == "Text copied" || ocrFeedback == "Code copied"
                 Text(ocrFeedback)
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(isSuccess ? .green : .white.opacity(0.75))
+                    .foregroundStyle(isSuccess ? Color.green : Color.primary.opacity(0.75))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill((isSuccess ? Color.green : Color.white).opacity(0.18)))
+                    .background(Capsule().fill((isSuccess ? Color.green : Color.primary).opacity(0.18)))
             } else if isCopied {
                 Text("Copied")
                     .font(.system(size: 10, weight: .semibold))
@@ -222,14 +244,14 @@ private struct ClipboardRowView: View {
                         Button(action: onExtractText) {
                             Text("OCR")
                                 .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.92))
+                                .foregroundStyle(.primary.opacity(0.92))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                         }
                         .buttonStyle(HoverCapsuleButtonStyle(
-                            normalBackground: Color.white.opacity(0.12),
+                            normalBackground: Color.primary.opacity(0.12),
                             hoverBackground: accentColor.opacity(0.85),
-                            normalForeground: .white.opacity(0.92),
+                            normalForeground: .primary.opacity(0.92),
                             hoverForeground: .white
                         ))
                         .help("Extract and copy text from image using Vision OCR")
@@ -239,7 +261,7 @@ private struct ClipboardRowView: View {
                         Button(action: onTogglePin) {
                             Image(systemName: item.isPinned ? "pin.fill" : "pin")
                                 .font(.system(size: 10))
-                                .foregroundStyle(item.isPinned ? accentColor : .white.opacity(0.72))
+                                .foregroundStyle(item.isPinned ? accentColor : Color.primary.opacity(0.72))
                                 .frame(width: 20, height: 20)
                         }
                         .buttonStyle(HoverCircleIconButtonStyle())
@@ -250,11 +272,11 @@ private struct ClipboardRowView: View {
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.8))
+                                .foregroundStyle(.primary.opacity(0.8))
                                 .frame(width: 20, height: 20)
                         }
                         .buttonStyle(HoverCircleIconButtonStyle(
-                            normalBackground: Color.white.opacity(0.08),
+                            normalBackground: Color.primary.opacity(0.08),
                             hoverBackground: Color.red.opacity(0.65)
                         ))
                         .help("Remove item")
@@ -266,11 +288,11 @@ private struct ClipboardRowView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isCopied ? accentColor.opacity(0.22) : Color.white.opacity(isHovered ? 0.11 : 0.05))
+                .fill(isCopied ? accentColor.opacity(0.22) : Color.primary.opacity(isHovered ? 0.11 : 0.05))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isCopied ? accentColor : Color.white.opacity(0.08), lineWidth: 0.75)
+                .strokeBorder(isCopied ? accentColor : Color.primary.opacity(0.08), lineWidth: 0.75)
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: onCopy)
@@ -281,7 +303,7 @@ private struct ClipboardRowView: View {
     @ViewBuilder
     private var leadingIcon: some View {
         if let thumbnail {
-            Color.black.opacity(0.25)
+            Color.primary.opacity(0.08)
                 .frame(width: 28, height: 28)
                 .overlay {
                     Image(nsImage: thumbnail)
@@ -292,9 +314,9 @@ private struct ClipboardRowView: View {
         } else {
             Image(systemName: item.category.systemImage)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(.primary.opacity(0.78))
                 .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
         }
     }
 }
@@ -318,7 +340,7 @@ private struct ClipboardGridCardView: View {
         ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 5) {
                 if let thumbnail {
-                    Color.black.opacity(0.25)
+                    Color.primary.opacity(0.08)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                         .overlay {
@@ -330,7 +352,7 @@ private struct ClipboardGridCardView: View {
                 } else {
                     Text(item.displayText)
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(.primary.opacity(0.9))
                         .lineLimit(3)
                         .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
                 }
@@ -338,19 +360,19 @@ private struct ClipboardGridCardView: View {
                 HStack(spacing: 4) {
                     Image(systemName: item.category.systemImage)
                         .font(.system(size: 9))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(.primary.opacity(0.5))
                     if isOCRProcessing {
                         ProgressView()
                             .controlSize(.mini)
                     } else if let ocrFeedback, !ocrFeedback.isEmpty {
                         Text(ocrFeedback)
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(ocrFeedback == "Text copied" ? .green : .white.opacity(0.65))
+                            .foregroundStyle(ocrFeedback == "Text copied" ? Color.green : Color.primary.opacity(0.65))
                             .lineLimit(1)
                     } else {
                         Text(isCopied ? "Copied" : item.secondaryText)
                             .font(.system(size: 9.5, weight: isCopied ? .semibold : .regular))
-                            .foregroundStyle(isCopied ? accentColor : .white.opacity(0.5))
+                            .foregroundStyle(isCopied ? accentColor : Color.primary.opacity(0.5))
                             .lineLimit(1)
                     }
 
@@ -360,14 +382,14 @@ private struct ClipboardGridCardView: View {
                         Button(action: onExtractText) {
                             Text("OCR")
                                 .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.92))
+                                .foregroundStyle(.primary.opacity(0.92))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                         }
                         .buttonStyle(HoverCapsuleButtonStyle(
-                            normalBackground: Color.white.opacity(0.12),
+                            normalBackground: Color.primary.opacity(0.12),
                             hoverBackground: accentColor.opacity(0.85),
-                            normalForeground: .white.opacity(0.92),
+                            normalForeground: .primary.opacity(0.92),
                             hoverForeground: .white
                         ))
                         .help("Extract and copy text from image using Vision OCR")
@@ -378,11 +400,11 @@ private struct ClipboardGridCardView: View {
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isCopied ? accentColor.opacity(0.22) : Color.white.opacity(isHovered ? 0.12 : 0.05))
+                    .fill(isCopied ? accentColor.opacity(0.22) : Color.primary.opacity(isHovered ? 0.12 : 0.05))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(isCopied ? accentColor : Color.white.opacity(0.08), lineWidth: 0.75)
+                    .strokeBorder(isCopied ? accentColor : Color.primary.opacity(0.08), lineWidth: 0.75)
             )
             .contentShape(Rectangle())
             .onTapGesture(perform: onCopy)
@@ -397,7 +419,7 @@ private struct ClipboardGridCardView: View {
                     }
                     .buttonStyle(HoverCircleIconButtonStyle(
                         normalBackground: Color.black.opacity(0.75),
-                        hoverBackground: Color.white.opacity(0.28)
+                        hoverBackground: Color.black.opacity(0.90)
                     ))
                     .help(item.isPinned ? "Unpin item" : "Pin item")
 
@@ -410,7 +432,7 @@ private struct ClipboardGridCardView: View {
                         }
                         .buttonStyle(HoverCircleIconButtonStyle(
                             normalBackground: Color.black.opacity(0.75),
-                            hoverBackground: Color.red.opacity(0.8)
+                            hoverBackground: Color.red.opacity(0.85)
                         ))
                         .help("Remove item")
                     }

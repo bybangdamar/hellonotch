@@ -4,7 +4,7 @@ import SwiftUI
 
 struct HoverButtonModifier: ViewModifier {
     var cornerRadius: CGFloat = 8
-    var hoverBackground: Color = Color.white.opacity(0.14)
+    var hoverBackground: Color = Color.primary.opacity(0.12)
     var hoverScale: CGFloat = 1.02
 
     @State private var isHovered = false
@@ -35,10 +35,10 @@ struct HoverButtonModifier: ViewModifier {
 }
 
 struct HoverCapsuleButtonStyle: ButtonStyle {
-    var normalBackground: Color = Color.white.opacity(0.10)
-    var hoverBackground: Color = Color.white.opacity(0.20)
-    var normalForeground: Color = .white.opacity(0.88)
-    var hoverForeground: Color = .white
+    var normalBackground: Color = Color.primary.opacity(0.08)
+    var hoverBackground: Color = Color.primary.opacity(0.16)
+    var normalForeground: Color = .primary.opacity(0.88)
+    var hoverForeground: Color = .primary
 
     @State private var isHovered = false
 
@@ -70,8 +70,8 @@ struct HoverCapsuleButtonStyle: ButtonStyle {
 }
 
 struct HoverCircleIconButtonStyle: ButtonStyle {
-    var normalBackground: Color = Color.white.opacity(0.08)
-    var hoverBackground: Color = Color.white.opacity(0.22)
+    var normalBackground: Color = Color.primary.opacity(0.08)
+    var hoverBackground: Color = Color.primary.opacity(0.18)
 
     @State private var isHovered = false
 
@@ -104,7 +104,7 @@ struct HoverCircleIconButtonStyle: ButtonStyle {
 extension View {
     func hoverHighlight(
         cornerRadius: CGFloat = 8,
-        background: Color = Color.white.opacity(0.14),
+        background: Color = Color.primary.opacity(0.12),
         scale: CGFloat = 1.02
     ) -> some View {
         modifier(HoverButtonModifier(cornerRadius: cornerRadius, hoverBackground: background, hoverScale: scale))
