@@ -79,6 +79,45 @@ struct DropzoneView: View {
                 .help("Deselect all selected Shelf items")
             }
 
+            if let feedback = shelfStore.zipFeedback {
+                Text(feedback)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(feedback == "Zipped!" ? .green : .red)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill((feedback == "Zipped!" ? Color.green : Color.red).opacity(0.16)))
+            }
+
+            if !shelfStore.items.isEmpty {
+                Button {
+                    shelfStore.zipCurrentItems()
+                } label: {
+                    HStack(spacing: 4) {
+                        if shelfStore.isZipping {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.65)
+                                .frame(width: 12, height: 12)
+                        } else {
+                            Image(systemName: "doc.zipper")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        Text("Zip")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: Color.white.opacity(0.10),
+                    hoverBackground: settings.accentColor.color.opacity(0.75),
+                    normalForeground: .white.opacity(0.86),
+                    hoverForeground: .white
+                ))
+                .disabled(shelfStore.isZipping)
+                .help("Compress all current Dropzone items into a timestamped .zip archive")
+            }
+
             Button {
                 let count = shelfStore.items.count
                 DispatchQueue.main.async {

@@ -46,6 +46,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("shelfDefaultMode") var shelfDefaultMode: ShelfTransferMode = .copy
     @AppStorage("shelfShowFileCountBadge") var shelfShowFileCountBadge: Bool = true
     @AppStorage("shelfAutoResetModeWhenEmpty") var shelfAutoResetModeWhenEmpty: Bool = true
+    @AppStorage("shelfAutoCleanPolicy") var shelfAutoCleanPolicy: AutoCleanPolicy = .never
 
     // MARK: - AirDrop
     @AppStorage("airDropAllowFolders") var airDropAllowFolders: Bool = true
@@ -55,6 +56,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("clipboardViewMode") var clipboardViewMode: ClipboardViewMode = .list
     @AppStorage("clipboardOCREnabled") var clipboardOCREnabled: Bool = true
     @AppStorage("clipboardOCRSaveToHistory") var clipboardOCRSaveToHistory: Bool = true
+    @AppStorage("clipboardAutoCleanPolicy") var clipboardAutoCleanPolicy: AutoCleanPolicy = .never
 
     // MARK: - Timers
     @AppStorage("timersDefaultMinutes") var timersDefaultMinutes: Int = 25
@@ -91,6 +93,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("caffeineShowNotchGlow") var caffeineShowNotchGlow: Bool = true
     @AppStorage("caffeineMaxGlowMinutes") var caffeineMaxGlowMinutes: Int = 5
     @AppStorage("caffeineGlowColor") var caffeineGlowColor: GlowColorPreset = .orange
+    @AppStorage("caffeineAutoDisableOnLowBattery") var caffeineAutoDisableOnLowBattery: Bool = true
 
     // MARK: - Mirror
     @AppStorage("mirrorHorizontalFlip") var mirrorHorizontalFlip: Bool = true

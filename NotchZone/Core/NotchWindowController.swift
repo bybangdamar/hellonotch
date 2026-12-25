@@ -577,6 +577,9 @@ final class NotchWindowController {
         }
 
         if event.keyCode == 53 { // Escape
+            if state.activeModule == .shelf && shelfStore.dismissQuickLookIfVisible() {
+                return true
+            }
             state.collapse()
             return true
         }
@@ -615,6 +618,13 @@ final class NotchWindowController {
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "a" {
             shelfStore.selectAll()
             return true
+        }
+
+        if event.keyCode == 49 { // Spacebar -> Quick Look
+            if !shelfStore.selectedIDs.isEmpty || ShelfQuickLookController.shared.isVisible {
+                shelfStore.toggleQuickLook()
+                return true
+            }
         }
 
         if event.keyCode == 51 || event.keyCode == 117 {

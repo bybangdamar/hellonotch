@@ -38,6 +38,7 @@ enum CaffeineDuration: String, CaseIterable, Identifiable, Sendable {
 final class CaffeineManager: ObservableObject {
     @Published private(set) var isActive: Bool = false
     @Published private(set) var isComplete: Bool = false
+    @Published private(set) var autoDisabledReason: String?
     @Published var selectedMinutes: Int
     @Published var keepDisplayOn: Bool = true {
         didSet {
@@ -53,6 +54,8 @@ final class CaffeineManager: ObservableObject {
     private var assertionID: IOPMAssertionID = 0
     private var hasAssertion = false
     private var expiryTimer: Timer?
+    private var batteryCancellables: Set<AnyCancellable> = []
+    private weak var batteryManager: BatteryManager?
 
     init(settings: AppSettings = .shared) {
         self.settings = settings
@@ -63,6 +66,45 @@ final class CaffeineManager: ObservableObject {
 
     deinit {
         deactivate()
+    }
+
+    func bindBatteryManager(_ manager: BatteryManager) {
+        self.batteryManager = manager
+        batteryCancellables.removeAll()
+
+        Publishers.CombineLatest(manager.$percentage, manager.$isPluggedIn)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] percentage, isPluggedIn in
+                self?.evaluateLowBatteryAutoDisable(percentage: percentage, isPluggedIn: isPluggedIn)
+            }
+            .store(in: &batteryCancellables)
+
+        settings.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self, let manager = self.batteryManager else { return }
+                    self.evaluateLowBatteryAutoDisable(percentage: manager.percentage, isPluggedIn: manager.isPluggedIn)
+                }
+            }
+            .store(in: &batteryCancellables)
+    }
+
+    private func evaluateLowBatteryAutoDisable(percentage: Int, isPluggedIn: Bool) {
+        let threshold = settings.batteryLowAlertThreshold
+        guard isActive,
+              settings.caffeineAutoDisableOnLowBattery,
+              !isPluggedIn,
+              percentage < threshold else {
+            return
+        }
+        deactivate()
+        let message = "Caffeine turned off — Low battery"
+        autoDisabledReason = message
+        sendCustomNotification(
+            title: "Caffeine Turned Off",
+            body: "Battery dropped below \(threshold)% (\(percentage)%). Keep Awake was disabled to save power."
+        )
     }
 
     func toggle() {
@@ -85,6 +127,7 @@ final class CaffeineManager: ObservableObject {
         let clamped = max(1, min(999, minutes))
         selectedMinutes = clamped
         isComplete = false
+        autoDisabledReason = nil
         releaseAssertionOnly()
         guard createAssertion() else {
             isActive = false
@@ -190,6 +233,13 @@ final class CaffeineManager: ObservableObject {
     }
 
     private func sendCompletionNotification() {
+        sendCustomNotification(
+            title: "Keep Awake Ended",
+            body: "Your \(selectedMinutes)m Caffeine session is complete. Your Mac can now sleep normally."
+        )
+    }
+
+    private func sendCustomNotification(title: String, body: String) {
         if settings.caffeineNotificationSound {
             NSSound(named: "Glass")?.play()
         }
@@ -200,8 +250,8 @@ final class CaffeineManager: ObservableObject {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Keep Awake Ended"
-            content.body = "Your \(self.selectedMinutes)m Caffeine session is complete. Your Mac can now sleep normally."
+            content.title = title
+            content.body = body
             if self.settings.caffeineNotificationSound {
                 content.sound = .default
             }

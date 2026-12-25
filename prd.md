@@ -126,3 +126,13 @@ NotchZone transforms the MacBook camera notch into a sleek, lightweight, and cus
   - `~/Desktop/NotchZone.dmg` (styled UDZO image with `NotchZone.app` → `Applications`)
   - `~/Desktop/NotchZone.dmg.sha256`
 - Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/notchzone/releases/download/v1.1/NotchZone.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
+
+---
+
+## 7. Phase 9 (v1.0.4) Upgrades
+
+- **Dropzone**: One-click `.zip` archiving (`/usr/bin/zip` background process), native `QLPreviewPanel` Quick Look preview (`Space` / `Esc`), and independent `Auto-Clean` policy (`Never`, `After 1 hour`, `After 24 hours`, `On App Quit / Restart`).
+- **Clipboard**: Automatic **JSON Prettify** on copy (`[.prettyPrinted, .sortedKeys]`, 512 KB guard) and independent `Auto-Clean` policy preserving pinned items.
+- **Timers → Pomodoro & Stopwatch**: Updated Work presets (`25m`, `30m`, `45m`, `60m`, `Custom`), Break presets (`5m`, `10m`, `15m`, `20m`, `Custom`) inside both Break mode and the `"Time to break"` prompt, orange `chair.lounge` break iconography/glow, `Stop` button, auto-return to Work mode after Break, and compact `Copy Laps` icon button in Stopwatch.
+- **Caffeine**: Auto-disable on low battery referencing `batteryLowAlertThreshold` from the Battery module.
+- **Mirror**: Smooth `.medium` real-time preview with one-click photo capture (`camera.fill`), **Scale Bounce + Flash** animation, clipboard copy, and auto-save PNG to `~/Pictures/NotchZone/`.

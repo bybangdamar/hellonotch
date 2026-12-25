@@ -7,6 +7,8 @@ struct MirrorView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject private var permissions = PermissionsManager.shared
     @State private var didDismissPermissionPrompt = false
+    @State private var flashOpacity: Double = 0.0
+    @State private var previewScale: CGFloat = 1.0
     let onPopOut: () -> Void
     let onClosePopOut: () -> Void
 
@@ -20,13 +22,29 @@ struct MirrorView: View {
                 )
 
             content
+                .scaleEffect(previewScale)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Color.white
+                .opacity(flashOpacity)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .allowsHitTesting(false)
 
             if cameraManager.isSessionActive && !cameraManager.isPopOutOpen {
                 overlayControls
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: cameraManager.shutterFlashTrigger) { _, _ in
+            flashOpacity = 0.92
+            previewScale = 0.97
+            withAnimation(.easeOut(duration: 0.35)) {
+                flashOpacity = 0.0
+            }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) {
+                previewScale = 1.0
+            }
+        }
         .onAppear {
             cameraManager.refreshAuthorizationStatus()
         }
@@ -292,8 +310,18 @@ struct MirrorActiveOverlay: View {
     }
 
     var body: some View {
-        VStack {
+        VStack(spacing: 6) {
             Spacer()
+
+            if let feedback = cameraManager.snapshotFeedback {
+                Text(feedback)
+                    .font(.system(size: isPopOut ? 11.5 : 10, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill(Color.green.opacity(0.85)))
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
 
             HStack(spacing: isPopOut ? 10 : 8) {
                 Menu {
@@ -332,6 +360,20 @@ struct MirrorActiveOverlay: View {
                 Rectangle()
                     .fill(Color.white.opacity(0.16))
                     .frame(width: 1, height: isPopOut ? 18 : 15)
+
+                Button {
+                    cameraManager.copySnapshot(isMirrored: settings.mirrorHorizontalFlip)
+                } label: {
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: isPopOut ? 11.5 : 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: isPopOut ? 30 : 25, height: isPopOut ? 30 : 25)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color.white.opacity(0.12),
+                    hoverBackground: Color.white.opacity(0.22)
+                ))
+                .help("Take a photo (copy & save to Pictures/NotchZone)")
 
                 Button {
                     settings.mirrorHorizontalFlip.toggle()

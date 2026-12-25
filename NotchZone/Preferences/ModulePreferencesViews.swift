@@ -37,7 +37,23 @@ struct DropzoneModulePreferencesView: View {
                 Toggle("Show on Collapse", isOn: $settings.shelfShowFileCountBadge)
                     .pointerOnHover()
 
-                Text("Shortcuts: Cmd+Click to toggle, Shift+Click for range select, Cmd+A to select all, Delete to remove selected items.")
+                Picker("Auto-Clean", selection: Binding(
+                    get: { settings.shelfAutoCleanPolicy },
+                    set: { newValue in
+                        guard newValue != settings.shelfAutoCleanPolicy else { return }
+                        DispatchQueue.main.async {
+                            settings.shelfAutoCleanPolicy = newValue
+                        }
+                    }
+                )) {
+                    ForEach(AutoCleanPolicy.allCases) { policy in
+                        Text(policy.displayName).tag(policy)
+                    }
+                }
+                .pickerStyle(.menu)
+                .pointerOnHover()
+
+                Text("Shortcuts: Cmd+Click to toggle, Shift+Click for range select, Cmd+A to select all, Space to Quick Look, Delete to remove selected items.")
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -101,6 +117,27 @@ struct ClipboardModulePreferencesView: View {
                     }
 
                     Text("Currently storing \(clipboardStore.items.count) items locally. Oldest items (and their thumbnails) are pruned automatically when the limit is reached.")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Picker("Auto-Clean", selection: Binding(
+                        get: { settings.clipboardAutoCleanPolicy },
+                        set: { newValue in
+                            guard newValue != settings.clipboardAutoCleanPolicy else { return }
+                            DispatchQueue.main.async {
+                                settings.clipboardAutoCleanPolicy = newValue
+                            }
+                        }
+                    )) {
+                        ForEach(AutoCleanPolicy.allCases) { policy in
+                            Text(policy.displayName).tag(policy)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .pointerOnHover()
+
+                    Text("Auto-Clean only removes unpinned items. Pinned clipboard items are always preserved.")
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -200,7 +237,7 @@ struct TimersModulePreferencesView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject private var permissions = PermissionsManager.shared
 
-    private let focusOptions = [15, 20, 25, 30, 45, 60]
+    private let focusOptions = [20, 25, 30, 45, 60]
     private let breakOptions = [3, 5, 10, 15, 20]
 
     var body: some View {
@@ -1216,6 +1253,21 @@ struct CaffeineModulePreferencesView: View {
                             title: \.label
                         ) { settings.caffeineDefaultDuration = $0 }
                     }
+                }
+
+                Section("Battery Protection") {
+                    Toggle("Auto-disable on low battery", isOn: $settings.caffeineAutoDisableOnLowBattery)
+                        .pointerOnHover()
+
+                    HStack {
+                        Text("Battery threshold")
+                        Spacer()
+                        Text("\(settings.batteryLowAlertThreshold)%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+
+                    moduleHintText("Uses the Low Battery threshold configured in the Battery module (\(settings.batteryLowAlertThreshold)%). Automatically turns off Keep Awake when running on battery below this level.")
                 }
 
                 Section("Notifications & Display") {

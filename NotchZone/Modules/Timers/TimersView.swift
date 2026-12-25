@@ -11,6 +11,11 @@ struct TimersView: View {
     @State private var isEditingPomodoroCustom = false
     @State private var customPomodoroMinutes = 30
     @State private var customPomodoroText = "30"
+    @State private var didCopyLaps = false
+    @State private var copyLapsTask: Task<Void, Never>?
+    @State private var selectedBreakPromptMinutes: Int?
+    @State private var isEditingBreakPromptCustom = false
+    @State private var breakPromptCustomText = "10"
 
     var body: some View {
         VStack(spacing: 8) {
@@ -92,31 +97,205 @@ struct TimersView: View {
     private var pomodoroContent: some View {
         Group {
             if store.isBreakPromptDue {
-                NotchCompletionView(
-                    icon: "cup.and.saucer",
-                    tint: settings.timersPomodoroGlowColor.color,
-                    title: "Time to break",
-                    subtitlePrefix: "Pomodoro complete — recharge for ",
-                    subtitleHighlight: "\(settings.timersBreakMinutes)m",
-                    subtitleSuffix: ".",
-                    primaryTitle: "Start Break",
-                    primaryAction: {
-                        store.startBreakFromBanner()
-                    },
-                    dismissAction: {
-                        store.dismissBreakPrompt()
+                let breakChoice = selectedBreakPromptMinutes ?? settings.timersBreakMinutes
+                let breakTint = Color.orange
+                let isCustomBreak = isEditingBreakPromptCustom || !TimersStore.breakPresetMinutes.contains(breakChoice)
+                VStack(spacing: 8) {
+                    Spacer(minLength: 0)
+
+                    if !isEditingBreakPromptCustom {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(breakTint.opacity(0.16))
+                                .frame(width: 34, height: 34)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .strokeBorder(breakTint.opacity(0.32), lineWidth: 0.75)
+                                )
+                            Image(systemName: "chair.lounge")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(breakTint)
+                        }
+
+                        Text("Time to break")
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+
+                        (
+                            Text("Pomodoro complete — recharge for ")
+                                .foregroundStyle(.white.opacity(0.60))
+                            + Text("\(breakChoice)m")
+                                .foregroundStyle(breakTint)
+                                .fontWeight(.semibold)
+                            + Text(".")
+                                .foregroundStyle(.white.opacity(0.60))
+                        )
+                        .font(.system(size: 11.5, weight: .regular))
                     }
-                )
+
+                    if isEditingBreakPromptCustom {
+                        Spacer(minLength: 0)
+
+                        HStack(spacing: 6) {
+                            TextField("10", text: $breakPromptCustomText)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 78)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)))
+                                .onChange(of: breakPromptCustomText) { _, newValue in
+                                    let filtered = String(newValue.filter(\.isNumber).prefix(3))
+                                    if filtered != newValue { breakPromptCustomText = filtered }
+                                    if let val = Int(filtered), val >= 1 {
+                                        selectedBreakPromptMinutes = min(999, val)
+                                    }
+                                }
+                                .onSubmit {
+                                    if let val = Int(breakPromptCustomText), val >= 1 {
+                                        selectedBreakPromptMinutes = min(999, val)
+                                    }
+                                    isEditingBreakPromptCustom = false
+                                }
+
+                            Text(":")
+                                .font(.system(size: 26, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.6))
+
+                            Text("00")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.45))
+                                .frame(width: 78)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                        }
+                        .frame(height: 46, alignment: .center)
+
+                        Text("Choose a custom duration (1–999 min)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1)
+                            .frame(height: 22, alignment: .center)
+
+                        HStack(spacing: 10) {
+                            secondaryButton(title: "Cancel", icon: nil) {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    isEditingBreakPromptCustom = false
+                                }
+                            }
+                            primaryButton(title: "Set Time", icon: nil, tint: breakTint) {
+                                if let val = Int(breakPromptCustomText), val >= 1 {
+                                    selectedBreakPromptMinutes = min(999, val)
+                                }
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    isEditingBreakPromptCustom = false
+                                }
+                            }
+                        }
+                        .frame(height: 32, alignment: .center)
+
+                        Spacer(minLength: 0)
+                    } else {
+                        HStack(spacing: 5) {
+                            ForEach(TimersStore.breakPresetMinutes, id: \.self) { minutes in
+                                let isSelected = breakChoice == minutes
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.14)) {
+                                        selectedBreakPromptMinutes = minutes
+                                    }
+                                } label: {
+                                    Text("\(minutes)m")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 3.5)
+                                }
+                                .buttonStyle(HoverCapsuleButtonStyle(
+                                    normalBackground: isSelected ? breakTint : Color.white.opacity(0.08),
+                                    hoverBackground: isSelected ? breakTint.opacity(0.88) : Color.white.opacity(0.18),
+                                    normalForeground: .white.opacity(isSelected ? 1.0 : 0.75),
+                                    hoverForeground: .white
+                                ))
+                            }
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.14)) {
+                                    breakPromptCustomText = "\(breakChoice)"
+                                    isEditingBreakPromptCustom = true
+                                }
+                            } label: {
+                                Text(isCustomBreak ? "\(breakChoice)m" : "Custom")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 3.5)
+                            }
+                            .buttonStyle(HoverCapsuleButtonStyle(
+                                normalBackground: isCustomBreak ? breakTint : Color.white.opacity(0.08),
+                                hoverBackground: isCustomBreak ? breakTint.opacity(0.88) : Color.white.opacity(0.18),
+                                normalForeground: .white.opacity(isCustomBreak ? 1.0 : 0.75),
+                                hoverForeground: .white
+                            ))
+                        }
+                    }
+
+                    if !isEditingBreakPromptCustom {
+                        HStack(spacing: 8) {
+                            Button {
+                                store.startBreakFromBanner(minutes: breakChoice)
+                                selectedBreakPromptMinutes = nil
+                                isEditingBreakPromptCustom = false
+                            } label: {
+                                Text("Start Break")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 5.5)
+                            }
+                            .buttonStyle(HoverCapsuleButtonStyle(
+                                normalBackground: breakTint,
+                                hoverBackground: breakTint.opacity(0.86),
+                                normalForeground: .white,
+                                hoverForeground: .white
+                            ))
+
+                            Button {
+                                selectedBreakPromptMinutes = nil
+                                isEditingBreakPromptCustom = false
+                                store.dismissBreakPrompt()
+                            } label: {
+                                Text("Dismiss")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 5.5)
+                            }
+                            .buttonStyle(HoverCapsuleButtonStyle(
+                                normalBackground: Color.white.opacity(0.10),
+                                hoverBackground: Color.white.opacity(0.20),
+                                normalForeground: .white.opacity(0.85),
+                                hoverForeground: .white
+                            ))
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(alignment: .center, spacing: 6) {
-                    // Row 1: Centered 15m-Custom presets
+                    // Row 1: Centered presets (Work or Break depending on mode) + Custom
+                    let activePresets = store.isBreakMode ? TimersStore.breakPresetMinutes : TimersStore.quickPresetMinutes
                     HStack(spacing: 4) {
-                ForEach(TimersStore.quickPresetMinutes, id: \.self) { minutes in
-                    let isSelected = !isEditingPomodoroCustom && !store.isBreakMode && store.selectedMinutes == minutes
+                ForEach(activePresets, id: \.self) { minutes in
+                    let isSelected = !isEditingPomodoroCustom && store.selectedMinutes == minutes
                     Button {
                         withAnimation(.easeInOut(duration: 0.15)) {
                             isEditingPomodoroCustom = false
-                            store.selectMinutes(minutes)
+                            if store.isBreakMode {
+                                store.selectBreakMinutes(minutes)
+                            } else {
+                                store.selectMinutes(minutes)
+                            }
                         }
                     } label: {
                         Text("\(minutes)m")
@@ -132,7 +311,7 @@ struct TimersView: View {
                     ))
                 }
 
-                let isCustomActive = isEditingPomodoroCustom || (!store.isBreakMode && !TimersStore.quickPresetMinutes.contains(store.selectedMinutes))
+                let isCustomActive = isEditingPomodoroCustom || !activePresets.contains(store.selectedMinutes)
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) {
                         if isEditingPomodoroCustom {
@@ -236,13 +415,19 @@ struct TimersView: View {
                             store.startOrPause()
                         }
 
+                        if store.isRunning || (store.remainingSeconds < Double(store.selectedMinutes * 60) && store.remainingSeconds > 0) {
+                            secondaryButton(title: "Stop", icon: "stop.fill") {
+                                store.reset()
+                            }
+                        }
+
                         Button {
                             withAnimation(.easeInOut(duration: 0.15)) {
                                 isEditingPomodoroCustom = false
                                 store.toggleBreakMode()
                             }
                         } label: {
-                            Label(store.isBreakMode ? "Break" : "Work", systemImage: store.isBreakMode ? "cup.and.saucer.fill" : "flame.fill")
+                            Label(store.isBreakMode ? "Break" : "Work", systemImage: store.isBreakMode ? "chair.lounge.fill" : "flame.fill")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 5.5)
@@ -284,7 +469,11 @@ struct TimersView: View {
         let clamped = max(1, min(999, Int(customPomodoroText) ?? customPomodoroMinutes))
         customPomodoroMinutes = clamped
         customPomodoroText = "\(clamped)"
-        store.selectMinutes(clamped)
+        if store.isBreakMode {
+            store.selectBreakMinutes(clamped)
+        } else {
+            store.selectMinutes(clamped)
+        }
         withAnimation(.easeInOut(duration: 0.15)) {
             isEditingPomodoroCustom = false
         }
@@ -571,16 +760,42 @@ struct TimersView: View {
         let sortedLaps = store.laps.sorted { $0.index > $1.index }
 
         return VStack(spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Text("LAPS")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(.white.opacity(0.55))
-                Spacer()
                 Text("\(store.laps.count)")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.white.opacity(0.45))
+                Spacer()
+                Button {
+                    guard store.copyLapsToPasteboard() else { return }
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        didCopyLaps = true
+                    }
+                    copyLapsTask?.cancel()
+                    copyLapsTask = Task {
+                        try? await Task.sleep(for: .seconds(2.0))
+                        guard !Task.isCancelled else { return }
+                        await MainActor.run {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                didCopyLaps = false
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: didCopyLaps ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(didCopyLaps ? .green : .white.opacity(0.82))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: didCopyLaps ? Color.green.opacity(0.22) : Color.white.opacity(0.10),
+                    hoverBackground: didCopyLaps ? Color.green.opacity(0.28) : Color.white.opacity(0.20)
+                ))
+                .help(didCopyLaps ? "Copied!" : "Copy all recorded laps to clipboard")
             }
             .padding(.horizontal, 2)
 

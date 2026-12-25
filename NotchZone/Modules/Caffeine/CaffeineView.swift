@@ -215,6 +215,9 @@ struct CaffeineView: View {
                 ? "Keeping Mac & display awake"
                 : "Keeping system awake (display may sleep)"
         }
+        if let reason = manager.autoDisabledReason {
+            return reason
+        }
         return "Sleep prevention is off"
     }
 

@@ -200,6 +200,39 @@ enum ShelfTransferMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum AutoCleanPolicy: String, CaseIterable, Identifiable, Sendable {
+    case never
+    case oneHour
+    case oneDay
+    case onQuit
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .never:
+            return "Never"
+        case .oneHour:
+            return "After 1 hour"
+        case .oneDay:
+            return "After 24 hours"
+        case .onQuit:
+            return "On App Quit / Restart"
+        }
+    }
+
+    var maxAgeSeconds: TimeInterval? {
+        switch self {
+        case .never, .onQuit:
+            return nil
+        case .oneHour:
+            return 3600
+        case .oneDay:
+            return 86_400
+        }
+    }
+}
+
 nonisolated enum ClipboardItemCategory: String, CaseIterable, Codable, Sendable {
     case text
     case link

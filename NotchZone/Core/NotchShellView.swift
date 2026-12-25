@@ -175,8 +175,8 @@ struct NotchShellView: View {
         if settings.enableTimers && settings.timersShowCollapsedCountdown {
             if timersStore.isBreakPromptDue {
                 return CollapsedStatusInfo(
-                    icon: "cup.and.saucer.fill",
-                    iconColor: settings.timersPomodoroGlowColor.color,
+                    icon: "chair.lounge.fill",
+                    iconColor: .orange,
                     label: "Break",
                     value: "Break Time",
                     valueColor: whiteText
@@ -193,8 +193,8 @@ struct NotchShellView: View {
             }
             if timersStore.isRunning {
                 return CollapsedStatusInfo(
-                    icon: timersStore.isBreakMode ? "cup.and.saucer.fill" : "timer",
-                    iconColor: settings.timersPomodoroGlowColor.color,
+                    icon: timersStore.isBreakMode ? "chair.lounge.fill" : "timer",
+                    iconColor: timersStore.isBreakMode ? .orange : settings.timersPomodoroGlowColor.color,
                     label: timersStore.isBreakMode ? "Break" : "Pomodoro",
                     value: timersStore.formattedRemaining,
                     valueColor: whiteText
@@ -605,6 +605,9 @@ struct NotchShellView: View {
         if isTimersGlowActive {
             if timersStore.isCountdownComplete {
                 return settings.timersCountdownGlowColor.color.opacity(intensity)
+            }
+            if timersStore.isBreakPromptDue {
+                return Color.orange.opacity(intensity)
             }
             return settings.timersPomodoroGlowColor.color.opacity(intensity)
         }

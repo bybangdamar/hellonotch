@@ -6,10 +6,12 @@ import Foundation
 struct ShelfItem: Identifiable, Hashable {
     let id: UUID
     let url: URL
+    let addedAt: Date
 
-    init(id: UUID = UUID(), url: URL) {
+    init(id: UUID = UUID(), url: URL, addedAt: Date = Date()) {
         self.id = id
         self.url = url.standardizedFileURL
+        self.addedAt = addedAt
     }
 
     var fileName: String {

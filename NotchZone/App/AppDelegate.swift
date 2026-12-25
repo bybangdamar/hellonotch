@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notchState.activeModule = first
         }
 
+        caffeineManager.bindBatteryManager(batteryManager)
+
         let controller = NotchWindowController(
             state: notchState,
             settings: settings,
@@ -107,6 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.removeObserver(menuBarObserver)
         }
         mirrorCameraManager.forceStop()
+        shelfStore.performQuitCleanup()
+        clipboardStore.performQuitCleanup()
         clipboardStore.stopMonitoring()
         timersStore.stopTimer()
         hydrationStore.stopMonitoring()

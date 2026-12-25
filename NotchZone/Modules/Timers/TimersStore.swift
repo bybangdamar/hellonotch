@@ -30,7 +30,8 @@ struct StopwatchLap: Identifiable, Equatable, Sendable {
 }
 
 final class TimersStore: ObservableObject {
-    static let quickPresetMinutes: [Int] = [15, 25, 45, 60]
+    static let quickPresetMinutes: [Int] = [25, 30, 45, 60]
+    static let breakPresetMinutes: [Int] = [5, 10, 15, 20]
 
     @Published var mode: TimerMode = .pomodoro
 
@@ -144,6 +145,14 @@ final class TimersStore: ObservableObject {
         remainingSeconds = TimeInterval(selectedMinutes * 60)
     }
 
+    func selectBreakMinutes(_ minutes: Int) {
+        pausePomodoro()
+        isBreakMode = true
+        isBreakPromptDue = false
+        selectedMinutes = max(1, minutes)
+        remainingSeconds = TimeInterval(selectedMinutes * 60)
+    }
+
     func toggleBreakMode() {
         pausePomodoro()
         isBreakPromptDue = false
@@ -152,10 +161,10 @@ final class TimersStore: ObservableObject {
         remainingSeconds = TimeInterval(selectedMinutes * 60)
     }
 
-    func startBreakFromBanner() {
+    func startBreakFromBanner(minutes: Int? = nil) {
         isBreakPromptDue = false
         isBreakMode = true
-        selectedMinutes = max(1, settings.timersBreakMinutes)
+        selectedMinutes = max(1, minutes ?? settings.timersBreakMinutes)
         remainingSeconds = TimeInterval(selectedMinutes * 60)
         startPomodoro()
     }
@@ -305,6 +314,25 @@ final class TimersStore: ObservableObject {
         laps.insert(lap, at: 0)
     }
 
+    @discardableResult
+    func copyLapsToPasteboard() -> Bool {
+        guard !laps.isEmpty else { return false }
+        let ascending = laps.sorted { $0.index < $1.index }
+        var lines: [String] = ["Stopwatch Laps"]
+        for lap in ascending {
+            let totalText = Self.formatMMSSms(lap.elapsed)
+            let splitText = Self.formatMMSSms(lap.split)
+            lines.append("Lap \(lap.index): \(totalText) (+\(splitText))")
+        }
+        if let last = ascending.last {
+            lines.append("Total: \(Self.formatMMSSms(last.elapsed))")
+        }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
+        return true
+    }
+
     private func startStopwatch() {
         isStopwatchStarted = true
         stopwatchStartTime = Date()
@@ -358,14 +386,19 @@ final class TimersStore: ObservableObject {
         if isRunning, let targetEndTime {
             let remaining = targetEndTime.timeIntervalSinceNow
             if remaining <= 0 {
+                let wasBreakMode = isBreakMode
                 remainingSeconds = 0
                 pausePomodoro()
-                if !isBreakMode {
+                if wasBreakMode {
+                    isBreakMode = false
+                    selectedMinutes = max(1, settings.timersDefaultMinutes)
+                    remainingSeconds = TimeInterval(selectedMinutes * 60)
+                } else {
                     isBreakPromptDue = true
                 }
                 sendCompletionNotification(
-                    title: isBreakMode ? "Break Complete" : "Time to Break",
-                    body: isBreakMode
+                    title: wasBreakMode ? "Break Complete" : "Time to Break",
+                    body: wasBreakMode
                         ? "Ready to start your next Pomodoro session."
                         : "Great work! Take a short break."
                 )

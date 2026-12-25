@@ -6,13 +6,20 @@ final class ShelfStore: ObservableObject {
     @Published private(set) var items: [ShelfItem] = []
     @Published var selectedIDs: Set<UUID> = []
     @Published var transferMode: ShelfTransferMode
+    @Published private(set) var isZipping = false
+    @Published private(set) var zipFeedback: String?
 
+    private let settings: AppSettings
     private var lastSelectedID: UUID?
     private var lastItemClickDate: Date = .distantPast
     private var settingsCancellable: AnyCancellable?
+    private var autoCleanTimer: Timer?
+    private var zipFeedbackTask: Task<Void, Never>?
 
     init(settings: AppSettings = .shared) {
+        self.settings = settings
         self.transferMode = settings.shelfDefaultMode
+        updateAutoCleanSchedule()
         self.settingsCancellable = settings.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -21,8 +28,14 @@ final class ShelfStore: ObservableObject {
                     if self.items.isEmpty && settings.shelfAutoResetModeWhenEmpty && self.transferMode != settings.shelfDefaultMode {
                         self.transferMode = settings.shelfDefaultMode
                     }
+                    self.updateAutoCleanSchedule()
                 }
             }
+    }
+
+    deinit {
+        autoCleanTimer?.invalidate()
+        zipFeedbackTask?.cancel()
     }
 
     func setTransferMode(_ mode: ShelfTransferMode) {
@@ -130,5 +143,136 @@ final class ShelfStore: ObservableObject {
         let movedSet = Set(urls.map(\.standardizedFileURL))
         let removedIDs = Set(items.filter { movedSet.contains($0.url) }.map(\.id))
         remove(ids: removedIDs)
+    }
+
+    // MARK: - Quick Look Preview
+
+    func toggleQuickLook() {
+        let targetItems: [ShelfItem]
+        if !selectedIDs.isEmpty {
+            targetItems = items.filter { selectedIDs.contains($0.id) }
+        } else {
+            targetItems = []
+        }
+        ShelfQuickLookController.shared.togglePreview(for: targetItems.map(\.url))
+    }
+
+    @discardableResult
+    func dismissQuickLookIfVisible() -> Bool {
+        ShelfQuickLookController.shared.dismissIfVisible()
+    }
+
+    // MARK: - One-Click Zip Archive
+
+    func zipCurrentItems() {
+        guard !isZipping, !items.isEmpty else { return }
+        let fileManager = FileManager.default
+        let sourceURLs = items.map(\.url).filter { fileManager.fileExists(atPath: $0.path) }
+        guard !sourceURLs.isEmpty else {
+            showZipFeedback("No files found")
+            return
+        }
+
+        isZipping = true
+        zipFeedback = nil
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd_HHmm"
+        let baseName = "Dropzone_\(formatter.string(from: Date()))"
+        var archiveURL = fileManager.temporaryDirectory.appendingPathComponent("\(baseName).zip")
+        if fileManager.fileExists(atPath: archiveURL.path) {
+            let preciseFormatter = DateFormatter()
+            preciseFormatter.dateFormat = "yyyy-MM-dd_HHmmss"
+            archiveURL = fileManager.temporaryDirectory.appendingPathComponent("Dropzone_\(preciseFormatter.string(from: Date())).zip")
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var succeeded = true
+            for url in sourceURLs {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+                process.currentDirectoryURL = url.deletingLastPathComponent()
+                process.arguments = ["-r", "-q", "-y", archiveURL.path, url.lastPathComponent]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+
+                do {
+                    try process.run()
+                    process.waitUntilExit()
+                    if process.terminationStatus != 0 {
+                        succeeded = false
+                        break
+                    }
+                } catch {
+                    succeeded = false
+                    break
+                }
+            }
+
+            let exists = FileManager.default.fileExists(atPath: archiveURL.path)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isZipping = false
+                if succeeded && exists {
+                    self.add(urls: [archiveURL])
+                    NSWorkspace.shared.activateFileViewerSelecting([archiveURL])
+                    self.showZipFeedback("Zipped!")
+                } else {
+                    try? FileManager.default.removeItem(at: archiveURL)
+                    self.showZipFeedback("Zip failed")
+                }
+            }
+        }
+    }
+
+    private func showZipFeedback(_ message: String) {
+        zipFeedback = message
+        zipFeedbackTask?.cancel()
+        zipFeedbackTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.0))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if self?.zipFeedback == message {
+                    self?.zipFeedback = nil
+                }
+            }
+        }
+    }
+
+    // MARK: - Auto-Clean
+
+    func performQuitCleanup() {
+        autoCleanTimer?.invalidate()
+        autoCleanTimer = nil
+        if settings.shelfAutoCleanPolicy == .onQuit {
+            clearAll()
+        }
+    }
+
+    private func updateAutoCleanSchedule() {
+        if let maxAge = settings.shelfAutoCleanPolicy.maxAgeSeconds {
+            purgeExpiredItems(maxAge: maxAge)
+            guard autoCleanTimer == nil else { return }
+            let timer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let age = self.settings.shelfAutoCleanPolicy.maxAgeSeconds else { return }
+                    self.purgeExpiredItems(maxAge: age)
+                }
+            }
+            timer.tolerance = 15.0
+            autoCleanTimer = timer
+        } else {
+            autoCleanTimer?.invalidate()
+            autoCleanTimer = nil
+        }
+    }
+
+    private func purgeExpiredItems(maxAge: TimeInterval) {
+        guard !items.isEmpty else { return }
+        let now = Date()
+        let expiredIDs = Set(items.filter { now.timeIntervalSince($0.addedAt) >= maxAge }.map(\.id))
+        if !expiredIDs.isEmpty {
+            remove(ids: expiredIDs)
+        }
     }
 }

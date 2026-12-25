@@ -72,6 +72,8 @@ final class MirrorPopOutWindowController: NSObject, NSWindowDelegate {
 private struct MirrorPopOutContentView: View {
     @ObservedObject var cameraManager: MirrorCameraManager
     @ObservedObject var settings: AppSettings
+    @State private var flashOpacity: Double = 0.0
+    @State private var previewScale: CGFloat = 1.0
     let onClose: () -> Void
 
     var body: some View {
@@ -81,6 +83,10 @@ private struct MirrorPopOutContentView: View {
             if let session = cameraManager.session {
                 ZStack {
                     MirrorPreviewView(session: session, isMirrored: settings.mirrorHorizontalFlip)
+                        .scaleEffect(previewScale)
+                    Color.white
+                        .opacity(flashOpacity)
+                        .allowsHitTesting(false)
                     MirrorActiveOverlay(
                         cameraManager: cameraManager,
                         settings: settings,
@@ -126,5 +132,15 @@ private struct MirrorPopOutContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: cameraManager.shutterFlashTrigger) { _, _ in
+            flashOpacity = 0.92
+            previewScale = 0.97
+            withAnimation(.easeOut(duration: 0.35)) {
+                flashOpacity = 0.0
+            }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) {
+                previewScale = 1.0
+            }
+        }
     }
 }
