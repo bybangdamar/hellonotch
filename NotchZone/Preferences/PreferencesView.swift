@@ -61,7 +61,7 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
         case .modules:
             return "list.bullet.indent"
         case .dropzone:
-            return "square.and.arrow.down.on.square.fill"
+            return "tray.and.arrow.down.fill"
         case .clipboard:
             return "doc.on.clipboard.fill"
         case .timers:

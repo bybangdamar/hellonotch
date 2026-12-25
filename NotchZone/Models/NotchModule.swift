@@ -39,7 +39,7 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
     var systemImage: String {
         switch self {
         case .shelf:
-            return "square.and.arrow.down.on.square"
+            return "tray.and.arrow.down.fill"
         case .clipboard:
             return "doc.on.clipboard"
         case .timers:
