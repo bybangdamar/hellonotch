@@ -145,6 +145,11 @@ struct AboutPreferencesView: View {
             ))
             .help("Quit Hello Notch (Cmd+Q is disabled)")
 
+            Text("Updates powered by [Sparkle 2](https://github.com/sparkle-project/Sparkle) (MIT License).")
+                .font(.caption2)
+                .foregroundStyle(.secondary.opacity(0.85))
+                .multilineTextAlignment(.center)
+
             Spacer(minLength: 4)
         }
         .padding(.horizontal, 24)

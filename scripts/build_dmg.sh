@@ -8,6 +8,7 @@ RW_DMG="/tmp/HelloNotch-rw.dmg"
 BG_DIR="${STAGING_DIR}/.background"
 BG_PNG="${BG_DIR}/background.png"
 OUTPUT_DMG="${HOME}/Desktop/HelloNotch.dmg"
+OUTPUT_ZIP="${HOME}/Desktop/HelloNotch.zip"
 APP_ICON_SRC="${PROJECT_DIR}/HelloNotch/Assets.xcassets/AppIcon.appiconset/icon-128@2x.png"
 
 echo "1/5 Building Hello Notch (Release, Hardened Runtime)..."
@@ -23,8 +24,8 @@ APP_PATH="${DERIVED_DATA}/Build/Products/Release/Hello Notch.app"
 echo "Verifying app code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 
-echo "2/5 Preparing DMG staging folder and branded background..."
-rm -rf "${STAGING_DIR}" "${RW_DMG}" "${OUTPUT_DMG}"
+echo "2/6 Preparing DMG staging folder and branded background..."
+rm -rf "${STAGING_DIR}" "${RW_DMG}" "${OUTPUT_DMG}" "${OUTPUT_DMG}.sha256" "${OUTPUT_ZIP}" "${OUTPUT_ZIP}.sha256"
 mkdir -p "${BG_DIR}"
 
 cp -R "${APP_PATH}" "${STAGING_DIR}/Hello Notch.app"
@@ -160,5 +161,11 @@ else
 fi
 
 shasum -a 256 "${OUTPUT_DMG}" > "${OUTPUT_DMG}.sha256"
-echo "Done! Created: ${OUTPUT_DMG}"
-echo "SHA-256: $(cat "${OUTPUT_DMG}.sha256")"
+
+echo "6/6 Creating Sparkle-ready HelloNotch.zip and SHA-256 checksum..."
+ditto -c -k --sequesterRsrc --keepParent "${APP_PATH}" "${OUTPUT_ZIP}"
+shasum -a 256 "${OUTPUT_ZIP}" > "${OUTPUT_ZIP}.sha256"
+
+echo "Done! Created:"
+echo "  - ${OUTPUT_DMG} (SHA-256: $(cat "${OUTPUT_DMG}.sha256"))"
+echo "  - ${OUTPUT_ZIP} (SHA-256: $(cat "${OUTPUT_ZIP}.sha256"))"

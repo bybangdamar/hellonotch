@@ -103,6 +103,13 @@ The script builds Hello Notch in **Release** mode (`-Osize`, binary stripping, *
 
 ---
 
+## Credits & License
+
+- **Updates**: Powered by [Sparkle 2](https://github.com/sparkle-project/Sparkle) (`2.11.1`) — licensed under the **MIT License**.
+- **License**: Hello Notch is released under the terms in [LICENSE](LICENSE).
+
+---
+
 ## Support & Feedback
 
 - **Report Bug / Feature Request**: [GitHub Issues](https://github.com/bybangdamar/hellonotch/issues)

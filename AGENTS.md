@@ -14,7 +14,7 @@ Whenever a build or release is explicitly requested in the prompt, follow the ma
    ```
 3. **Verify result**: Confirm `** BUILD SUCCEEDED **` with zero compiler warnings or errors on modified files.
 4. **Output Release & Git Metadata (only when build is explicitly requested)**:
-   - **Release Metadata**: draft `Release version`, `Release title`, and `Release note`.
+   - **Release Metadata**: draft `Release version`, `Release title`, and a professional Markdown **Release note** (see format in Section 2, step 7).
    - **Git Commit & Tag**: draft `Title summary`, `Description update`, and matching `git tag vX.Y.Z`.
 
 ## 2. Release Build & Packaging
@@ -23,21 +23,26 @@ Whenever a build or release is explicitly requested in the prompt, follow the ma
 2. **Update documentation**:
    - Update `README.md` (version badge, new features, changes, and screenshots/banners if relevant).
    - Update `prd.md` (reflect newly implemented features, updated specs, or phase completion).
-3. **Build & Package DMG**:
+3. **Build & Package DMG + ZIP**:
    ```bash
    zsh scripts/build_dmg.sh
    ```
-   - Builds Release (`-Osize`, stripped binary, Hardened Runtime), verifies code signature (`codesign --verify --deep --strict`), packages `ULFO` (`LZFSE`) DMG, and generates SHA-256 checksum.
+   - Builds Release (`-Osize`, stripped binary, Hardened Runtime), verifies code signature (`codesign --verify --deep --strict`), packages `ULFO` (`LZFSE`) `HelloNotch.dmg` and Sparkle-ready `HelloNotch.zip` (`ditto -c -k --sequesterRsrc --keepParent`), and generates SHA-256 checksums for both.
 4. **Verify output**:
-   - Confirm `~/Desktop/HelloNotch.dmg` and `~/Desktop/HelloNotch.dmg.sha256` exist and report the checksum & file size.
+   - Confirm `~/Desktop/HelloNotch.dmg`, `~/Desktop/HelloNotch.dmg.sha256`, `~/Desktop/HelloNotch.zip`, and `~/Desktop/HelloNotch.zip.sha256` exist and report their checksums & file sizes.
 5. **Cleanup DerivedData & build cache**:
    - Remove unused Hello Notch DerivedData folders (`~/Library/Developer/Xcode/DerivedData/HelloNotch-*`) and temporary release artifacts (`/tmp/HelloNotchRelease`, `/tmp/HelloNotch-rw.dmg`).
-6. **Sparkle 2 archive & `appcast.xml` (when publishing to GitHub Releases)**:
-   - Create `HelloNotch.zip` from the exact same Release `Hello Notch.app` before cleanup (or from the packaged app), sign it with Sparkle's `sign_update` (EdDSA private key), and update `appcast.xml` (`url`, `sparkle:edSignature`, `length`, `sparkle:version`, `sparkle:shortVersionString`, `pubDate`).
+6. **Sparkle 2 `appcast.xml` (when publishing to GitHub Releases)**:
+   - Sign `~/Desktop/HelloNotch.zip` with Sparkle's `sign_update` (EdDSA private key) and update `appcast.xml` (`url`, `sparkle:edSignature`, `length`, `sparkle:version`, `sparkle:shortVersionString`, `pubDate`).
 7. **Release Metadata (draft for GitHub Release)**:
-   - **Release version**: e.g. `v1.0.4`
-   - **Release title**: `Hello Notch vX.Y.Z` (e.g. `Hello Notch v1.0.4`)
-   - **Release note**: concise Markdown (`.md`) bullet list of added features, improvements, and fixes (ready to copy-paste into GitHub Release)
+   - **Release version**: e.g. `v1.0.0`
+   - **Release title**: `Hello Notch vX.Y.Z` (e.g. `Hello Notch v1.0.0`)
+   - **Release note**: a polished, copy-paste-ready Markdown (`.md`) GitHub Release note featuring:
+     - **Big Title (`# Hello Notch vX.Y.Z`)** with a short bold tagline and concise release overview (version, build, macOS requirement).
+     - **Categorized Highlights** (`## ✨ What’s New / Included`, `## 🛠 Improvements`, `## 🐛 Fixes` — include only applicable sections with clear, scannable bullet points).
+     - **Privacy & Security** summary (offline-first, permissions, Hardened Runtime, Sparkle 2 note).
+     - **Installation & First Launch** instructions (`.dmg` drag-to-Applications + Gatekeeper `xattr -cr` note for ad-hoc builds).
+     - **Checksum & Build Info** (`Version`, `Build`, `Requirements`, `Format`, file size, and exact `SHA-256` checksum from `HelloNotch.dmg.sha256`).
 8. **Git Commit & Tag (draft/message format)**:
    - **Title summary**: concise single-line summary (e.g. `feat: Phase 9 upgrades across Dropzone, Clipboard, Timers, Caffeine, and Mirror`)
    - **Description update**: bulleted breakdown of what changed per module/file
