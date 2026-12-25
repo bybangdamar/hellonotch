@@ -1,13 +1,13 @@
-# NotchZone
+# Hello Notch
 
-**NotchZone** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
+**Hello Notch** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
 ![Version](https://img.shields.io/badge/version-1.0.4-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
-![NotchZone — 9 Modular Tools for Your MacBook's Notch](assets/notchzone-banner.jpg)
+![Hello Notch — 9 Modular Tools for Your MacBook's Notch](assets/hellonotch-banner.jpg)
 
 ---
 
@@ -27,7 +27,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 ### Right Side (Default)
 - **Teleprompter** — Multi-script manager (local JSON persistence, pin/unpin, inline add/edit, `Clear Unpinned`) with 10 standard **WPM** steps (`80–240 WPM`), 10 **Font Size** levels (`12–36 pt`), manual `↑`/`↓` keyboard nudging, `Space` play/pause, centered eye-line highlight, and a floating always-on-top **Pop Out** window with synced controls and saving.
-- **Mirror** — Strictly **on-demand** smooth camera preview (never auto-starts) with camera selector dropdown, horizontal flip, one-click **photo capture** (`camera.fill`) with **Scale Bounce + Flash** animation that copies to clipboard and auto-saves PNG to `~/Pictures/NotchZone/`, floating **Pop Out** window, and a dedicated **Camera Required** permission prompt.
+- **Mirror** — Strictly **on-demand** smooth camera preview (never auto-starts) with camera selector dropdown, horizontal flip, one-click **photo capture** (`camera.fill`) with **Scale Bounce + Flash** animation that copies to clipboard and auto-saves PNG to `~/Pictures/Hello Notch/`, floating **Pop Out** window, and a dedicated **Camera Required** permission prompt.
 - **Caffeine** — Native `IOKit.pwr_mgt` Keep Awake utility (zero extra permissions) with quick duration presets (`15m`, `30m`, `1h`, `2h`, custom `1–999m`), **Auto-disable on low battery** referencing the Battery module's Low Battery threshold, live collapsed countdown, and completion alert.
 - **Battery** — Event-driven `IOKit.ps` battery monitor with a 24-segment radial ring, full-width **Power Draw** Line Gradient Chart (`Peak` • `Avg`), `Cycles` & `Power` cards, integrated **Bluetooth device battery** bars (AirPods, mice, keyboards, trackpads), threshold-scaled time estimates, and smart Low Battery / Charge Limit alerts. Color rules automatically adapt (`< 5%` Red, `<= Low` Low Glow preset, `> Low` Full Glow preset).
 
@@ -63,32 +63,32 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 ## Installation (First Launch)
 
-Because NotchZone is distributed with **ad-hoc signing** for free GitHub Releases:
+Because Hello Notch is distributed with **ad-hoc signing** for free GitHub Releases:
 
-1. Download the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/bybangdamar/notchzone/releases).
-2. Drag **`NotchZone.app`** into **`/Applications`**.
+1. Download the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/bybangdamar/hellonotch/releases).
+2. Drag **`Hello Notch.app`** into **`/Applications`**.
 3. If macOS displays a Gatekeeper warning on first launch:
    - Open **System Settings → Privacy & Security → Open Anyway**, or
    - Run the following command in Terminal:
      ```bash
-     xattr -cr /Applications/NotchZone.app
+     xattr -cr "/Applications/Hello Notch.app"
      ```
 
 ---
 
 ## Build & Package DMG
 
-Clone the repository and open `NotchZone.xcodeproj` in Xcode, or build a signed Release DMG directly from Terminal:
+Clone the repository and open `HelloNotch.xcodeproj` in Xcode, or build a signed Release DMG directly from Terminal:
 
 ```bash
-cd /path/to/notchzone
+cd /path/to/hellonotch
 zsh scripts/build_dmg.sh
 ```
 
-The script builds NotchZone in **Release** mode (`-Osize`, binary stripping, **Hardened Runtime**), verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image using **`ULFO` (`LZFSE`)**, signs the `.dmg`, and generates a SHA-256 checksum:
+The script builds Hello Notch in **Release** mode (`-Osize`, binary stripping, **Hardened Runtime**), verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image using **`ULFO` (`LZFSE`)**, signs the `.dmg`, and generates a SHA-256 checksum:
 
-- `~/Desktop/NotchZone.dmg`
-- `~/Desktop/NotchZone.dmg.sha256`
+- `~/Desktop/HelloNotch.dmg`
+- `~/Desktop/HelloNotch.dmg.sha256`
 
 > **Sparkle 2 Releases**: Before uploading a new release `.zip` to GitHub Releases, sign it with your EdDSA private key using Sparkle’s `sign_update` tool and update `appcast.xml` as usual.
 
@@ -105,6 +105,6 @@ The script builds NotchZone in **Release** mode (`-Osize`, binary stripping, **H
 
 ## Support & Feedback
 
-- **Report Bug / Feature Request**: [GitHub Issues](https://github.com/bybangdamar/notchzone/issues)
-- **Repository**: [github.com/bybangdamar/notchzone](https://github.com/bybangdamar/notchzone)
-- Got an idea for NotchZone? Say hi to **@bybangdamar** on [TikTok](https://www.tiktok.com/@bybangdamar), [Instagram](https://www.instagram.com/bybangdamar), and [YouTube](https://www.youtube.com/@bybangdamar).
+- **Report Bug / Feature Request**: [GitHub Issues](https://github.com/bybangdamar/hellonotch/issues)
+- **Repository**: [github.com/bybangdamar/hellonotch](https://github.com/bybangdamar/hellonotch)
+- Got an idea for Hello Notch? Say hi to **@bybangdamar** on [TikTok](https://www.tiktok.com/@bybangdamar), [Instagram](https://www.instagram.com/bybangdamar), and [YouTube](https://www.youtube.com/@bybangdamar).

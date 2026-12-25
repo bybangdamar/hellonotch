@@ -1,8 +1,8 @@
-# NotchZone — Design Specification
+# Hello Notch — Design Specification
 
 ## 1. Design Philosophy
 
-NotchZone transforms the MacBook camera notch into a native, calm, and high-utility workspace hub. The visual language follows three core principles:
+Hello Notch transforms the MacBook camera notch into a native, calm, and high-utility workspace hub. The visual language follows three core principles:
 
 - **Native Harmony**: Seamless integration with the physical notch bezel using concave top ears, dark-first surfaces, and native macOS `.alert` confirmations and segmented pickers.
 - **Glanceable & Minimal**: Collapsed state shows only essential micro-status (icon left, value right); expanded state presents clean bento-style cards with strong typographic hierarchy and zero clutter.
@@ -98,15 +98,15 @@ Configurable per module:
 - Sidebar order: `General`, `Menu Order`, then all 8 modules matching default notch order, and `About` pinned at the bottom.
 - Consistent native segmented pickers (`PreferencesSegmentedControl`) and aligned sliders (`Duration / Response` & `Hover Delay` share 10 steps; Teleprompter sliders share identical width and trailing value alignment).
 - Unified `Section("Notifications & Display")` always positioned at the **bottom** of modules that support alerts (`Timers`, `Prayer Times`, `Hydration`, `Battery`) with split `Notification Alert`, `Notification Sound`, `Show Glow on Reminder` (+ glow color preset dropdown), and `Show on Collapse`.
-- Native macOS `.alert` dialogs (with `.destructive` and `.cancel` roles) for all destructive confirmations (`Quit NotchZone`, `Clear Clipboard History`, `Reduce Clipboard History Limit`, `Clear Teleprompter Script`).
-- **About View**: App icon, version/build, Sparkle **Check for Updates...**, privacy summary, `Report Bug` / `GitHub` links, social links (`Got an idea for NotchZone? Say hi to @bybangdamar` → TikTok, Instagram, YouTube), and `Quit NotchZone` button.
+- Native macOS `.alert` dialogs (with `.destructive` and `.cancel` roles) for all destructive confirmations (`Quit Hello Notch`, `Clear Clipboard History`, `Reduce Clipboard History Limit`, `Clear Teleprompter Script`).
+- **About View**: App icon, version/build, Sparkle **Check for Updates...**, privacy summary, `Report Bug` / `GitHub` links, social links (`Got an idea for Hello Notch? Say hi to @bybangdamar` → TikTok, Instagram, YouTube), and `Quit Hello Notch` button.
 
 ---
 
 ## 6. Architecture Overview
 
 ```text
-NotchZone/
+Hello Notch/
 ├── App/              # @main entry point, AppDelegate, status item, window lifecycle
 ├── Core/             # NotchShellView, NotchWindowController, AppSettings, NotchState,
 │                     # NotchGeometry, NotchAlertBanner, UpdaterController (Sparkle 2)

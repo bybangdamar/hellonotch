@@ -2,24 +2,24 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-DERIVED_DATA="/tmp/NotchZoneRelease"
-STAGING_DIR="/tmp/NotchZoneDMG"
-RW_DMG="/tmp/NotchZone-rw.dmg"
+DERIVED_DATA="/tmp/HelloNotchRelease"
+STAGING_DIR="/tmp/HelloNotchDMG"
+RW_DMG="/tmp/HelloNotch-rw.dmg"
 BG_DIR="${STAGING_DIR}/.background"
 BG_PNG="${BG_DIR}/background.png"
-OUTPUT_DMG="${HOME}/Desktop/NotchZone.dmg"
-APP_ICON_SRC="${PROJECT_DIR}/NotchZone/Assets.xcassets/AppIcon.appiconset/icon-128@2x.png"
+OUTPUT_DMG="${HOME}/Desktop/HelloNotch.dmg"
+APP_ICON_SRC="${PROJECT_DIR}/HelloNotch/Assets.xcassets/AppIcon.appiconset/icon-128@2x.png"
 
-echo "1/5 Building NotchZone (Release, Hardened Runtime)..."
+echo "1/5 Building Hello Notch (Release, Hardened Runtime)..."
 xcodebuild \
-  -project "${PROJECT_DIR}/NotchZone.xcodeproj" \
-  -scheme NotchZone \
+  -project "${PROJECT_DIR}/HelloNotch.xcodeproj" \
+  -scheme HelloNotch \
   -configuration Release \
   -derivedDataPath "${DERIVED_DATA}" \
   ENABLE_HARDENED_RUNTIME=YES \
   clean build
 
-APP_PATH="${DERIVED_DATA}/Build/Products/Release/NotchZone.app"
+APP_PATH="${DERIVED_DATA}/Build/Products/Release/Hello Notch.app"
 echo "Verifying app code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 
@@ -27,7 +27,7 @@ echo "2/5 Preparing DMG staging folder and branded background..."
 rm -rf "${STAGING_DIR}" "${RW_DMG}" "${OUTPUT_DMG}"
 mkdir -p "${BG_DIR}"
 
-cp -R "${APP_PATH}" "${STAGING_DIR}/NotchZone.app"
+cp -R "${APP_PATH}" "${STAGING_DIR}/Hello Notch.app"
 ln -s /Applications "${STAGING_DIR}/Applications"
 
 # Generate a clean 600x360 (1200x720 @2x) background image using native AppKit/CoreGraphics
@@ -79,15 +79,15 @@ let titleAttrs: [NSAttributedString.Key: Any] = [
     .font: NSFont.systemFont(ofSize: 18, weight: .bold),
     .foregroundColor: NSColor(calibratedWhite: 0.12, alpha: 1.0)
 ]
-("NotchZone" as NSString).draw(at: NSPoint(x: 74, y: height - 58), withAttributes: titleAttrs)
+("Hello Notch" as NSString).draw(at: NSPoint(x: 74, y: height - 58), withAttributes: titleAttrs)
 
 let subtitleAttrs: [NSAttributedString.Key: Any] = [
     .font: NSFont.systemFont(ofSize: 12, weight: .medium),
     .foregroundColor: NSColor(calibratedWhite: 0.45, alpha: 1.0)
 ]
-("Drag NotchZone to Applications to install" as NSString).draw(at: NSPoint(x: 180, y: 34), withAttributes: subtitleAttrs)
+("Drag Hello Notch to Applications to install" as NSString).draw(at: NSPoint(x: 174, y: 34), withAttributes: subtitleAttrs)
 
-// Clean center arrow from NotchZone (165, 178) -> Applications (435, 178)
+// Clean center arrow from Hello Notch (165, 178) -> Applications (435, 178)
 let arrowColor = NSColor(calibratedRed: 0.24, green: 0.46, blue: 0.95, alpha: 1.0)
 arrowColor.setStroke()
 let arrow = NSBezierPath()
@@ -109,19 +109,19 @@ SWIFT
 
 echo "3/5 Creating writable DMG and styling Finder layout..."
 hdiutil create \
-  -volname "NotchZone" \
+  -volname "Hello Notch" \
   -srcfolder "${STAGING_DIR}" \
   -fs HFS+ \
   -format UDRW \
   -ov "${RW_DMG}"
 
-MOUNT_POINT="/Volumes/NotchZone"
+MOUNT_POINT="/Volumes/Hello Notch"
 hdiutil detach "${MOUNT_POINT}" -quiet 2>/dev/null || true
 hdiutil attach "${RW_DMG}" -mountpoint "${MOUNT_POINT}" -nobrowse -readwrite
 
 osascript <<'APPLESCRIPT'
 tell application "Finder"
-    tell disk "NotchZone"
+    tell disk "Hello Notch"
         open
         set current view of container window to icon view
         set toolbar visible of container window to false
@@ -132,7 +132,7 @@ tell application "Finder"
         set icon size of viewOptions to 112
         set text size of viewOptions to 13
         set background picture of viewOptions to file ".background:background.png"
-        set position of item "NotchZone.app" of container window to {165, 182}
+        set position of item "Hello Notch.app" of container window to {165, 182}
         set position of item "Applications" of container window to {435, 182}
         close
         open
@@ -146,7 +146,7 @@ APPLESCRIPT
 sync
 hdiutil detach "${MOUNT_POINT}"
 
-echo "4/5 Compressing final NotchZone.dmg..."
+echo "4/5 Compressing final HelloNotch.dmg..."
 hdiutil convert "${RW_DMG}" -format ULFO -o "${OUTPUT_DMG}"
 rm -f "${RW_DMG}"
 

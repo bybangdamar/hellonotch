@@ -1,15 +1,19 @@
-# NotchZone Build & Release Rules
+# Hello Notch Build & Release Rules
 
-Whenever a build or release is requested in this repository, follow the matching workflow below.
+Whenever a build or release is explicitly requested in the prompt, follow the matching workflow below.
+
+> **Important**:
+> - **Debug Build** (Section 1) may be run as a quick compile check after adding features or UI adjustments.
+> - **Release Build & Packaging** (Section 2), **Draft Release Metadata**, and **Git Commit & Tag** drafts must **only** be performed/output when the user explicitly asks to **build** or **release** in the prompt.
 
 ## 1. Debug Build (Quick Verification)
 1. **Check changes**: Verify `git status` and confirm any new Swift files are included in the Xcode target.
 2. **Compile Debug**:
    ```bash
-   xcodebuild -project NotchZone.xcodeproj -scheme NotchZone -configuration Debug build CODE_SIGNING_ALLOWED=NO
+   xcodebuild -project HelloNotch.xcodeproj -scheme HelloNotch -configuration Debug build CODE_SIGNING_ALLOWED=NO
    ```
 3. **Verify result**: Confirm `** BUILD SUCCEEDED **` with zero compiler warnings or errors on modified files.
-4. **Output Release & Git Metadata (always include after build)**:
+4. **Output Release & Git Metadata (only when build is explicitly requested)**:
    - **Release Metadata**: draft `Release version`, `Release title`, and `Release note`.
    - **Git Commit & Tag**: draft `Title summary`, `Description update`, and matching `git tag vX.Y.Z`.
 
@@ -25,14 +29,14 @@ Whenever a build or release is requested in this repository, follow the matching
    ```
    - Builds Release (`-Osize`, stripped binary, Hardened Runtime), verifies code signature (`codesign --verify --deep --strict`), packages `ULFO` (`LZFSE`) DMG, and generates SHA-256 checksum.
 4. **Verify output**:
-   - Confirm `~/Desktop/NotchZone.dmg` and `~/Desktop/NotchZone.dmg.sha256` exist and report the checksum & file size.
+   - Confirm `~/Desktop/HelloNotch.dmg` and `~/Desktop/HelloNotch.dmg.sha256` exist and report the checksum & file size.
 5. **Cleanup DerivedData & build cache**:
-   - Remove unused NotchZone DerivedData folders (`~/Library/Developer/Xcode/DerivedData/NotchZone-*`) and temporary release artifacts (`/tmp/NotchZoneRelease`, `/tmp/NotchZone-rw.dmg`).
+   - Remove unused Hello Notch DerivedData folders (`~/Library/Developer/Xcode/DerivedData/HelloNotch-*`) and temporary release artifacts (`/tmp/HelloNotchRelease`, `/tmp/HelloNotch-rw.dmg`).
 6. **Sparkle 2 archive & `appcast.xml` (when publishing to GitHub Releases)**:
-   - Create `NotchZone.zip` from the exact same Release `NotchZone.app` before cleanup (or from the packaged app), sign it with Sparkle's `sign_update` (EdDSA private key), and update `appcast.xml` (`url`, `sparkle:edSignature`, `length`, `sparkle:version`, `sparkle:shortVersionString`, `pubDate`).
+   - Create `HelloNotch.zip` from the exact same Release `Hello Notch.app` before cleanup (or from the packaged app), sign it with Sparkle's `sign_update` (EdDSA private key), and update `appcast.xml` (`url`, `sparkle:edSignature`, `length`, `sparkle:version`, `sparkle:shortVersionString`, `pubDate`).
 7. **Release Metadata (draft for GitHub Release)**:
    - **Release version**: e.g. `v1.0.4`
-   - **Release title**: `NotchZone vX.Y.Z` (e.g. `NotchZone v1.0.4`)
+   - **Release title**: `Hello Notch vX.Y.Z` (e.g. `Hello Notch v1.0.4`)
    - **Release note**: concise Markdown (`.md`) bullet list of added features, improvements, and fixes (ready to copy-paste into GitHub Release)
 8. **Git Commit & Tag (draft/message format)**:
    - **Title summary**: concise single-line summary (e.g. `feat: Phase 9 upgrades across Dropzone, Clipboard, Timers, Caffeine, and Mirror`)

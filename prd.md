@@ -1,17 +1,17 @@
-# NotchZone — Product Requirements Document (PRD)
+# Hello Notch — Product Requirements Document (PRD)
 
-- **Product Name**: NotchZone
+- **Product Name**: Hello Notch
 - **Current Version**: `1.1` (build `1`)
-- **Bundle Identifier**: `com.damar.NotchZone`
+- **Bundle Identifier**: `com.damar.Hello Notch`
 - **Platform**: macOS `15.6+` (Apple Silicon & Intel)
-- **Repository**: [github.com/bybangdamar/notchzone](https://github.com/bybangdamar/notchzone)
+- **Repository**: [github.com/bybangdamar/hellonotch](https://github.com/bybangdamar/hellonotch)
 - **Maintainer**: `@bybangdamar`
 
 ---
 
 ## 1. Product Vision & Purpose
 
-NotchZone transforms the MacBook camera notch into a sleek, lightweight, and customizable productivity hub. It consolidates everyday micro-tools — file staging, clipboard history, timers, offline prayer times, hydration reminders, teleprompter scripts, an on-demand mirror, and battery analytics — right at the top edge of the screen without cluttering the dock, desktop, or menu bar.
+Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and customizable productivity hub. It consolidates everyday micro-tools — file staging, clipboard history, timers, offline prayer times, hydration reminders, teleprompter scripts, an on-demand mirror, and battery analytics — right at the top edge of the screen without cluttering the dock, desktop, or menu bar.
 
 ---
 
@@ -61,7 +61,7 @@ NotchZone transforms the MacBook camera notch into a sleek, lightweight, and cus
 - **FR-2.4**: Optional auto-reset transfer mode when shelf becomes empty.
 
 #### 2. Clipboard
-- **FR-2.5**: Local `NSPasteboard` history stored on disk (`~/Library/Application Support/NotchZone/` with one-time legacy migration from `NotchSpace/`).
+- **FR-2.5**: Local `NSPasteboard` history stored on disk (`~/Library/Application Support/Hello Notch/` with one-time legacy migration from `NotchSpace/`).
 - **FR-2.6**: Category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid view toggle, and configurable retention limit (`10–50` items) with native macOS confirmation when reducing limit or clearing history.
 
 #### 3. Timers
@@ -100,8 +100,8 @@ NotchZone transforms the MacBook camera notch into a sleek, lightweight, and cus
 - **FR-2.29**: Global Battery color rule: **`< 5%` → Red**, **`<= Low Threshold` → Low Glow Color**, **`> Low Threshold` → Full Glow Color**.
 
 ### 4.3 Updates & Preferences
-- **FR-3.1**: Sparkle 2 (`SPUStandardUpdaterController`) auto-update checks against `appcast.xml` on GitHub (`bybangdamar/notchzone`) with EdDSA signature verification (`SUPublicEDKey`).
-- **FR-3.2**: Menu bar status item (`Open NotchZone`, `Preferences...`, `Check for Updates...`, `Quit NotchZone`).
+- **FR-3.1**: Sparkle 2 (`SPUStandardUpdaterController`) auto-update checks against `appcast.xml` on GitHub (`bybangdamar/hellonotch`) with EdDSA signature verification (`SUPublicEDKey`).
+- **FR-3.2**: Menu bar status item (`Open Hello Notch`, `Preferences...`, `Check for Updates...`, `Quit Hello Notch`).
 - **FR-3.3**: Explicit quit protection (`Cmd+Q` disabled to prevent accidental closure; quits via explicit button with native macOS `.alert` confirmation).
 
 ---
@@ -123,9 +123,9 @@ NotchZone transforms the MacBook camera notch into a sleek, lightweight, and cus
 
 - Automated script: `scripts/build_dmg.sh`
 - Output artifacts:
-  - `~/Desktop/NotchZone.dmg` (styled UDZO image with `NotchZone.app` → `Applications`)
-  - `~/Desktop/NotchZone.dmg.sha256`
-- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/notchzone/releases/download/v1.1/NotchZone.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
+  - `~/Desktop/Hello Notch.dmg` (styled UDZO image with `Hello Notch.app` → `Applications`)
+  - `~/Desktop/Hello Notch.dmg.sha256`
+- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.1/Hello Notch.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
 
 ---
 
@@ -135,4 +135,4 @@ NotchZone transforms the MacBook camera notch into a sleek, lightweight, and cus
 - **Clipboard**: Automatic **JSON Prettify** on copy (`[.prettyPrinted, .sortedKeys]`, 512 KB guard) and independent `Auto-Clean` policy preserving pinned items.
 - **Timers → Pomodoro & Stopwatch**: Updated Work presets (`25m`, `30m`, `45m`, `60m`, `Custom`), Break presets (`5m`, `10m`, `15m`, `20m`, `Custom`) inside both Break mode and the `"Time to break"` prompt, orange `chair.lounge` break iconography/glow, `Stop` button, auto-return to Work mode after Break, and compact `Copy Laps` icon button in Stopwatch.
 - **Caffeine**: Auto-disable on low battery referencing `batteryLowAlertThreshold` from the Battery module.
-- **Mirror**: Smooth `.medium` real-time preview with one-click photo capture (`camera.fill`), **Scale Bounce + Flash** animation, clipboard copy, and auto-save PNG to `~/Pictures/NotchZone/`.
+- **Mirror**: Smooth `.medium` real-time preview with one-click photo capture (`camera.fill`), **Scale Bounce + Flash** animation, clipboard copy, and auto-save PNG to `~/Pictures/Hello Notch/`.

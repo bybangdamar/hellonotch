@@ -1,0 +1,144 @@
+import AppKit
+import Combine
+import Foundation
+
+final class NotchState: ObservableObject {
+    @Published var isExpanded: Bool = false
+    @Published var isPeeking: Bool = false
+    @Published var activeModule: NotchModule = .shelf
+    @Published var metrics: NotchMetrics
+    @Published var isDragHovering: Bool = false
+    @Published var isHiddenForFullscreen: Bool = false
+    @Published var isPresentingModal: Bool = false
+
+    private var collapseWorkItem: DispatchWorkItem?
+    private var hoverExpandWorkItem: DispatchWorkItem?
+    private var peekShowWorkItem: DispatchWorkItem?
+    private var peekHideWorkItem: DispatchWorkItem?
+
+    init(metrics: NotchMetrics = NotchGeometry.metrics(for: NSScreen.main ?? NSScreen.screens.first)) {
+        self.metrics = metrics
+    }
+
+    func expand(module: NotchModule? = nil) {
+        cancelScheduledCollapse()
+        cancelScheduledHoverExpand()
+        cancelScheduledPeek()
+        isPeeking = false
+        if let module {
+            activeModule = module
+        }
+        guard !isExpanded else { return }
+        isExpanded = true
+    }
+
+    func collapse() {
+        cancelScheduledCollapse()
+        cancelScheduledHoverExpand()
+        cancelScheduledPeek()
+        isDragHovering = false
+        isPeeking = false
+        guard isExpanded else { return }
+        isExpanded = false
+    }
+
+    func scheduleHoverExpand(delay: TimeInterval, module: @escaping () -> NotchModule?) {
+        cancelScheduledPeek()
+        guard !isExpanded, !isHiddenForFullscreen, hoverExpandWorkItem == nil else { return }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.hoverExpandWorkItem = nil
+                if !self.isExpanded && !self.isHiddenForFullscreen {
+                    self.expand(module: module())
+                }
+            }
+        }
+        hoverExpandWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.02, delay), execute: workItem)
+    }
+
+    func cancelScheduledHoverExpand() {
+        hoverExpandWorkItem?.cancel()
+        hoverExpandWorkItem = nil
+    }
+
+    func toggle() {
+        if isExpanded {
+            collapse()
+        } else {
+            expand()
+        }
+    }
+
+    func schedulePeek(delay: TimeInterval) {
+        cancelScheduledPeekHide()
+        guard !isExpanded, !isPeeking, !isHiddenForFullscreen, peekShowWorkItem == nil else { return }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.peekShowWorkItem = nil
+                if !self.isExpanded && !self.isHiddenForFullscreen && !self.isDragHovering {
+                    self.isPeeking = true
+                }
+            }
+        }
+        peekShowWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.02, delay), execute: workItem)
+    }
+
+    func schedulePeekHide(delay: TimeInterval = 0.14) {
+        cancelScheduledPeekShow()
+        guard isPeeking, peekHideWorkItem == nil else { return }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.peekHideWorkItem = nil
+                if self.isPeeking && !self.isExpanded {
+                    self.isPeeking = false
+                }
+            }
+        }
+        peekHideWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.04, delay), execute: workItem)
+    }
+
+    func cancelScheduledPeek() {
+        cancelScheduledPeekShow()
+        cancelScheduledPeekHide()
+    }
+
+    func cancelScheduledPeekShow() {
+        peekShowWorkItem?.cancel()
+        peekShowWorkItem = nil
+    }
+
+    func cancelScheduledPeekHide() {
+        peekHideWorkItem?.cancel()
+        peekHideWorkItem = nil
+    }
+
+    func scheduleHoverCollapse(delay: TimeInterval = 0.28) {
+        guard isExpanded, !isPresentingModal, !isDragHovering, collapseWorkItem == nil else { return }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.collapseWorkItem = nil
+                if self.isExpanded && !self.isPresentingModal && !self.isDragHovering {
+                    self.collapse()
+                }
+            }
+        }
+        collapseWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, delay), execute: workItem)
+    }
+
+    func cancelScheduledCollapse() {
+        collapseWorkItem?.cancel()
+        collapseWorkItem = nil
+    }
+}

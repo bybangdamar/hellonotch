@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
-    <title>NotchZone Updates</title>
-    <link>https://github.com/bybangdamar/notchzone</link>
-    <description>Release notes and automatic updates for NotchZone.</description>
+    <title>Hello Notch Updates</title>
+    <link>https://github.com/bybangdamar/hellonotch</link>
+    <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
       <title>Version 1.0.3</title>
@@ -18,7 +18,7 @@
       <sparkle:version>3</sparkle:version>
       <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/notchzone/releases/download/1.0.3/NotchZone.zip"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/1.0.3/HelloNotch.zip"
         sparkle:edSignature="x5rQZ1pgC/DlFiTMgrYCq8e5p+53YaaB6Yth3A+mLA4Vs8huRisfflzgZg4n3CytrXKas3pWdi0cFJR3sHjfAQ=="
         length="3733075"
         type="application/octet-stream" />
