@@ -15,15 +15,16 @@
           <li>Fixed missed hover detection on fast cursor flicks to the top bezel.</li>
           <li>Hardened security: owner-only local storage permissions (0700/0600), POSIX &quot;--&quot; and symlink validation for Dropzone zip, pasteboard size caps, and BiDi/control-character URL filtering.</li>
           <li>Added smooth disclosure animations across module Preferences, renamed Work button to Focus, and compact Eye Rest header badge.</li>
+          <li>Upgraded Mirror camera preview preset to HD 1280x720 (with safe fallback to medium).</li>
         </ul>
       ]]></description>
-      <pubDate>Sun, 27 Dec 2026 13:23:00 +0700</pubDate>
+      <pubDate>Sun, 27 Dec 2026 13:54:00 +0700</pubDate>
       <sparkle:version>4</sparkle:version>
       <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
       <enclosure
         url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.3/HelloNotch.zip"
-        sparkle:edSignature="ufnWGer26YxRpBGk6TX5zQTKVS44mz4+J9BSdaGciJUguNjJdAW3775ds6f1Bk+EOI5cFlxEcdpwSzpbP1iiBQ=="
-        length="5713269"
+        sparkle:edSignature="uYTrbtXlKix+wLm0S0Dpm65FifqiH6cUnYj3M22jwuZyeUl6vkZOzHdvKiini02M/cwmDKOArPnmbYDd4xCwAg=="
+        length="5713003"
         type="application/octet-stream" />
     </item>
   </channel>

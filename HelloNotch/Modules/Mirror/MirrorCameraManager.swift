@@ -261,7 +261,7 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
 
         let captureSession = AVCaptureSession()
         captureSession.beginConfiguration()
-        captureSession.sessionPreset = .medium
+        captureSession.sessionPreset = captureSession.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .medium
         if captureSession.canAddInput(input) {
             captureSession.addInput(input)
         } else {
