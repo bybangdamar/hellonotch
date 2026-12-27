@@ -50,6 +50,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
+        if promptInstallIfRunningFromDMG() {
+            return
+        }
+
         if settings.isEnabled(settings.defaultModule) {
             notchState.activeModule = settings.defaultModule
         } else if let first = settings.enabledModules.first {
@@ -273,6 +277,83 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertSecondButtonReturn {
+            Self.requestExplicitQuit()
+        }
+    }
+
+    // MARK: - DMG Installer Prompt
+
+    /// Detects when the app is launched directly from a disk image (`.dmg`) and presents
+    /// a clean installer confirmation. Returns `true` when handling install or cancel exit.
+    private func promptInstallIfRunningFromDMG() -> Bool {
+        #if DEBUG
+        return false
+        #else
+        let bundleURL = Bundle.main.bundleURL.standardizedFileURL
+        guard bundleURL.pathExtension == "app" else { return false }
+
+        let path = bundleURL.path
+        let homeAppsPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications", isDirectory: true).path
+        if path.hasPrefix("/Applications/") || path.hasPrefix(homeAppsPath + "/") {
+            return false
+        }
+        if path.contains("/DerivedData/") || path.hasPrefix("/tmp/") || path.hasPrefix("/private/tmp/") {
+            return false
+        }
+
+        let isReadOnlyVolume = (try? bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true
+        let isMountedVolume = path.hasPrefix("/Volumes/")
+        guard isReadOnlyVolume || isMountedVolume else { return false }
+
+        let alert = NSAlert()
+        alert.messageText = "Ready to install Hello Notch?"
+        alert.informativeText = "Hello Notch will be installed and launched automatically. Existing versions will be updated."
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Install")
+        alert.addButton(withTitle: "Cancel")
+
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            installAndRelaunch(from: bundleURL)
+        } else {
+            Self.requestExplicitQuit()
+        }
+        return true
+        #endif
+    }
+
+    private func installAndRelaunch(from sourceURL: URL) {
+        let fm = FileManager.default
+        let applicationsURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        let destinationURL = applicationsURL.appendingPathComponent(sourceURL.lastPathComponent)
+        let stagingURL = applicationsURL.appendingPathComponent(".\(sourceURL.lastPathComponent).installing-\(UUID().uuidString)")
+
+        do {
+            try fm.copyItem(at: sourceURL, to: stagingURL)
+            if fm.fileExists(atPath: destinationURL.path) {
+                _ = try fm.replaceItemAt(destinationURL, withItemAt: stagingURL)
+            } else {
+                try fm.moveItem(at: stagingURL, to: destinationURL)
+            }
+
+            let config = NSWorkspace.OpenConfiguration()
+            config.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: destinationURL, configuration: config) { _, _ in
+                DispatchQueue.main.async {
+                    Self.requestExplicitQuit()
+                }
+            }
+        } catch {
+            try? fm.removeItem(at: stagingURL)
+            let errAlert = NSAlert()
+            errAlert.messageText = "Installation Failed"
+            errAlert.informativeText = "Hello Notch could not be installed to your Applications folder. Please drag Hello Notch into Applications manually.\n\n\(error.localizedDescription)"
+            errAlert.alertStyle = .warning
+            errAlert.addButton(withTitle: "OK")
+            NSApp.activate(ignoringOtherApps: true)
+            errAlert.runModal()
             Self.requestExplicitQuit()
         }
     }
