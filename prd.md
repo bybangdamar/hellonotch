@@ -1,9 +1,10 @@
 # Hello Notch — Product Requirements Document (PRD)
 
 - **Product Name**: Hello Notch
-- **Current Version**: `1.0.0` (build `1`)
-- **Bundle Identifier**: `com.damar.Hello Notch`
-- **Platform**: macOS `15.6+` (Apple Silicon & Intel)
+- **Current Version**: `1.0.2` (build `3`)
+- **Last Updated**: `2026-12-27`
+- **Bundle Identifier**: `id.hello.notch`
+- **Platform**: macOS `15.6+` (Apple Silicon `arm64` & Intel `x86_64`)
 - **Repository**: [github.com/bybangdamar/hellonotch](https://github.com/bybangdamar/hellonotch)
 - **Maintainer**: `@bybangdamar`
 
@@ -11,7 +12,7 @@
 
 ## 1. Product Vision & Purpose
 
-Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and customizable productivity hub. It consolidates everyday micro-tools — file staging, clipboard history, timers, offline prayer times, hydration reminders, teleprompter scripts, an on-demand mirror, and battery analytics — right at the top edge of the screen without cluttering the dock, desktop, or menu bar.
+Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and customizable productivity hub. It consolidates everyday micro-tools — file staging, clipboard history, timers, offline prayer times, hydration reminders, teleprompter scripts, an on-demand mirror, keep-awake caffeine control, and battery analytics — right at the top edge of the screen without cluttering the dock, desktop, or menu bar.
 
 ---
 
@@ -46,13 +47,14 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-1.1**: Expand/collapse via hover (configurable delay & `Cursor Outside to Close`), click outside (`Click Outside to Close`), or optional swipe gesture (default OFF).
 - **FR-1.2**: Split navigation bar aligned around the physical notch cutout with default order:
   - **Left (5)**: `Dropzone`, `Clipboard`, `Timers`, `Prayer Times`, `Hydration`
-  - **Right (3 + pinned Settings)**: `Teleprompter`, `Mirror`, `Battery`, `Settings`
+  - **Right (4 + pinned Settings)**: `Teleprompter`, `Mirror`, `Caffeine`, `Battery`, `Settings`
 - **FR-1.3**: Cross-side drag-and-drop reordering in **Preferences → Menu Order** (max 5 items per side; `Settings` pinned right).
 - **FR-1.4**: Reset active tab to `defaultModule` (`Dropzone` by default) upon collapsing.
 - **FR-1.5**: Compact collapsed indicator showing **icon only on the left** and **detail value on the right** with dynamic auto-width matching real physical notch height.
-- **FR-1.6**: Configurable `Skin Mode` (`Dark Solid` / `Adaptive Glass`), `Notch Size` (`Compact` / `Spacious`), `Open Animation` (5 presets + 10-step duration), `Show Border`, and `Show Shadow Glow`.
+- **FR-1.6**: Configurable `Notch Theme` (`Obsidian Capsule` / `Stealth Micro` / `Cupertino Classic`), `Skin Mode` (`Dark Solid` / `Adaptive Glass` / `Light`, collapsed forced black), 5-step `Notch Height` slider (`-4px` to `+4px`), `Open Animation` (5 presets + 10-step duration), global `Glow Effects` (5 styles + 11 color presets + `Maximum Glow Time`), `Show Border`, and `Show Shadow Glow`.
+- **FR-1.7**: Background-only mode (`Show in Notch Bar`) for **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** so alerts/reminders/history keep running while hidden from the notch bar.
 
-### 4.2 Module Requirements (8 Total Modules)
+### 4.2 Module Requirements (9 Total Modules)
 
 #### 1. Dropzone (Shelf & AirDrop)
 - **FR-2.1**: Always-enabled module for dragging and staging local files (Copy or Move mode).
@@ -65,8 +67,8 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-2.6**: Category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid view toggle, and configurable retention limit (`10–50` items) with native macOS confirmation when reducing limit or clearing history.
 
 #### 3. Timers
-- **FR-2.7**: Three modes via native segmented picker: **Pomodoro**, **Timer**, and **Stopwatch**.
-- **FR-2.8**: **Pomodoro**: Work/Break cycles, quick presets (`15m`, `25m`, `45m`, `60m`), custom duration (`1–999m`, 3-digit input box), Start/Pause/Reset, break reminder banner, and optional glow + notification + sound.
+- **FR-2.7**: Three modes via native segmented picker: **Focus** (formerly Pomodoro), **Timer**, and **Stopwatch**.
+- **FR-2.8**: **Focus**: Work/Break cycles, quick presets (`25m`, `30m`, `45m`, `60m`), custom duration (`1–999m`, 3-digit input box), Start/Pause/Stop/Reset, break reminder banner, and optional glow + notification + sound.
 - **FR-2.9**: **Timer**: Quick presets (`1m`, `5m`, `10m`, `15m`), custom `MMM:SS` input (max 3-digit minutes), millisecond display shown only after starting, Start/Pause/Resume/Stop/Reset, completion glow + notification + sound.
 - **FR-2.10**: **Stopwatch**: Low-CPU elapsed time calculation (`Date().timeIntervalSince(...)`), millisecond display shown only after starting, horizontal scrollable lap list, Start/Pause/Resume/Lap/Stop/Reset.
 - **FR-2.11**: Independent glow color presets for Pomodoro, Timer, and Stopwatch; optional collapsed countdown indicator.
@@ -92,17 +94,22 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-2.23**: Strictly on-demand camera preview (never auto-starts when opening the tab; automatically stops when leaving Mirror or collapsing).
 - **FR-2.24**: Horizontal flip toggle and floating always-on-top Pop Out window.
 
-#### 8. Battery
-- **FR-2.25**: Read-only, event-driven battery monitor using `IOKit.ps` (`IOPSNotificationCreateRunLoopSource`) and `AppleSmartBattery` secondary metrics (Cycle Count, Power Draw W, Health fallback, Temperature).
-- **FR-2.26**: Time remaining estimates dynamically scaled to the user's configured `Full Charge` and `Low Battery` alert thresholds (with `mAh / mA` fallback to avoid stalling on `Calculating...`).
-- **FR-2.27**: Bento UI with 24-segment radial ring, full-width smooth bezier `POWER DRAW` **Line Gradient Chart** (`Peak` • `Avg`), `CYCLES`, and `POWER` cards.
-- **FR-2.28**: Edge-triggered smart alerts with 3% hysteresis debounce for Low Battery and Charge Limit / Full Charge, using split Alert/Sound toggles and configurable glow presets.
-- **FR-2.29**: Global Battery color rule: **`< 5%` → Red**, **`<= Low Threshold` → Low Glow Color**, **`> Low Threshold` → Full Glow Color**.
+#### 8. Caffeine
+- **FR-2.25**: Native `IOKit.pwr_mgt` Keep Awake utility (zero extra permissions) with quick presets (`15m`, `30m`, `1h`, `2h`, custom `1–999m`), default `30m` duration aligned with Timers row 2, live collapsed countdown, and completion alert.
+- **FR-2.26**: Optional **Auto-disable on low battery** referencing `batteryLowAlertThreshold` from the Battery module.
+
+#### 9. Battery
+- **FR-2.27**: Read-only, event-driven battery monitor using `IOKit.ps` (`IOPSNotificationCreateRunLoopSource`) and `AppleSmartBattery` secondary metrics (Cycle Count, Power Draw W, Health fallback, Temperature) — focused solely on the Mac's built-in battery.
+- **FR-2.28**: Time remaining estimates dynamically scaled to the user's configured `Full Charge` and `Low Battery` alert thresholds (with `mAh / mA` fallback to avoid stalling on `Calculating...`).
+- **FR-2.29**: Bento UI with 24-segment radial ring, full-width smooth bezier `POWER DRAW` **Line Gradient Chart** (`Peak` • `Avg`), `CYCLES`, and `POWER` cards.
+- **FR-2.30**: Edge-triggered smart alerts with 3% hysteresis debounce for Low Battery and Charge Limit / Full Charge, using split Alert/Sound toggles and configurable glow presets.
+- **FR-2.31**: Global Battery color rule: **`< 5%` → Red**, **`<= Low Threshold` → Low Glow Color**, **`> Low Threshold` → Full Glow Color**.
 
 ### 4.3 Updates & Preferences
 - **FR-3.1**: Sparkle 2 (`SPUStandardUpdaterController`) auto-update checks against `appcast.xml` on GitHub (`bybangdamar/hellonotch`) with EdDSA signature verification (`SUPublicEDKey`).
-- **FR-3.2**: Menu bar status item (`Open Hello Notch`, `Preferences...`, `Check for Updates...`, `Quit Hello Notch`).
-- **FR-3.3**: Explicit quit protection (`Cmd+Q` disabled to prevent accidental closure; quits via explicit button with native macOS `.alert` confirmation).
+- **FR-3.2**: Custom menu bar status item (`MenuBarIcon` template from `assets/menubar.svg`) with `Open Hello Notch`, `Preferences...`, `Check for Updates...`, `Quit Hello Notch`.
+- **FR-3.3**: Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always center on the active screen's `visibleFrame`.
+- **FR-3.4**: Explicit quit protection (`Cmd+Q` disabled to prevent accidental closure; quits via explicit button with native macOS `.alert` confirmation).
 
 ---
 
@@ -121,15 +128,17 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 
 ## 6. Packaging & Distribution
 
-- Automated script: `scripts/build_dmg.sh`
+- Automated script: `scripts/build_dmg.sh` (must support both Apple Silicon `arm64` and Intel `x86_64`)
 - Output artifacts:
-  - `~/Desktop/HelloNotch.dmg` (styled `ULFO` image with `Hello Notch.app` → `Applications`)
-  - `~/Desktop/HelloNotch.dmg.sha256`
-- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.0/HelloNotch.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
+  - `~/Desktop/HelloNotch.dmg` & `~/Desktop/HelloNotch.dmg.sha256` (styled `ULFO` image with `Hello Notch.app` → `Applications`)
+  - `~/Desktop/HelloNotch.zip` & `~/Desktop/HelloNotch.zip.sha256` (Sparkle 2 archive)
+- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.2/HelloNotch.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
 
 ---
 
-## 7. Phase 9 (v1.0.4) Upgrades
+## 7. Release History & Upgrades
+
+### v1.0.0 Baseline Upgrades
 
 - **Dropzone**: One-click `.zip` archiving (`/usr/bin/zip` background process), native `QLPreviewPanel` Quick Look preview (`Space` / `Esc`), and independent `Auto-Clean` policy (`Never`, `After 1 hour`, `After 24 hours`, `On App Quit / Restart`).
 - **Clipboard**: Automatic **JSON Prettify** on copy (`[.prettyPrinted, .sortedKeys]`, 512 KB guard) and independent `Auto-Clean` policy preserving pinned items.
@@ -152,3 +161,4 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **Focus Wording & Per-Module Glow Preview**: Renamed `Pomodoro` UI labels to `Focus`; changing any module's glow color expands the notch first and previews that color for 5 seconds.
 - **Preferences Hierarchy & Launch at Login Card**: Reorganized *General* into 5 sections (`Startup`, `Appearance`, `Glow Effects`, `Interaction`, `Animation`), standardized module Preferences sections (`Module` → core → `Alerts & Display` → `Glow Effects`), and unified Launch at Login with `PermissionCardView`.
 - **Performance, Memory & Storage Optimization**: Removed Bluetooth battery polling (`BluetoothBatteryProvider.swift` & `system_profiler` subprocess); made Mirror `CIContext` lazy with non-colliding millisecond PNG filenames; debounced `settings.objectWillChange` across 5 stores; cached post-Isha Prayer Times schedule and slowed polling to 5m; cleaned up stale `/tmp/Dropzone_*.zip` archives and orphaned `ClipboardImages/` thumbnails; fixed `jsonDetectionCache` leak in `ClipboardStore.prune(to:)`, daily `dismissedReminderKeys` reset, `NSCursor` push/pop guards, Hydration active-hours enforcement, immediate Hello Intro glow priority, and smooth upward Lock Screen auto-hide.
+- **Custom Menu Bar Icon & Window Centering**: Replaced the default menu bar icon with the cleaned vector template `MenuBarIcon` (`assets/menubar.svg`), and ensured Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always center on `screen.visibleFrame`.

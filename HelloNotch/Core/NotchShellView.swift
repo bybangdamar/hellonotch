@@ -55,7 +55,7 @@ private struct OrbitGlowBorderView: View {
 
     var body: some View {
         let outline = NotchOpenOutlineShape(shape: shape)
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let angle = Angle.degrees((t * 110.0).truncatingRemainder(dividingBy: 360.0))
             let gradient = AngularGradient(
@@ -96,7 +96,7 @@ private struct OrbitGlowBorderStrokeView: View {
 
     var body: some View {
         let outline = NotchOpenOutlineShape(shape: shape, inset: 0.9)
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let angle = Angle.degrees((t * 110.0).truncatingRemainder(dividingBy: 360.0))
             let gradient = AngularGradient(
@@ -133,7 +133,7 @@ private struct ShimmerGlowBorderView: View {
 
     var body: some View {
         let outline = NotchOpenOutlineShape(shape: shape)
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let phase = (t * 0.55).truncatingRemainder(dividingBy: 1.0)
             let centerX = 1.4 - phase * 1.8
@@ -251,9 +251,9 @@ struct NotchShellView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var settings: AppSettings
     @ObservedObject var shelfStore: ShelfStore
-    @ObservedObject var clipboardStore: ClipboardStore
+    let clipboardStore: ClipboardStore
     @ObservedObject var timersStore: TimersStore
-    @ObservedObject var mirrorCameraManager: MirrorCameraManager
+    let mirrorCameraManager: MirrorCameraManager
     @ObservedObject var hydrationStore: HydrationStore
     @ObservedObject var teleprompterStore: TeleprompterStore
     @ObservedObject var prayerTimesStore: PrayerTimesStore
@@ -345,6 +345,15 @@ struct NotchShellView: View {
                 iconColor: settings.prayerGlowColor.color,
                 label: "Shalat",
                 value: "Prayer Time",
+                valueColor: whiteText
+            )
+        }
+        if settings.enableTimers && timersStore.isEyeRestDue {
+            return CollapsedStatusInfo(
+                icon: "eye.fill",
+                iconColor: settings.eyeRestGlowColor.color,
+                label: "Eye Rest",
+                value: timersStore.formattedEyeRestCountdown,
                 valueColor: whiteText
             )
         }
@@ -721,6 +730,7 @@ struct NotchShellView: View {
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: enabledModules.count)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: settings.leftMenuCount)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isAnyTimerRunning)
+            .animation(.easeInOut(duration: 0.25), value: timersStore.isEyeRestDue)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isBreakPromptDue)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isCountdownComplete)
             .animation(.easeInOut(duration: 0.25), value: hydrationStore.isReminderDue)
@@ -779,6 +789,9 @@ struct NotchShellView: View {
             .onChange(of: settings.timersStopwatchGlowColor) { _, newValue in
                 triggerModuleGlowPreview(module: .timers, color: newValue.color, timerMode: .stopwatch)
             }
+            .onChange(of: settings.eyeRestGlowColor) { _, newValue in
+                triggerModuleGlowPreview(module: .timers, color: newValue.color, timerMode: .pomodoro)
+            }
             .onChange(of: settings.hydrationGlowColor) { _, newValue in
                 triggerModuleGlowPreview(module: .hydration, color: newValue.color)
             }
@@ -794,13 +807,19 @@ struct NotchShellView: View {
             .onChange(of: settings.caffeineGlowColor) { _, newValue in
                 triggerModuleGlowPreview(module: .caffeine, color: newValue.color)
             }
-            .onChange(of: state.isExpanded) { _, _ in
+            .onChange(of: state.isExpanded) { _, expanded in
                 syncMirrorLifecycle()
                 syncTeleprompterLifecycle()
+                if !expanded {
+                    clipboardStore.clearMemoryCache()
+                }
             }
-            .onChange(of: state.activeModule) { _, _ in
+            .onChange(of: state.activeModule) { _, active in
                 syncMirrorLifecycle()
                 syncTeleprompterLifecycle()
+                if active != .clipboard {
+                    clipboardStore.clearMemoryCache()
+                }
             }
             .onChange(of: teleprompterStore.viewMode) { _, _ in
                 syncTeleprompterLifecycle()
@@ -1092,7 +1111,9 @@ struct NotchShellView: View {
     }
 
     private var isTimersGlowActive: Bool {
-        settings.enableTimers && settings.timersShowNotchGlow && (timersStore.isBreakPromptDue || timersStore.isCountdownComplete)
+        settings.enableTimers && settings.timersShowNotchGlow && (
+            timersStore.isEyeRestDue || timersStore.isBreakPromptDue || timersStore.isCountdownComplete
+        )
     }
 
     private var isBatteryGlowActive: Bool {
@@ -1145,14 +1166,16 @@ struct NotchShellView: View {
             case .darkSolid:
                 EmptyView()
             case .adaptiveGlass:
-                ZStack {
-                    VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow, state: .active)
-                    Color.black.opacity(0.38)
+                if isOpen {
+                    ZStack {
+                        VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow, state: .active)
+                        Color.black.opacity(0.38)
+                    }
                 }
-                .opacity(isOpen ? 1 : 0)
             case .light:
-                Color(white: 0.96)
-                    .opacity(isOpen ? 1 : 0)
+                if isOpen {
+                    Color(white: 0.96)
+                }
             }
         }
     }
@@ -1205,6 +1228,9 @@ struct NotchShellView: View {
             return settings.hydrationGlowColor.color
         }
         if isTimersGlowActive {
+            if timersStore.isEyeRestDue {
+                return settings.eyeRestGlowColor.color
+            }
             if timersStore.isCountdownComplete {
                 return settings.timersCountdownGlowColor.color
             }
@@ -1335,7 +1361,8 @@ struct NotchShellView: View {
         if module == .shelf && settings.shelfShowFileCountBadge && !shelfStore.items.isEmpty {
             return settings.accentColor.color
         }
-        if module == .timers && (timersStore.isAnyTimerRunning || timersStore.isBreakPromptDue) {
+        if module == .timers && (timersStore.isAnyTimerRunning || timersStore.isBreakPromptDue || timersStore.isEyeRestDue) {
+            if timersStore.isEyeRestDue { return settings.eyeRestGlowColor.color }
             return timersStore.isBreakPromptDue ? Color.orange : settings.accentColor.color
         }
         if module == .hydration && hydrationStore.isDue() {
@@ -1363,66 +1390,24 @@ struct NotchShellView: View {
     }
 
     private var expandedModuleBody: some View {
-        Group {
-            if enabledModules.isEmpty {
-                Text("No modules enabled. Open Preferences to enable modules.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                switch state.activeModule {
-                case .shelf:
-                    DropzoneView(
-                        shelfStore: shelfStore,
-                        settings: settings,
-                        notchState: state
-                    )
-                case .clipboard:
-                    ClipboardView(
-                        store: clipboardStore,
-                        settings: settings
-                    )
-                case .timers:
-                    TimersView(
-                        store: timersStore,
-                        settings: settings
-                    )
-                case .mirror:
-                    MirrorView(
-                        cameraManager: mirrorCameraManager,
-                        settings: settings,
-                        onPopOut: onOpenMirrorPopOut,
-                        onClosePopOut: onCloseMirrorPopOut
-                    )
-                case .hydration:
-                    HydrationView(
-                        store: hydrationStore,
-                        settings: settings
-                    )
-                case .teleprompter:
-                    TeleprompterView(
-                        store: teleprompterStore,
-                        settings: settings,
-                        onPopOut: onOpenTeleprompterPopOut
-                    )
-                case .prayerTimes:
-                    PrayerTimesView(
-                        store: prayerTimesStore,
-                        settings: settings
-                    )
-                case .battery:
-                    BatteryView(
-                        manager: batteryManager,
-                        settings: settings
-                    )
-                case .caffeine:
-                    CaffeineView(
-                        manager: caffeineManager,
-                        settings: settings
-                    )
-                }
-            }
-        }
+        ExpandedModuleContentView(
+            activeModule: state.activeModule,
+            hasEnabledModules: !enabledModules.isEmpty,
+            state: state,
+            settings: settings,
+            shelfStore: shelfStore,
+            clipboardStore: clipboardStore,
+            timersStore: timersStore,
+            mirrorCameraManager: mirrorCameraManager,
+            hydrationStore: hydrationStore,
+            teleprompterStore: teleprompterStore,
+            prayerTimesStore: prayerTimesStore,
+            batteryManager: batteryManager,
+            caffeineManager: caffeineManager,
+            onOpenMirrorPopOut: onOpenMirrorPopOut,
+            onCloseMirrorPopOut: onCloseMirrorPopOut,
+            onOpenTeleprompterPopOut: onOpenTeleprompterPopOut
+        )
     }
 
     private var navigationBar: some View {
@@ -1578,5 +1563,87 @@ struct NotchShellView: View {
             }
         }
         return true
+    }
+}
+
+private struct ExpandedModuleContentView: View {
+    let activeModule: NotchModule
+    let hasEnabledModules: Bool
+    let state: NotchState
+    let settings: AppSettings
+    let shelfStore: ShelfStore
+    let clipboardStore: ClipboardStore
+    let timersStore: TimersStore
+    let mirrorCameraManager: MirrorCameraManager
+    let hydrationStore: HydrationStore
+    let teleprompterStore: TeleprompterStore
+    let prayerTimesStore: PrayerTimesStore
+    let batteryManager: BatteryManager
+    let caffeineManager: CaffeineManager
+    let onOpenMirrorPopOut: () -> Void
+    let onCloseMirrorPopOut: () -> Void
+    let onOpenTeleprompterPopOut: () -> Void
+
+    var body: some View {
+        Group {
+            if !hasEnabledModules {
+                Text("No modules enabled. Open Preferences to enable modules.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                switch activeModule {
+                case .shelf:
+                    DropzoneView(
+                        shelfStore: shelfStore,
+                        settings: settings,
+                        notchState: state
+                    )
+                case .clipboard:
+                    ClipboardView(
+                        store: clipboardStore,
+                        settings: settings
+                    )
+                case .timers:
+                    TimersView(
+                        store: timersStore,
+                        settings: settings
+                    )
+                case .mirror:
+                    MirrorView(
+                        cameraManager: mirrorCameraManager,
+                        settings: settings,
+                        onPopOut: onOpenMirrorPopOut,
+                        onClosePopOut: onCloseMirrorPopOut
+                    )
+                case .hydration:
+                    HydrationView(
+                        store: hydrationStore,
+                        settings: settings
+                    )
+                case .teleprompter:
+                    TeleprompterView(
+                        store: teleprompterStore,
+                        settings: settings,
+                        onPopOut: onOpenTeleprompterPopOut
+                    )
+                case .prayerTimes:
+                    PrayerTimesView(
+                        store: prayerTimesStore,
+                        settings: settings
+                    )
+                case .battery:
+                    BatteryView(
+                        manager: batteryManager,
+                        settings: settings
+                    )
+                case .caffeine:
+                    CaffeineView(
+                        manager: caffeineManager,
+                        settings: settings
+                    )
+                }
+            }
+        }
     }
 }

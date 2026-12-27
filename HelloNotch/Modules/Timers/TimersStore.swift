@@ -60,19 +60,60 @@ final class TimersStore: ObservableObject {
     private var stopwatchStartTime: Date?
     private var stopwatchAccumulated: TimeInterval = 0
 
+    // Work Mode & Eye Rest (20-20-20) state
+    @Published private(set) var isEyeRestDue = false
+    @Published private(set) var eyeRestRemainingSeconds = 0
+    @Published private(set) var nextEyeRestDate: Date?
+    @Published private(set) var isWithinWorkModeNow = false
+    @Published private(set) var isOnLunchBreakNow = false
+
     private let settings: AppSettings
     private var targetEndTime: Date?
     private var tickTimer: Timer?
+
+    private var eyeRestWorkItem: DispatchWorkItem?
+    private var workModeBoundaryItem: DispatchWorkItem?
+    private var eyeRestCountdownTimer: Timer?
+    private var settingsCancellable: AnyCancellable?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
+    private var isScreenLockedOrSleeping = false
+
+    private var lastEnableTimers: Bool
+    private var lastWorkModeEnabled: Bool
+    private var lastEyeRestEnabled: Bool
+    private var lastEyeRestIntervalMinutes: Int
+    private var lastWorkModeScheduleKey: String
 
     init(settings: AppSettings = .shared) {
         self.settings = settings
         let initial = max(1, settings.timersDefaultMinutes)
         self.selectedMinutes = initial
         self.remainingSeconds = TimeInterval(initial * 60)
+
+        self.lastEnableTimers = settings.enableTimers
+        self.lastWorkModeEnabled = settings.workModeEnabled
+        self.lastEyeRestEnabled = settings.eyeRestEnabled
+        self.lastEyeRestIntervalMinutes = settings.eyeRestIntervalMinutes
+        self.lastWorkModeScheduleKey = Self.scheduleKey(for: settings)
+
+        setupEyeRestObservers()
+        evaluateEyeRestSchedule(forceReset: false)
     }
 
     deinit {
         tickTimer?.invalidate()
+        cancelEyeRestTimers()
+        workModeBoundaryItem?.cancel()
+        workModeBoundaryItem = nil
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for observer in workspaceObservers {
+            wsCenter.removeObserver(observer)
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        for observer in distributedObservers {
+            distCenter.removeObserver(observer)
+        }
     }
 
     var isAnyTimerRunning: Bool {
@@ -202,15 +243,22 @@ final class TimersStore: ObservableObject {
         targetEndTime = Date().addingTimeInterval(remainingSeconds)
         isRunning = true
         ensureTickTimerRunning()
+        if isBreakMode {
+            pauseEyeRestForBreak()
+        }
     }
 
     private func pausePomodoro() {
+        let wasBreakRunning = isRunning && isBreakMode
         if let targetEndTime {
             remainingSeconds = max(0, targetEndTime.timeIntervalSinceNow)
         }
         targetEndTime = nil
         isRunning = false
         stopTickTimerIfIdle()
+        if wasBreakRunning {
+            evaluateEyeRestSchedule(forceReset: false)
+        }
     }
 
     // MARK: - One-Shot Custom Timer
@@ -361,6 +409,402 @@ final class TimersStore: ObservableObject {
         pausePomodoro()
         pauseCountdown()
         pauseStopwatch()
+        cancelEyeRestTimers()
+        workModeBoundaryItem?.cancel()
+        workModeBoundaryItem = nil
+    }
+
+    // MARK: - Work Mode & Eye Rest (20-20-20)
+
+    var formattedEyeRestCountdown: String {
+        let total = max(0, eyeRestRemainingSeconds)
+        let minutes = total / 60
+        let seconds = total % 60
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
+    var isEyeRestPausedForBreak: Bool {
+        isRunning && isBreakMode
+    }
+
+    func eyeRestMinutesRemaining(at date: Date = Date()) -> Int? {
+        guard let nextEyeRestDate else { return nil }
+        let remaining = nextEyeRestDate.timeIntervalSince(date)
+        guard remaining > 0 else { return 1 }
+        return max(1, Int(ceil(remaining / 60.0)))
+    }
+
+    func isWithinWorkMode(at date: Date = Date()) -> Bool {
+        guard settings.workModeEnabled else { return false }
+        let calendar = Calendar.current
+        let weekday = calendar.component(.weekday, from: date)
+        guard settings.workModeActiveDays.contains(weekday) else { return false }
+
+        let hour = calendar.component(.hour, from: date)
+        let start = settings.workModeStartHour
+        let end = settings.workModeEndHour
+        if start == end {
+            return false
+        }
+        if start < end {
+            return hour >= start && hour < end
+        }
+        return hour >= start || hour < end
+    }
+
+    var isOnLunchBreak: Bool {
+        isOnLunchBreak(at: Date())
+    }
+
+    func isOnLunchBreak(at date: Date) -> Bool {
+        guard settings.workModeEnabled, settings.workModeLunchBreakEnabled else { return false }
+        let calendar = Calendar.current
+        let weekday = calendar.component(.weekday, from: date)
+        guard settings.workModeActiveDays.contains(weekday) else { return false }
+
+        let start = settings.workModeLunchBreakStartMinutes
+        let end = settings.workModeLunchBreakEndMinutes
+        guard start >= 0, end <= 24 * 60, start < end else { return false }
+
+        let hour = calendar.component(.hour, from: date)
+        let minute = calendar.component(.minute, from: date)
+        let nowMinutes = hour * 60 + minute
+        return nowMinutes >= start && nowMinutes < end
+    }
+
+    func completeEyeRest() {
+        dismissEyeRestAndReschedule()
+    }
+
+    func skipEyeRest() {
+        dismissEyeRestAndReschedule()
+    }
+
+    private func dismissEyeRestAndReschedule() {
+        eyeRestCountdownTimer?.invalidate()
+        eyeRestCountdownTimer = nil
+        isEyeRestDue = false
+        eyeRestRemainingSeconds = 0
+        evaluateEyeRestSchedule(forceReset: true)
+    }
+
+    private func setupEyeRestObservers() {
+        settingsCancellable = settings.objectWillChange
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.handleSettingsChanged()
+            }
+
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.screensDidSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleScreenLockedOrSleeping()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.screensDidWakeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleScreenUnlockedOrWoke()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleScreenLockedOrSleeping()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleScreenUnlockedOrWoke()
+                }
+            }
+        )
+
+        let distCenter = DistributedNotificationCenter.default()
+        distributedObservers.append(
+            distCenter.addObserver(
+                forName: Notification.Name("com.apple.screenIsLocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleScreenLockedOrSleeping()
+                }
+            }
+        )
+        distributedObservers.append(
+            distCenter.addObserver(
+                forName: Notification.Name("com.apple.screenIsUnlocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleScreenUnlockedOrWoke()
+                }
+            }
+        )
+    }
+
+    private static func scheduleKey(for settings: AppSettings) -> String {
+        "\(settings.workModeStartHour)-\(settings.workModeEndHour)-\(settings.workModeActiveDaysRaw)-\(settings.workModeLunchBreakEnabled)-\(settings.workModeLunchBreakStartMinutes)-\(settings.workModeLunchBreakEndMinutes)"
+    }
+
+    private func handleSettingsChanged() {
+        let newEnableTimers = settings.enableTimers
+        let newWorkMode = settings.workModeEnabled
+        let newEyeRest = settings.eyeRestEnabled
+        let newInterval = settings.eyeRestIntervalMinutes
+        let newScheduleKey = Self.scheduleKey(for: settings)
+
+        let relevantChanged = newEnableTimers != lastEnableTimers
+            || newWorkMode != lastWorkModeEnabled
+            || newEyeRest != lastEyeRestEnabled
+            || newInterval != lastEyeRestIntervalMinutes
+            || newScheduleKey != lastWorkModeScheduleKey
+
+        guard relevantChanged else { return }
+
+        let intervalChanged = newInterval != lastEyeRestIntervalMinutes
+        let featureTurnedOn = (!lastWorkModeEnabled && newWorkMode)
+            || (!lastEyeRestEnabled && newEyeRest)
+            || (!lastEnableTimers && newEnableTimers)
+        let featureTurnedOff = (lastWorkModeEnabled && !newWorkMode)
+            || (lastEyeRestEnabled && !newEyeRest)
+            || (lastEnableTimers && !newEnableTimers)
+
+        lastEnableTimers = newEnableTimers
+        lastWorkModeEnabled = newWorkMode
+        lastEyeRestEnabled = newEyeRest
+        lastEyeRestIntervalMinutes = newInterval
+        lastWorkModeScheduleKey = newScheduleKey
+
+        if featureTurnedOff {
+            cancelEyeRestTimers()
+            workModeBoundaryItem?.cancel()
+            workModeBoundaryItem = nil
+            isEyeRestDue = false
+            eyeRestRemainingSeconds = 0
+            nextEyeRestDate = nil
+            isWithinWorkModeNow = isWithinWorkMode()
+            isOnLunchBreakNow = isOnLunchBreak
+            return
+        }
+
+        evaluateEyeRestSchedule(forceReset: featureTurnedOn || intervalChanged)
+    }
+
+    private func handleScreenLockedOrSleeping() {
+        isScreenLockedOrSleeping = true
+        cancelEyeRestTimers()
+        isEyeRestDue = false
+        eyeRestRemainingSeconds = 0
+        nextEyeRestDate = nil
+    }
+
+    private func handleScreenUnlockedOrWoke() {
+        isScreenLockedOrSleeping = false
+        evaluateEyeRestSchedule(forceReset: true)
+    }
+
+    private func pauseEyeRestForBreak() {
+        eyeRestWorkItem?.cancel()
+        eyeRestWorkItem = nil
+        eyeRestCountdownTimer?.invalidate()
+        eyeRestCountdownTimer = nil
+        isEyeRestDue = false
+        eyeRestRemainingSeconds = 0
+        nextEyeRestDate = nil
+    }
+
+    private func cancelEyeRestTimers() {
+        eyeRestWorkItem?.cancel()
+        eyeRestWorkItem = nil
+        eyeRestCountdownTimer?.invalidate()
+        eyeRestCountdownTimer = nil
+    }
+
+    private func evaluateEyeRestSchedule(forceReset: Bool) {
+        let now = Date()
+        let inWindow = isWithinWorkMode(at: now)
+        let inLunch = isOnLunchBreak(at: now)
+        if isWithinWorkModeNow != inWindow {
+            isWithinWorkModeNow = inWindow
+        }
+        if isOnLunchBreakNow != inLunch {
+            isOnLunchBreakNow = inLunch
+        }
+
+        workModeBoundaryItem?.cancel()
+        workModeBoundaryItem = nil
+
+        guard settings.enableTimers, settings.workModeEnabled else {
+            cancelEyeRestTimers()
+            isEyeRestDue = false
+            eyeRestRemainingSeconds = 0
+            nextEyeRestDate = nil
+            return
+        }
+
+        // Schedule a single lightweight check at the next hour boundary so Work Mode
+        // and Lunch Break transitions happen automatically without a polling loop.
+        scheduleNextHourBoundaryCheck(from: now)
+
+        guard settings.eyeRestEnabled, inWindow else {
+            cancelEyeRestTimers()
+            isEyeRestDue = false
+            eyeRestRemainingSeconds = 0
+            nextEyeRestDate = nil
+            return
+        }
+
+        if inLunch || isScreenLockedOrSleeping || isEyeRestPausedForBreak {
+            pauseEyeRestForBreak()
+            return
+        }
+
+        // Keep an active countdown running if already showing.
+        if isEyeRestDue && !forceReset {
+            return
+        }
+
+        let intervalSeconds = TimeInterval(max(10, min(60, settings.eyeRestIntervalMinutes)) * 60)
+        if !forceReset, let existing = nextEyeRestDate, existing > now {
+            scheduleEyeRestWorkItem(at: existing)
+            return
+        }
+
+        let targetDate = now.addingTimeInterval(intervalSeconds)
+        nextEyeRestDate = targetDate
+        scheduleEyeRestWorkItem(at: targetDate)
+    }
+
+    private func scheduleEyeRestWorkItem(at targetDate: Date) {
+        eyeRestWorkItem?.cancel()
+        let delay = max(0.5, targetDate.timeIntervalSinceNow)
+        let workItem = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.triggerEyeRestIfEligible()
+            }
+        }
+        eyeRestWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+    }
+
+    private func scheduleNextHourBoundaryCheck(from now: Date) {
+        let calendar = Calendar.current
+        let minute = calendar.component(.minute, from: now)
+        let nextBoundaryMinute = minute < 30 ? 30 : 0
+        guard let nextBoundary = calendar.nextDate(
+            after: now,
+            matching: DateComponents(minute: nextBoundaryMinute, second: 1),
+            matchingPolicy: .nextTime
+        ) else { return }
+
+        let delay = max(5.0, nextBoundary.timeIntervalSince(now))
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.evaluateEyeRestSchedule(forceReset: false)
+            }
+        }
+        workModeBoundaryItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func triggerEyeRestIfEligible() {
+        eyeRestWorkItem = nil
+        let now = Date()
+        let inWindow = isWithinWorkMode(at: now)
+        let inLunch = isOnLunchBreak(at: now)
+        isWithinWorkModeNow = inWindow
+        isOnLunchBreakNow = inLunch
+
+        guard settings.enableTimers,
+              settings.workModeEnabled,
+              settings.eyeRestEnabled,
+              inWindow,
+              !inLunch,
+              !isScreenLockedOrSleeping,
+              !isEyeRestPausedForBreak else {
+            evaluateEyeRestSchedule(forceReset: false)
+            return
+        }
+
+        nextEyeRestDate = nil
+        let duration = max(10, min(60, settings.eyeRestDurationSeconds))
+        eyeRestRemainingSeconds = duration
+        isEyeRestDue = true
+
+        sendEyeRestNotification(durationSeconds: duration)
+
+        eyeRestCountdownTimer?.invalidate()
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.tickEyeRestCountdown()
+            }
+        }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        eyeRestCountdownTimer = timer
+    }
+
+    private func tickEyeRestCountdown() {
+        guard isEyeRestDue else {
+            eyeRestCountdownTimer?.invalidate()
+            eyeRestCountdownTimer = nil
+            return
+        }
+
+        if eyeRestRemainingSeconds <= 1 {
+            dismissEyeRestAndReschedule()
+        } else {
+            eyeRestRemainingSeconds -= 1
+        }
+    }
+
+    private func sendEyeRestNotification(durationSeconds: Int) {
+        if settings.timersNotificationSound {
+            NSSound(named: "Glass")?.play()
+        }
+
+        guard settings.timersNotificationAlert,
+              Bundle.main.bundleURL.pathExtension == "app" else { return }
+
+        requestNotificationAuthorizationIfNeeded()
+
+        let content = UNMutableNotificationContent()
+        content.title = "Eye Rest"
+        content.body = "Look 20 ft away for \(durationSeconds) seconds."
+        if settings.timersNotificationSound {
+            content.sound = .default
+        }
+
+        let request = UNNotificationRequest(
+            identifier: "id.hello.notch.eyerest.\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request) { _ in }
     }
 
     private func ensureTickTimerRunning() {

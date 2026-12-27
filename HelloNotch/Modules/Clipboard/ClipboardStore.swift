@@ -21,6 +21,9 @@ final class ClipboardStore: ObservableObject {
     private var copiedFeedbackTask: Task<Void, Never>?
     private var ocrFeedbackTask: Task<Void, Never>?
     private var settingsCancellable: AnyCancellable?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
+    private var isSystemSleepingOrLocked = false
 
     private let maxJSONInspectionBytes = 512_000
 
@@ -46,7 +49,8 @@ final class ClipboardStore: ObservableObject {
     init(settings: AppSettings = .shared) {
         self.settings = settings
         self.lastChangeCount = NSPasteboard.general.changeCount
-        self.imageCache.countLimit = 50
+        self.imageCache.countLimit = 20
+        self.imageCache.totalCostLimit = 8 * 1024 * 1024
 
         migrateLegacyStorageIfNeeded()
         ensureDirectoriesExist()
@@ -55,6 +59,7 @@ final class ClipboardStore: ObservableObject {
             clearUnpinnedExpiredItems()
         }
         prune(to: settings.clipboardMaxLimit)
+        setupSleepAndLockObservers()
         updateMonitoringState()
         updateAutoCleanSchedule()
 
@@ -71,6 +76,14 @@ final class ClipboardStore: ObservableObject {
         autoCleanTimer?.invalidate()
         copiedFeedbackTask?.cancel()
         ocrFeedbackTask?.cancel()
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for observer in workspaceObservers {
+            wsCenter.removeObserver(observer)
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        for observer in distributedObservers {
+            distCenter.removeObserver(observer)
+        }
     }
 
     func stopMonitoring() {
@@ -299,6 +312,10 @@ final class ClipboardStore: ObservableObject {
         saveHistory()
     }
 
+    func clearMemoryCache() {
+        imageCache.removeAllObjects()
+    }
+
     func thumbnailImage(for item: ClipboardItem) -> NSImage? {
         guard let fileName = item.imageFileName else { return nil }
         let cacheKey = fileName as NSString
@@ -307,26 +324,93 @@ final class ClipboardStore: ObservableObject {
         }
         let url = imagesDirectory.appendingPathComponent(fileName)
         guard let image = NSImage(contentsOf: url) else { return nil }
-        imageCache.setObject(image, forKey: cacheKey)
+        let estimatedCost = max(1, Int(image.size.width * image.size.height * 4))
+        imageCache.setObject(image, forKey: cacheKey, cost: estimatedCost)
         return image
     }
 
     // MARK: - Monitoring
 
+    private func setupSleepAndLockObservers() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        let sleepNames: [NSNotification.Name] = [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification
+        ]
+        for name in sleepNames {
+            workspaceObservers.append(
+                wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.handleSystemSleepOrLock()
+                    }
+                }
+            )
+        }
+        let wakeNames: [NSNotification.Name] = [
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification
+        ]
+        for name in wakeNames {
+            workspaceObservers.append(
+                wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.handleSystemWakeOrUnlock()
+                    }
+                }
+            )
+        }
+
+        let distCenter = DistributedNotificationCenter.default()
+        distributedObservers.append(
+            distCenter.addObserver(
+                forName: Notification.Name("com.apple.screenIsLocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleSystemSleepOrLock()
+                }
+            }
+        )
+        distributedObservers.append(
+            distCenter.addObserver(
+                forName: Notification.Name("com.apple.screenIsUnlocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleSystemWakeOrUnlock()
+                }
+            }
+        )
+    }
+
+    private func handleSystemSleepOrLock() {
+        isSystemSleepingOrLocked = true
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
+    private func handleSystemWakeOrUnlock() {
+        isSystemSleepingOrLocked = false
+        updateMonitoringState()
+    }
+
     private func updateMonitoringState() {
-        if settings.enableClipboard {
+        if settings.enableClipboard && !isSystemSleepingOrLocked {
             if pollTimer == nil {
                 lastChangeCount = NSPasteboard.general.changeCount
-                let timer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in
+                let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
                     Task { @MainActor [weak self] in
                         self?.checkPasteboard()
                     }
                 }
-                timer.tolerance = 0.25
+                timer.tolerance = 0.5
                 pollTimer = timer
             }
         } else {
-            stopMonitoring()
+            pollTimer?.invalidate()
+            pollTimer = nil
         }
     }
 

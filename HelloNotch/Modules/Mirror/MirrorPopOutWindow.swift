@@ -22,6 +22,7 @@ final class MirrorPopOutWindowController: NSObject, NSWindowDelegate {
     func open() {
         if let existing = window {
             existing.level = popOutWindowLevel
+            centerOnActiveScreen(existing)
             cameraManager.setPopOutOpen(true)
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
@@ -51,12 +52,25 @@ final class MirrorPopOutWindowController: NSObject, NSWindowDelegate {
         win.isReleasedWhenClosed = false
         win.delegate = self
         win.contentView = NSHostingView(rootView: contentView)
-        win.center()
+        centerOnActiveScreen(win)
 
         self.window = win
         cameraManager.setPopOutOpen(true)
         NSApp.activate(ignoringOtherApps: true)
         win.makeKeyAndOrderFront(nil)
+    }
+
+    private func centerOnActiveScreen(_ window: NSWindow) {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else {
+            window.center()
+            return
+        }
+        let visible = screen.visibleFrame
+        let size = window.frame.size
+        window.setFrameOrigin(NSPoint(
+            x: visible.midX - size.width / 2,
+            y: visible.midY - size.height / 2
+        ))
     }
 
     func close() {

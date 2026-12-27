@@ -81,6 +81,37 @@ final class AppSettings: ObservableObject {
     @AppStorage("timersStopwatchGlowColor") var timersStopwatchGlowColor: GlowColorPreset = .blue
     @AppStorage("timersShowCollapsedCountdown") var timersShowCollapsedCountdown: Bool = true
 
+    // MARK: - Work Mode & Eye Rest (20-20-20)
+    @AppStorage("workModeEnabled") var workModeEnabled: Bool = false
+    @AppStorage("workModeStartHour") var workModeStartHour: Int = 8
+    @AppStorage("workModeEndHour") var workModeEndHour: Int = 17
+    @AppStorage("workModeActiveDaysRaw") var workModeActiveDaysRaw: String = "2,3,4,5,6"
+    @AppStorage("workModeLunchBreakEnabled") var workModeLunchBreakEnabled: Bool = false
+    @AppStorage("workModeLunchBreakStartHour") var workModeLunchBreakStartHour: Int = 12
+    @AppStorage("workModeLunchBreakEndHour") var workModeLunchBreakEndHour: Int = 13
+    @AppStorage("workModeLunchBreakStartMinutes") var workModeLunchBreakStartMinutes: Int = 720
+    @AppStorage("workModeLunchBreakEndMinutes") var workModeLunchBreakEndMinutes: Int = 780
+    @AppStorage("eyeRestEnabled") var eyeRestEnabled: Bool = false
+    @AppStorage("eyeRestIntervalMinutes") var eyeRestIntervalMinutes: Int = 20
+    @AppStorage("eyeRestDurationSeconds") var eyeRestDurationSeconds: Int = 20
+    @AppStorage("eyeRestAlertEnabled") var eyeRestAlertEnabled: Bool = true
+    @AppStorage("eyeRestSoundEnabled") var eyeRestSoundEnabled: Bool = false
+    @AppStorage("eyeRestGlowColor") var eyeRestGlowColor: GlowColorPreset = .tosca
+
+    var workModeActiveDays: Set<Int> {
+        get {
+            let parsed = workModeActiveDaysRaw
+                .split(separator: ",")
+                .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                .filter { (1...7).contains($0) }
+            return Set(parsed)
+        }
+        set {
+            let valid = newValue.filter { (1...7).contains($0) }.sorted()
+            workModeActiveDaysRaw = valid.map(String.init).joined(separator: ",")
+        }
+    }
+
     // MARK: - Battery
     @AppStorage("batteryNotificationAlert") var batteryNotificationAlert: Bool = true
     @AppStorage("batteryNotificationSound") var batteryNotificationSound: Bool = true

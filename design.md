@@ -12,22 +12,26 @@ Hello Notch transforms the MacBook camera notch into a native, calm, and high-ut
 
 ## 2. Shell Geometry & Layout
 
-### 2.1 Notch Shape (`NotchShape`)
+### 2.1 Notch Shape (`NotchShape`) & Themes (`NotchShapeTheme`)
 - **Expanded**:
-  - Physical notch Macs: `concaveTopEarRadius = 12pt`, `bottomCornerRadius = 22pt`.
+  - Physical notch Macs (`Cupertino Classic`): `concaveTopEarRadius = 16pt`, `bottomCornerRadius = 22pt`.
   - Non-notch Macs: floating rounded pill (`topCornerRadius = 16pt`, `bottomCornerRadius = 22pt`, `fallbackTopMargin`).
 - **Collapsed**:
-  - Physical notch Macs: `concaveTopEarRadius = 6pt`, `bottomCornerRadius = 14pt`, height matches the real physical notch (`state.metrics.collapsedSize.height`).
+  - Physical notch Macs (`Cupertino Classic`): `concaveTopEarRadius = 8pt`, `bottomCornerRadius = 14pt`, height matches the real physical notch (`state.metrics.collapsedSize.height` + 5-step height offset).
   - Non-notch Macs: capsule pill (`height + 2pt`).
-- **Window Stability**: Non-activating `NSPanel` with `.stationary`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`, and `.ignoresCycle` so clicking the desktop does not shift the notch.
+- **Selectable Notch Themes**:
+  - **Obsidian Capsule**: Floating Dynamic Island–style pill separated slightly from the top bezel.
+  - **Stealth Micro**: Minimalist concave fillet (`6pt` top ears).
+  - **Cupertino Classic** (default): Classic MacBook concave inverted-radius ears (`16pt` expanded / `8pt` collapsed).
+- **Window Stability**: Non-activating `NSPanel` with `.stationary`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`, and `.ignoresCycle` so clicking the desktop does not shift the notch. Slides cleanly upward on macOS Lock Screen.
 
 ### 2.2 Split Navigation Bar
 On MacBooks with a physical notch, the navigation bar splits symmetrically around the hardware cutout:
 - **Left Wing (default 5)**: `Dropzone`, `Clipboard`, `Timers`, `Prayer Times`, `Hydration`
 - **Center**: Physical notch clearance
-- **Right Wing (default 3 + pinned Settings)**: `Teleprompter`, `Mirror`, `Battery`, `Settings`
+- **Right Wing (default 4 + pinned Settings)**: `Teleprompter`, `Mirror`, `Caffeine`, `Battery`, `Settings`
 
-Users can drag and drop modules freely across Left and Right sides in **Preferences → Menu Order** (maximum 5 modules per side, `Settings` pinned on the right).
+Users can drag and drop modules freely across Left and Right sides in **Preferences → Menu Order** (maximum 5 modules per side, `Settings` pinned on the right). Modules supporting background-only mode (**Prayer Times**, **Hydration**, **Battery**, **Clipboard**) show a `"Hidden"` badge when `Show in Notch Bar` is turned off.
 
 ### 2.3 Collapsed State (Minimized Indicator)
 Auto-sized dynamically using `NSString.size(withAttributes:)` with compact bounds:
@@ -45,12 +49,13 @@ Auto-sized dynamically using `NSString.size(withAttributes:)` with compact bound
 ## 3. Visual Tokens & Theming
 
 ### 3.1 Skin Modes
-- **Dark Solid**: Pure black (`Color.black`) blending seamlessly into the hardware notch.
+- **Dark Solid** (default): Pure black (`Color.black`) blending seamlessly into the hardware notch.
 - **Adaptive Glass**: `VisualEffectBackground` (`.hudWindow`, `.behindWindow`) layered with `Color.black.opacity(0.38)`.
+- **Light**: Clean light surface with adaptive `.primary` ink and `contrastForeground(on:)` buttons. Collapsed/minimized notch is always forced black to blend with the bezel.
 
-### 3.2 Notch Size Presets
-- **Compact**: `560 × 226 pt` (+ physical notch safe top height when expanded)
-- **Spacious**: `660 × 280 pt` (+ physical notch safe top height when expanded)
+### 3.2 Notch Height Slider
+- Replaces the legacy `Compact` / `Spacious` presets with a **5-step slider** (`-4px` to `+4px`).
+- Adjusts both minimized and preview menu heights while keeping width auto-expanding.
 
 ### 3.3 Animation Presets (`NotchAnimationStyle`)
 Configurable open animation with adjustable duration (`0.10s–0.60s`, 10 steps):
@@ -60,15 +65,19 @@ Configurable open animation with adjustable duration (`0.10s–0.60s`, 10 steps)
 - **Elastic Liquid**: Dynamic Island feel (`dampingFraction: 0.60`)
 - **Slide Down**: Crisp & linear
 
-### 3.4 Animated Breathing Glow & Presets
-When `showNotchShadowGlow` is enabled, active alerts/reminders emit a borderless animated breathing glow (`1.4s` ease-in-out autoreverse, opacity `0.35 → 0.78`, shadow radius `8 → 18pt`). Users select from 8 curated `GlowColorPreset` values (no arbitrary color picker):
-- `Red`, `Orange`, `Amber`, `Green`, `Cyan`, `Blue`, `Purple`, `Pink`
+### 3.4 Global Glow System & Presets
+When `showNotchShadowGlow` is enabled, active alerts/reminders emit an open-contour (`NotchOpenOutlineShape`) glow that never leaks across the top bezel. Configured globally in **Preferences → General → Glow Effects**:
+- **5 Animation Styles**: `Pulse / Breathe`, `Orbit / Border Sweep`, `Dual Ripple`, `Edge Wave / Shimmer` (default), `Static Glow`
+- **Maximum Glow Time**: `1m–30m`
+- **11 Curated `GlowColorPreset` Values**: `Red`, `Orange`, `Amber`, `Green`, `Tosca`, `Cyan`, `Blue`, `Purple`, `Pink`, `Light`, `Dark`
+
+Changing any global glow style, theme, or per-module glow color triggers a **5-second live preview** on the notch.
 
 Configurable per module:
 - **Battery**: Separate presets for **Low Battery Glow** and **Full Charge Glow** (automatically overridden to **Red** when `< 5%`).
-- **Timers**: Separate presets for **Pomodoro**, **Timer**, and **Stopwatch**.
-- **Prayer Times**: Single glow preset synced to progress bar, elapsed arc, upcoming node, collapsed icon, and nav dot.
-- **Hydration**: Single glow preset synced to Daily Goal bar, `+1` button, reminder banner, collapsed icon, and nav dot.
+- **Timers**: Separate presets for **Focus** (default `Blue`), **Timer** (default `Blue`), and **Stopwatch**.
+- **Prayer Times**: Single glow preset synced to progress bar, bell curve arc, upcoming node, collapsed icon, and nav dot.
+- **Hydration**: Single glow preset synced to the 3-layer wave palette, Daily Goal bar, `+1` button, reminder banner, collapsed icon, and nav dot.
 
 ### 3.5 Typography & Card Style
 - **Numeric Displays**: System rounded font with `.monospacedDigit()` to prevent horizontal jitter during countdowns/updates.
@@ -83,21 +92,23 @@ Configurable per module:
 | :--- | :--- |
 | **Dropzone** | Combined Shelf file staging & AirDrop drop zone. Reliable hover `NSTrackingArea` reveals the `×` remove button on staged tiles. No pulsing dot on minimized notch. |
 | **Clipboard** | Local history with List/Grid toggle, category filters (`All`, `Text`, `Link`, `Image`, `Doc`), one-click copy, and retention limit pruning. |
-| **Timers** | Native segmented picker (`Pomodoro` \| `Timer` \| `Stopwatch`) with symmetrical 4-row layout: top presets/reset, centered display (`.00` ms hidden until started on Timer/Stopwatch), state description, bottom action buttons. Custom inputs use matching `[ MMM ] : [ SS ]` boxes (`width: 78pt`, max 3-digit minutes). |
-| **Prayer Times** | Two-column layout: Left shows next prayer name, scheduled time, live `HH:mm:ss left` countdown, horizontal progress bar, and city/method; Right shows time-proportional curved solar arc (`Fajr → Isha`) with glowing sun/moon marker and 5-column daily schedule row. Colors follow `prayerGlowColor`. |
-| **Hydration** | Centered hero state (`NEXT REMINDER` and `Every Xm` pill in neutral white; `TIME TO DRINK` tinted with glow color; `DAILY GOAL REACHED` in green). Bottom Daily Goal bar and `+1` button tinted with `hydrationGlowColor`, plus `-` and reset controls. |
-| **Teleprompter** | Local script editor, subtle horizontal eye-line highlight near top center, Play/Pause (`Space`), manual nudge (`↑`/`↓`), scroll speed slider, font size (`A-`/`A+`), and floating always-on-top Pop Out window. |
-| **Mirror** | On-demand camera preview (never auto-starts on tab switch), horizontal flip toggle, and floating always-on-top Pop Out window. |
-| **Battery** | Bento layout: Left card with 24-segment radial `BatterySegmentedRingView` + centered percentage + `timeRemainingText` scaled to user's configured target thresholds; Right top full-width `POWER DRAW` smooth bezier **Line Gradient Chart** (dashed gridlines, vertical gradient fill, glowing endpoint dot, `Peak` / `Avg` footer); Right bottom `CYCLES` & `POWER` cards. Colors follow `< 5% → Red`, `<= Low Threshold → Low Glow`, `> Low Threshold → Full Glow`. |
+| **Timers** | Native segmented picker (`Focus` \| `Timer` \| `Stopwatch`) with symmetrical 4-row layout: top presets/reset, centered display (`.00` ms hidden until started on Timer/Stopwatch), state description, bottom action buttons. Custom inputs use matching `[ MMM ] : [ SS ]` boxes (`width: 78pt`, max 3-digit minutes). |
+| **Prayer Times** | Full-width header + smooth `sin²` bell curve with 5 column-aligned prayer dots, pulsing current-time marker (advancing past Isha toward Fajr), and inline prev→next progress bar. Colors follow `prayerGlowColor`. |
+| **Hydration** | **Deep Ocean Parallax** 3-layer slow wave canvas (`18s`/`24s`/`30s`, 30fps `.drawingGroup()`), spring-animated water level, segmented glowing capsule progress bar, adaptive hero ink, and hover/press button styles synced to `hydrationGlowColor`. |
+| **Teleprompter** | Multi-script manager persisted locally (`teleprompter_scripts.json`), pin/unpin, subtle eye-line highlight, Play/Pause (`Space`), reading lock (prevents accidental collapse while reading), manual nudge (`↑`/`↓`), WPM & font size controls, and centered floating always-on-top Pop Out window. |
+| **Mirror** | On-demand camera preview (never auto-starts on tab switch), horizontal flip, one-click photo capture with Scale Bounce + Flash animation, and centered floating always-on-top Pop Out window. |
+| **Caffeine** | Native `IOKit.pwr_mgt` Keep Awake utility aligned to Timers row 2 (empty row 1 spacer), quick presets (`15m`, `30m`, `1h`, `2h`, custom), default `30m`, and optional auto-disable on low battery. |
+| **Battery** | Bento layout focused purely on the Mac's battery: Left card with 24-segment radial `BatterySegmentedRingView` + centered percentage + `timeRemainingText` scaled to target thresholds; Right top full-width `POWER DRAW` smooth bezier **Line Gradient Chart** (`Peak` / `Avg` footer); Right bottom `CYCLES` & `POWER` cards. Colors follow `< 5% → Red`, `<= Low Threshold → Low Glow`, `> Low Threshold → Full Glow`. |
 
 ---
 
 ## 5. Preferences System
 
-- Standard normal-level window (`window.level = .normal`) — never forced always-on-top.
-- Sidebar order: `General`, `Menu Order`, then all 8 modules matching default notch order, and `About` pinned at the bottom.
-- Consistent native segmented pickers (`PreferencesSegmentedControl`) and aligned sliders (`Duration / Response` & `Hover Delay` share 10 steps; Teleprompter sliders share identical width and trailing value alignment).
-- Unified `Section("Notifications & Display")` always positioned at the **bottom** of modules that support alerts (`Timers`, `Prayer Times`, `Hydration`, `Battery`) with split `Notification Alert`, `Notification Sound`, `Show Glow on Reminder` (+ glow color preset dropdown), and `Show on Collapse`.
+- Standard normal-level window (`window.level = .normal`) always centered on `screen.visibleFrame` — never forced always-on-top.
+- Sidebar order: `General`, `Menu Order`, `Permissions`, all **9 modules** matching default notch order, and `About` pinned at the bottom.
+- **General** organized into 5 clear sections: `Startup`, `Appearance`, `Glow Effects`, `Interaction`, and `Animation`.
+- Module Preferences follow a consistent hierarchy: `Module` → core controls → `Alerts & Display` → `Glow Effects`.
+- **Launch at Login** uses the unified `PermissionCardView(kind: .loginItems)` card (moves to a compact row once granted).
 - Native macOS `.alert` dialogs (with `.destructive` and `.cancel` roles) for all destructive confirmations (`Quit Hello Notch`, `Clear Clipboard History`, `Reduce Clipboard History Limit`, `Clear Teleprompter Script`).
 - **About View**: App icon, version/build, Sparkle **Check for Updates...**, privacy summary, `Report Bug` / `GitHub` links, social links (`Got an idea for Hello Notch? Say hi to @bybangdamar` → TikTok, Instagram, YouTube), and `Quit Hello Notch` button.
 

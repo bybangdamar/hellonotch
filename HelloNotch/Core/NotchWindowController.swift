@@ -29,9 +29,11 @@ final class NotchWindowController {
 
     private var globalMonitors: [Any] = []
     private var localMonitors: [Any] = []
+    private var activeOnlyLocalMonitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var isScreenLocked = false
+    private var wasPointerNearTopBar = false
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -120,6 +122,11 @@ final class NotchWindowController {
             NSEvent.removeMonitor(monitor)
         }
         localMonitors.removeAll()
+
+        for monitor in activeOnlyLocalMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        activeOnlyLocalMonitors.removeAll()
 
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
@@ -239,6 +246,7 @@ final class NotchWindowController {
         if panel.ignoresMouseEvents == shouldAcceptMouse {
             panel.ignoresMouseEvents = !shouldAcceptMouse
         }
+        syncLocalEventMonitors(active: state.isExpanded || state.isPeeking || state.isDragHovering)
     }
 
     private static func effectiveExpandedSize(
@@ -305,6 +313,44 @@ final class NotchWindowController {
     }
 
     private func installEventMonitors() {
+        installGlobalEventMonitors()
+        installPersistentLocalMonitors()
+    }
+
+    private func installPersistentLocalMonitors() {
+        guard localMonitors.isEmpty else { return }
+
+        if let localMove = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handlePointerMoved()
+            }
+            return event
+        }) {
+            localMonitors.append(localMove)
+        }
+
+        if let localDrag = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged], handler: { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handlePointerDragged()
+            }
+            return event
+        }) {
+            localMonitors.append(localDrag)
+        }
+
+        if let localClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handleMouseDownOutsideCheck()
+            }
+            return event
+        }) {
+            localMonitors.append(localClick)
+        }
+    }
+
+    private func installGlobalEventMonitors() {
+        guard globalMonitors.isEmpty else { return }
+
         if let globalMove = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.handlePointerMoved()
@@ -336,48 +382,38 @@ final class NotchWindowController {
         }) {
             globalMonitors.append(globalClick)
         }
+    }
 
-        if let localMove = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handlePointerMoved()
-            }
-            return event
-        }) {
-            localMonitors.append(localMove)
+    private func removeGlobalEventMonitors() {
+        for monitor in globalMonitors {
+            NSEvent.removeMonitor(monitor)
         }
+        globalMonitors.removeAll()
+    }
 
-        if let localDrag = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged], handler: { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handlePointerDragged()
+    private func syncLocalEventMonitors(active: Bool) {
+        if active {
+            guard activeOnlyLocalMonitors.isEmpty else { return }
+            if let localScroll = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel], handler: { [weak self] event in
+                MainActor.assumeIsolated {
+                    self?.handleScrollWheel(event)
+                }
+                return event
+            }) {
+                activeOnlyLocalMonitors.append(localScroll)
             }
-            return event
-        }) {
-            localMonitors.append(localDrag)
-        }
 
-        if let localClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handleMouseDownOutsideCheck()
+            if let localKeyDown = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
+                guard let self else { return event }
+                return self.handleKeyDown(event) ? nil : event
+            }) {
+                activeOnlyLocalMonitors.append(localKeyDown)
             }
-            return event
-        }) {
-            localMonitors.append(localClick)
-        }
-
-        if let localScroll = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel], handler: { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handleScrollWheel(event)
+        } else if !activeOnlyLocalMonitors.isEmpty {
+            for monitor in activeOnlyLocalMonitors {
+                NSEvent.removeMonitor(monitor)
             }
-            return event
-        }) {
-            localMonitors.append(localScroll)
-        }
-
-        if let localKeyDown = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
-            guard let self else { return event }
-            return self.handleKeyDown(event) ? nil : event
-        }) {
-            localMonitors.append(localKeyDown)
+            activeOnlyLocalMonitors.removeAll()
         }
     }
 
@@ -481,6 +517,8 @@ final class NotchWindowController {
         guard !isScreenLocked else { return }
         isScreenLocked = true
         state.collapse()
+        removeGlobalEventMonitors()
+        syncLocalEventMonitors(active: false)
         state.cancelScheduledPeek()
         state.isPeeking = false
         state.isIntroPeeking = false
@@ -504,6 +542,7 @@ final class NotchWindowController {
     private func handleScreenUnlocked() {
         guard isScreenLocked else { return }
         isScreenLocked = false
+        installGlobalEventMonitors()
         updateMetricsAndFrame()
         updateFullscreenVisibility()
         panel.alphaValue = 1
@@ -520,7 +559,9 @@ final class NotchWindowController {
         let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
         let x = base.screenFrame.midX - hitSize.width / 2
         let y = base.screenFrame.maxY - topOffset - hitSize.height
-        return NSRect(x: x, y: y, width: hitSize.width, height: hitSize.height)
+        // Extend upward past screenFrame.maxY because NSRect.contains uses half-open (y < maxY)
+        // and fast cursor flicks clamp to screenFrame.maxY at the top bezel.
+        return NSRect(x: x, y: y, width: hitSize.width, height: hitSize.height + 8)
     }
 
     private func currentPeekingScreenRect() -> NSRect {
@@ -532,7 +573,7 @@ final class NotchWindowController {
         let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
         let x = base.screenFrame.midX - expandedW / 2
         let y = base.screenFrame.maxY - topOffset - peekHeight
-        return NSRect(x: x, y: y, width: expandedW, height: peekHeight)
+        return NSRect(x: x, y: y, width: expandedW, height: peekHeight + 8)
     }
 
     private func handlePointerMoved() {
@@ -575,12 +616,17 @@ final class NotchWindowController {
                 state.schedulePeekHide(delay: 0.14)
             }
         } else {
-            // Fast path: skip trigger rect calculation when cursor is far below the top bar.
+            // Fast path: a single float check avoids all rect/timer work when cursor is below the top bar,
+            // while never dropping fast mouse arrivals inside the notch.
             if mouseLocation.y < state.metrics.screenFrame.maxY - 80 {
-                state.cancelScheduledPeekShow()
-                state.cancelScheduledHoverExpand()
+                if wasPointerNearTopBar {
+                    wasPointerNearTopBar = false
+                    state.cancelScheduledPeekShow()
+                    state.cancelScheduledHoverExpand()
+                }
                 return
             }
+            wasPointerNearTopBar = true
             let triggerRect = currentCollapsedTriggerRect()
             if triggerRect.contains(mouseLocation) {
                 switch settings.openTrigger {
@@ -627,7 +673,9 @@ final class NotchWindowController {
         if prayerTimesStore.isReminderGlowActive && settings.enablePrayerTimes && settings.prayerShowNotchGlow {
             return .prayerTimes
         }
-        if settings.enableTimers && settings.timersShowNotchGlow && (timersStore.isBreakPromptDue || timersStore.isCountdownComplete) {
+        if settings.enableTimers && settings.timersShowNotchGlow && (
+            timersStore.isEyeRestDue || timersStore.isBreakPromptDue || timersStore.isCountdownComplete
+        ) {
             return .timers
         }
         if settings.enableBattery && settings.batteryShowNotchGlow && batteryManager.activeAlert != nil {

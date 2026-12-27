@@ -23,15 +23,18 @@ Whenever a build or release is explicitly requested in the prompt, follow the ma
 2. **Update documentation**:
    - Update `README.md` (version badge, new features, changes, and screenshots/banners if relevant).
    - Update `prd.md` (reflect newly implemented features, updated specs, or phase completion).
-3. **Build & Package DMG + ZIP**:
+3. **Build & Package DMG + ZIP (Apple Silicon `arm64` & Intel `x86_64`)**:
    ```bash
    zsh scripts/build_dmg.sh
    ```
-   - Builds Release (`-Osize`, stripped binary, Hardened Runtime), verifies code signature (`codesign --verify --deep --strict`), packages `ULFO` (`LZFSE`) `HelloNotch.dmg` and Sparkle-ready `HelloNotch.zip` (`ditto -c -k --sequesterRsrc --keepParent`), and generates SHA-256 checksums for both.
+   - Must support **both Apple Silicon (`arm64`) and Intel (`x86_64`)** Macs (e.g., Universal binary with `ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO`, or separate `arm64` and `x86_64` release artifacts).
+   - Builds Release (`-Osize`, stripped binary, Hardened Runtime), verifies architectures (`lipo -info`) and code signature (`codesign --verify --deep --strict`), packages `ULFO` (`LZFSE`) `HelloNotch.dmg` and Sparkle-ready `HelloNotch.zip` (`ditto -c -k --sequesterRsrc --keepParent`), and generates SHA-256 checksums for all outputs.
 4. **Verify output**:
-   - Confirm `~/Desktop/HelloNotch.dmg`, `~/Desktop/HelloNotch.dmg.sha256`, `~/Desktop/HelloNotch.zip`, and `~/Desktop/HelloNotch.zip.sha256` exist and report their checksums & file sizes.
-5. **Cleanup DerivedData & build cache**:
-   - Remove unused Hello Notch DerivedData folders (`~/Library/Developer/Xcode/DerivedData/HelloNotch-*`) and temporary release artifacts (`/tmp/HelloNotchRelease`, `/tmp/HelloNotch-rw.dmg`).
+   - Confirm `~/Desktop/HelloNotch.dmg`, `~/Desktop/HelloNotch.dmg.sha256`, `~/Desktop/HelloNotch.zip`, and `~/Desktop/HelloNotch.zip.sha256` exist (plus per-architecture variants if built separately).
+   - Verify binary architectures include both **`arm64`** and **`x86_64`**, and report their checksums & file sizes.
+5. **Cleanup temporary release artifacts**:
+   - Remove temporary release artifacts (`/tmp/HelloNotchRelease`, `/tmp/HelloNotch-rw.dmg`, `/tmp/HelloNotchDMG`).
+   - Do **not** delete `~/Library/Developer/Xcode/DerivedData/HelloNotch-*` so Xcode keeps the cached **Sparkle** Swift Package checkout (avoids `Missing package product 'Sparkle'` when reopening Xcode).
 6. **Sparkle 2 `appcast.xml` (when publishing to GitHub Releases)**:
    - Sign `~/Desktop/HelloNotch.zip` with Sparkle's `sign_update` (EdDSA private key) and update `appcast.xml` (`url`, `sparkle:edSignature`, `length`, `sparkle:version`, `sparkle:shortVersionString`, `pubDate`).
 7. **Release Metadata (draft for GitHub Release)**:

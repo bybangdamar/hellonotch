@@ -19,7 +19,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, compress staged files into a timestamped `.zip` archive with one click (`Zip`), press **`Space`** to preview with native **Quick Look** (`Esc` to close), configure per-module **Auto-Clean** (`Never`, `1h`, `24h`, `On Quit`), and hover to remove staged items.
 - **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), automatic **multi-file splitting** (each copied file becomes its own entry, filtering out non-`Image`/`Doc` files like `.mp4`/`.mp3`), per-module **Auto-Clean** (always preserves pinned items), automatic **JSON Prettify** on copy, offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), **fade + blur** staggered entrance animation, and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
-  - **Pomodoro** with Work/Break cycles, Work presets (`25m–60m` + custom `1–999m`), Break presets (`5m–20m` + custom), inline **Time to break** duration picker (`chair.lounge` orange accent), **Stop** control, and auto-return to Work mode after Break ends.
+  - **Focus** (formerly Pomodoro) with Work/Break cycles, Work presets (`25m–60m` + custom `1–999m`), Break presets (`5m–20m` + custom), inline **Time to break** duration picker (`chair.lounge` orange accent), **Stop** control, and auto-return to Work mode after Break ends.
   - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.
   - **Stopwatch** with low-CPU elapsed tracking, millisecond display (after start), scrollable laps, and compact one-click **Copy Laps** icon export.
 - **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**243 Kota/Kabupaten across 38 provinces**), manual coordinate fallback, full-width **smooth bell curve** (`sin²`) with 5 column-aligned prayer nodes, pulsing current-time marker (continues past Isha toward Fajr), inline prev→next progress bar, and live `HH:mm:ss` countdown. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
@@ -38,7 +38,8 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height. Clicking an active glow reminder opens its module directly; otherwise, reopening restores your **last active tab**.
 - **Appearance & Motion**: Choose from 3 **Notch Themes** (**`Obsidian Capsule`** floating pill, **`Stealth Micro`** 6px fillet, **`Cupertino Classic`** MacBook concave ears), `Dark Solid` / `Adaptive Glass` / **`Light`** skin modes (collapsed notch stays black), 5-step **`Notch Height`** slider (`-4px` to `+4px`), **Hello Intro** with immediate white pulsing glow (always shown first at launch) followed by a 3-second menu preview peek, **Lock Screen auto-hide** (slides cleanly upward out of view), 5 open animation presets, and smooth `Animatable` counting/reveal animations across modules.
 - **Background-Only Mode (`Show in Notch Bar`)**: Keep **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** running in the background while hiding their icons from the notch bar (with smooth 5-second glow highlight hide/show animations and live **Menu Order** preview).
-- **Timers Renamed to `Focus`**: Pomodoro wording updated to **Focus** across the UI, collapsed indicator, and Preferences.
+- **Timers Wording**: Pomodoro renamed to **Focus** across the UI, collapsed indicator, and Preferences.
+- **Custom Menu Bar Icon & Window Centering**: Uses the custom `MenuBarIcon` template (`assets/menubar.svg`), and Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always open centered on the active screen.
 - **Global Glow Animation & Auto-Dismiss**: Choose from 5 global glow animation styles (**`Pulse / Breathe`**, **`Orbit / Border Sweep`** with asymmetric rotating outer glow & contour stroke, **`Dual Ripple`**, **`Edge Wave / Shimmer`** sweeping right-to-left, and **`Static Glow`**) with a **5-second live preview** when changed in *Preferences → General*, **11 glow color presets** (including **`Tosca`**, **`Light`**, and **`Dark`**), and a unified global **Maximum Glow Time** (`1m–30m`).
 - **Native macOS UX & Permissions Hub**: Unified `Permissions` tab, compact inline module permission cards, pointer cursor across Preferences controls, native segmented pickers, and native macOS `.alert` confirmation dialogs.
 
@@ -87,10 +88,10 @@ cd /path/to/hellonotch
 zsh scripts/build_dmg.sh
 ```
 
-The script builds Hello Notch in **Release** mode (`-Osize`, binary stripping, **Hardened Runtime**), verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image using **`ULFO` (`LZFSE`)**, signs the `.dmg`, and generates a SHA-256 checksum:
+The script builds Hello Notch in **Release** mode (`-Osize`, binary stripping, **Hardened Runtime**), targets both **Apple Silicon (`arm64`)** and **Intel (`x86_64`)** Macs, verifies code signatures (`codesign --verify --deep --strict`), styles and compresses the disk image using **`ULFO` (`LZFSE`)**, creates the Sparkle-ready `.zip` archive, and generates SHA-256 checksums:
 
-- `~/Desktop/HelloNotch.dmg`
-- `~/Desktop/HelloNotch.dmg.sha256`
+- `~/Desktop/HelloNotch.dmg` & `~/Desktop/HelloNotch.dmg.sha256`
+- `~/Desktop/HelloNotch.zip` & `~/Desktop/HelloNotch.zip.sha256`
 
 > **Sparkle 2 Releases**: Before uploading a new release `.zip` to GitHub Releases, sign it with your EdDSA private key using Sparkle’s `sign_update` tool and update `appcast.xml` as usual.
 

@@ -6,21 +6,25 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.3</title>
+      <title>Version 1.0.2</title>
       <description><![CDATA[
         <ul>
-          <li>Fixed Sparkle 2 Install and Relaunch (updaterWillRelaunchApplication now permits clean relaunch while keeping Cmd+Q blocked).</li>
-          <li>Clipboard OCR button now automatically scans QR codes &amp; barcodes offline using Apple Vision before falling back to text OCR (URLs are saved as Links).</li>
-          <li>All extraction runs 100% locally with zero new permissions or dependencies.</li>
+          <li>Added Notch Shape Themes (Obsidian Capsule, Stealth Micro, Cupertino Classic) with 5-second live preview.</li>
+          <li>Replaced Compact/Spacious presets with a 5-step Notch Height slider (-4px to +4px).</li>
+          <li>Added Background-Only Mode (Show in Notch Bar) for Prayer Times, Hydration, Battery, and Clipboard with smooth hide/show glow animations and live Menu Order preview.</li>
+          <li>Renamed Pomodoro wording to Focus across UI, collapsed indicator, and Preferences.</li>
+          <li>Reorganized General &amp; module Preferences and unified Launch at Login with PermissionCardView.</li>
+          <li>Optimized CPU, RAM, and storage: removed Bluetooth battery polling, made Mirror CIContext lazy, debounced settings refreshes, cached post-Isha Prayer Times schedule, cleaned stale Dropzone/Clipboard files, and fixed jsonDetectionCache leak.</li>
+          <li>Added custom menu bar icon, always-centered Preferences/Pop Out windows, and smooth upward Lock Screen auto-hide.</li>
         </ul>
       ]]></description>
-      <pubDate>Thu, 24 Dec 2026 13:32:00 +0000</pubDate>
+      <pubDate>Sun, 27 Dec 2026 09:40:00 +0700</pubDate>
       <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
+      <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/1.0.3/HelloNotch.zip"
-        sparkle:edSignature="x5rQZ1pgC/DlFiTMgrYCq8e5p+53YaaB6Yth3A+mLA4Vs8huRisfflzgZg4n3CytrXKas3pWdi0cFJR3sHjfAQ=="
-        length="3733075"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.2/HelloNotch.zip"
+        sparkle:edSignature="6GvsTT1ZPvLX2HE/f6gHOSjlKX4evQ1/Aub80leetMjASaxLeVPHhJSiwryOXmii5b1uO4nbnDKfK9+V/lwrAw=="
+        length="4771261"
         type="application/octet-stream" />
     </item>
   </channel>

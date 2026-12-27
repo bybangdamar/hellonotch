@@ -2,6 +2,8 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+private let preferencesDisclosureAnimation: Animation = .spring(response: 0.28, dampingFraction: 0.90)
+
 struct DropzoneModulePreferencesView: View {
     @ObservedObject var settings: AppSettings
 
@@ -80,6 +82,7 @@ struct DropzoneModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableAirDrop)
     }
 }
 
@@ -199,6 +202,7 @@ struct ClipboardModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableClipboard)
     }
 
     private func handleClipboardLimitChange(_ newLimit: Int) {
@@ -233,6 +237,15 @@ struct TimersModulePreferencesView: View {
 
     private let focusOptions = [20, 25, 30, 45, 60]
     private let breakOptions = [3, 5, 10, 15, 20]
+    private let workStartHourOptions = [6, 7, 8, 9, 10]
+    private let workEndHourOptions = [16, 17, 18, 20, 22]
+    private let lunchStartMinuteOptions = [660, 690, 720, 750, 780] // 11:00 – 13:00 (30m step)
+    private let lunchEndMinuteOptions = [720, 750, 780, 810, 840]   // 12:00 – 14:00 (30m step)
+    private let eyeRestIntervalOptions = [15, 20, 30, 45, 60]
+    private let eyeRestDurationOptions = [10, 20, 30]
+    private let weekdayChips: [(id: Int, label: String)] = [
+        (2, "Mon"), (3, "Tue"), (4, "Wed"), (5, "Thu"), (6, "Fri"), (7, "Sat"), (1, "Sun")
+    ]
 
     var body: some View {
         Form {
@@ -272,6 +285,136 @@ struct TimersModulePreferencesView: View {
                     moduleHintText("Switch seamlessly between Focus, one-shot Timer, and Stopwatch modes inside the Timers tab.")
                 }
 
+                Section("Work Mode") {
+                    Toggle("Work Mode", isOn: $settings.workModeEnabled)
+                        .pointerOnHover()
+
+                    if settings.workModeEnabled {
+                        HStack {
+                            Text("Start Hour")
+                            Spacer()
+                            PreferencesSegmentedControl(
+                                options: workStartHourOptions,
+                                selection: settings.workModeStartHour,
+                                title: { String(format: "%02d:00", $0) }
+                            ) { settings.workModeStartHour = $0 }
+                        }
+
+                        HStack {
+                            Text("End Hour")
+                            Spacer()
+                            PreferencesSegmentedControl(
+                                options: workEndHourOptions,
+                                selection: settings.workModeEndHour,
+                                title: { String(format: "%02d:00", $0) }
+                            ) { settings.workModeEndHour = $0 }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Active Days")
+                            HStack(spacing: 5) {
+                                ForEach(weekdayChips, id: \.id) { day in
+                                    let isSelected = settings.workModeActiveDays.contains(day.id)
+                                    Button {
+                                        var updated = settings.workModeActiveDays
+                                        if isSelected {
+                                            updated.remove(day.id)
+                                        } else {
+                                            updated.insert(day.id)
+                                        }
+                                        settings.workModeActiveDays = updated
+                                    } label: {
+                                        Text(day.label)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 4)
+                                    }
+                                    .buttonStyle(HoverCapsuleButtonStyle(
+                                        normalBackground: isSelected ? Color.accentColor : Color.secondary.opacity(0.14),
+                                        hoverBackground: isSelected ? Color.accentColor.opacity(0.86) : Color.secondary.opacity(0.24),
+                                        normalForeground: isSelected ? .white : .primary.opacity(0.8),
+                                        hoverForeground: isSelected ? .white : .primary
+                                    ))
+                                    .pointerOnHover()
+                                }
+                            }
+                        }
+
+                        moduleHintText("Defines your scheduled active window for background reminders like Eye Rest.")
+                    }
+                }
+
+                if settings.workModeEnabled {
+                    Section("Lunch Break") {
+                        Toggle("Lunch Break", isOn: $settings.workModeLunchBreakEnabled)
+                            .pointerOnHover()
+
+                        if settings.workModeLunchBreakEnabled {
+                            HStack {
+                                Text("Start")
+                                Spacer()
+                                PreferencesSegmentedControl(
+                                    options: lunchStartMinuteOptions,
+                                    selection: settings.workModeLunchBreakStartMinutes,
+                                    title: formatMinutesHHMM
+                                ) { settings.workModeLunchBreakStartMinutes = $0 }
+                            }
+
+                            HStack {
+                                Text("End")
+                                Spacer()
+                                PreferencesSegmentedControl(
+                                    options: lunchEndMinuteOptions,
+                                    selection: settings.workModeLunchBreakEndMinutes,
+                                    title: formatMinutesHHMM
+                                ) { settings.workModeLunchBreakEndMinutes = $0 }
+                            }
+
+                            let diffMinutes = settings.workModeLunchBreakEndMinutes - settings.workModeLunchBreakStartMinutes
+                            if diffMinutes > 0 {
+                                moduleHintText("Duration: \(formatDurationMinutes(diffMinutes)) — pauses Eye Rest reminders during your lunch break and resumes afterward.")
+                            } else {
+                                Text("End time must be later than Start time for Lunch Break to pause Eye Rest.")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                }
+
+                Section("Eye Rest") {
+                    Toggle("Eye Rest", isOn: $settings.eyeRestEnabled)
+                        .pointerOnHover()
+
+                    if settings.eyeRestEnabled && !settings.workModeEnabled {
+                        Text("Turn on Work Mode to start scheduled reminders.")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.orange)
+                    }
+
+                    if settings.eyeRestEnabled {
+                        HStack {
+                            Text("Interval")
+                            Spacer()
+                            PreferencesSegmentedControl(
+                                options: eyeRestIntervalOptions,
+                                selection: settings.eyeRestIntervalMinutes,
+                                title: { "\($0)m" }
+                            ) { settings.eyeRestIntervalMinutes = $0 }
+                        }
+
+                        HStack {
+                            Text("Rest Duration")
+                            Spacer()
+                            PreferencesSegmentedControl(
+                                options: eyeRestDurationOptions,
+                                selection: settings.eyeRestDurationSeconds,
+                                title: { "\($0)s" }
+                            ) { settings.eyeRestDurationSeconds = $0 }
+                        }
+                    }
+                }
+
                 Section("Alerts & Display") {
                     Toggle("Notification Alert", isOn: $settings.timersNotificationAlert)
                         .pointerOnHover()
@@ -289,6 +432,9 @@ struct TimersModulePreferencesView: View {
                         glowColorPicker("Focus Glow", selection: $settings.timersPomodoroGlowColor)
                         glowColorPicker("Timer Glow", selection: $settings.timersCountdownGlowColor)
                         glowColorPicker("Stopwatch Glow", selection: $settings.timersStopwatchGlowColor)
+                        if settings.eyeRestEnabled {
+                            glowColorPicker("Eye Rest Glow", selection: $settings.eyeRestGlowColor)
+                        }
                     }
                 }
             }
@@ -301,6 +447,27 @@ struct TimersModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableTimers)
+        .animation(preferencesDisclosureAnimation, value: settings.workModeEnabled)
+        .animation(preferencesDisclosureAnimation, value: settings.workModeLunchBreakEnabled)
+        .animation(preferencesDisclosureAnimation, value: settings.eyeRestEnabled)
+        .animation(preferencesDisclosureAnimation, value: settings.timersShowNotchGlow)
+    }
+
+    private func formatMinutesHHMM(_ totalMinutes: Int) -> String {
+        let clamped = max(0, totalMinutes)
+        return String(format: "%02d:%02d", clamped / 60, clamped % 60)
+    }
+
+    private func formatDurationMinutes(_ totalMinutes: Int) -> String {
+        let hours = totalMinutes / 60
+        let mins = totalMinutes % 60
+        if hours > 0 && mins > 0 {
+            return "\(hours)h \(mins)m"
+        } else if hours > 0 {
+            return "\(hours)h"
+        }
+        return "\(mins)m"
     }
 }
 
@@ -350,6 +517,7 @@ struct MirrorModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableMirror)
     }
 }
 
@@ -456,6 +624,8 @@ struct HydrationModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableHydration)
+        .animation(preferencesDisclosureAnimation, value: settings.hydrationShowNotchGlow)
     }
 }
 
@@ -555,6 +725,7 @@ struct TeleprompterModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableTeleprompter)
     }
 }
 
@@ -722,6 +893,10 @@ struct PrayerTimesModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enablePrayerTimes)
+        .animation(preferencesDisclosureAnimation, value: settings.prayerUseCustomCoordinates)
+        .animation(preferencesDisclosureAnimation, value: settings.prayerShowCollapsedIndicator)
+        .animation(preferencesDisclosureAnimation, value: settings.prayerShowNotchGlow)
         .onAppear {
             latitudeText = String(format: "%.4f", settings.prayerCustomLatitude)
             longitudeText = String(format: "%.4f", settings.prayerCustomLongitude)
@@ -1207,6 +1382,10 @@ struct BatteryModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableBattery)
+        .animation(preferencesDisclosureAnimation, value: settings.batteryLowAlertEnabled)
+        .animation(preferencesDisclosureAnimation, value: settings.batteryFullAlertEnabled)
+        .animation(preferencesDisclosureAnimation, value: settings.batteryShowNotchGlow)
     }
 }
 
@@ -1328,5 +1507,7 @@ struct CaffeineModulePreferencesView: View {
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.enableCaffeine)
+        .animation(preferencesDisclosureAnimation, value: settings.caffeineShowNotchGlow)
     }
 }

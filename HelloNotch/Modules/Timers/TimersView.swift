@@ -103,7 +103,16 @@ struct TimersView: View {
             .tint(activeModeGlow)
             .fixedSize()
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 6)
+
+            if store.mode == .pomodoro && settings.workModeEnabled && store.isWithinWorkModeNow {
+                HStack(spacing: 5) {
+                    workModeHeaderBadge
+                    if settings.eyeRestEnabled {
+                        eyeRestHeaderBadge
+                    }
+                }
+            }
 
             topResetButton {
                 switch store.mode {
@@ -141,7 +150,9 @@ struct TimersView: View {
 
     private var pomodoroContent: some View {
         Group {
-            if store.isBreakPromptDue {
+            if store.isEyeRestDue {
+                eyeRestBannerView
+            } else if store.isBreakPromptDue {
                 let breakChoice = selectedBreakPromptMinutes ?? settings.timersBreakMinutes
                 let breakTint = Color.orange
                 let isCustomBreak = isEditingBreakPromptCustom || !TimersStore.breakPresetMinutes.contains(breakChoice)
@@ -474,7 +485,7 @@ struct TimersView: View {
                                 store.toggleBreakMode()
                             }
                         } label: {
-                            Label(store.isBreakMode ? "Break" : "Work", systemImage: store.isBreakMode ? "chair.lounge.fill" : "flame.fill")
+                            Label(store.isBreakMode ? "Break" : "Focus", systemImage: store.isBreakMode ? "chair.lounge.fill" : "flame.fill")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 5.5)
@@ -495,6 +506,123 @@ struct TimersView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }
+    }
+
+    private var eyeRestBannerView: some View {
+        let tint = settings.eyeRestGlowColor.color
+        return VStack(spacing: 8) {
+            Spacer(minLength: 0)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(tint.opacity(0.16))
+                    .frame(width: 34, height: 34)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(tint.opacity(0.32), lineWidth: 0.75)
+                    )
+                Image(systemName: "eye.fill")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(tint)
+            }
+
+            Text("Look 20 ft away")
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+
+            Text(store.formattedEyeRestCountdown)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        store.completeEyeRest()
+                    }
+                } label: {
+                    Text("Done")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 5.5)
+                }
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: tint,
+                    hoverBackground: tint.opacity(0.86),
+                    normalForeground: contrastForeground(on: tint),
+                    hoverForeground: contrastForeground(on: tint)
+                ))
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        store.skipEyeRest()
+                    }
+                } label: {
+                    Text("Skip (+\(settings.eyeRestIntervalMinutes)m)")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5.5)
+                }
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: Color.primary.opacity(0.10),
+                    hoverBackground: Color.primary.opacity(0.20),
+                    normalForeground: .primary.opacity(0.85),
+                    hoverForeground: .primary
+                ))
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var workModeHeaderBadge: some View {
+        let isInWork = store.isWithinWorkModeNow
+        let isLunch = store.isOnLunchBreakNow
+        let tint: Color = isLunch ? .orange : pomodoroGlow
+        let isActive = isInWork && !isLunch
+        let label: String = {
+            if !isInWork { return "Off Hours" }
+            if isLunch { return "Lunch Break" }
+            return "Work"
+        }()
+
+        return Text(label)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle((isActive || isLunch) ? Color.primary.opacity(0.86) : Color.primary.opacity(0.48))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(
+                Capsule()
+                    .fill((isActive || isLunch) ? tint.opacity(0.14) : Color.primary.opacity(0.07))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder((isActive || isLunch) ? tint.opacity(0.28) : Color.primary.opacity(0.09), lineWidth: 0.5)
+            )
+    }
+
+    private var eyeRestHeaderBadge: some View {
+        let isLunch = store.isOnLunchBreakNow
+        let isPaused = !store.isWithinWorkModeNow || isLunch || store.isEyeRestPausedForBreak
+        let tint = pomodoroGlow
+        let text = isPaused ? "Eye Rest Paused" : "Eye Rest"
+
+        return Text(text)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(isPaused ? Color.primary.opacity(0.48) : Color.primary.opacity(0.86))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(
+                Capsule()
+                    .fill(isPaused ? Color.primary.opacity(0.07) : tint.opacity(0.14))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(isPaused ? Color.primary.opacity(0.09) : tint.opacity(0.28), lineWidth: 0.5)
+            )
     }
 
     private var pomodoroDescription: String {

@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchWindowController: NotchWindowController?
     private var statusItem: NSStatusItem?
     private var preferencesWindow: NSWindow?
+    private var preferencesCloseObserver: NSObjectProtocol?
     private var menuBarObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -110,6 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let menuBarObserver {
             NotificationCenter.default.removeObserver(menuBarObserver)
         }
+        if let preferencesCloseObserver {
+            NotificationCenter.default.removeObserver(preferencesCloseObserver)
+        }
         mirrorCameraManager.forceStop()
         shelfStore.performQuitCleanup()
         clipboardStore.performQuitCleanup()
@@ -135,11 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusBarItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Hello Notch")
+            let image = NSImage(named: "MenuBarIcon")
             image?.isTemplate = true
+            image?.size = NSSize(width: 22, height: 16)
             button.image = image
             button.toolTip = "Hello Notch"
         }
@@ -197,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let window = preferencesWindow {
             window.level = .normal
+            centerWindowOnActiveScreen(window)
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             return
@@ -216,11 +222,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.level = .normal
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.isReleasedWhenClosed = false
-        window.center()
+        centerWindowOnActiveScreen(window)
+
+        if let existingObserver = preferencesCloseObserver {
+            NotificationCenter.default.removeObserver(existingObserver)
+            preferencesCloseObserver = nil
+        }
+        preferencesCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let observer = self.preferencesCloseObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    self.preferencesCloseObserver = nil
+                }
+                self.preferencesWindow?.contentViewController = nil
+                self.preferencesWindow = nil
+            }
+        }
 
         self.preferencesWindow = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    private func centerWindowOnActiveScreen(_ window: NSWindow) {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else {
+            window.center()
+            return
+        }
+        let visible = screen.visibleFrame
+        let size = window.frame.size
+        let origin = NSPoint(
+            x: visible.midX - size.width / 2,
+            y: visible.midY - size.height / 2
+        )
+        window.setFrameOrigin(origin)
     }
 
     @objc private func quitApp() {
