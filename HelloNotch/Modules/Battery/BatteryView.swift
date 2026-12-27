@@ -7,13 +7,14 @@ struct BatteryView: View {
     @State private var revealProgress: CGFloat = 0
 
     private var adaptiveColor: Color {
+        let isDarkSurface = settings.skinMode != .light
         if manager.percentage < 5 {
             return .red
         }
         if manager.percentage <= settings.batteryLowAlertThreshold {
-            return settings.batteryLowGlowColor.color
+            return settings.batteryLowGlowColor.palette(darkSurface: isDarkSurface).accent
         }
-        return settings.batteryFullGlowColor.color
+        return settings.batteryFullGlowColor.palette(darkSurface: isDarkSurface).accent
     }
 
     private var targetBadgeText: String? {

@@ -15,6 +15,7 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
     case battery
     case caffeine
     case permissions
+    case license
     case about
 
     static let moduleSections: [PreferencesSection] = [
@@ -49,8 +50,43 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "Caffeine"
         case .permissions:
             return "Permissions"
+        case .license:
+            return "License"
         case .about:
             return "About"
+        }
+    }
+
+    var sidebarSystemImage: String {
+        switch self {
+        case .general:
+            return "gearshape"
+        case .modules:
+            return "arrow.left.arrow.right"
+        case .dropzone:
+            return "square.and.arrow.down"
+        case .clipboard:
+            return "doc.on.doc"
+        case .timers:
+            return "timer"
+        case .hydration:
+            return "drop"
+        case .mirror:
+            return "camera"
+        case .teleprompter:
+            return "list.bullet"
+        case .prayerTimes:
+            return "moon.stars"
+        case .battery:
+            return "battery.100percent"
+        case .caffeine:
+            return "cup.and.saucer"
+        case .permissions:
+            return "shield"
+        case .license:
+            return "doc.text"
+        case .about:
+            return "info.circle"
         }
     }
 
@@ -80,6 +116,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "cup.and.saucer.fill"
         case .permissions:
             return "lock.shield.fill"
+        case .license:
+            return "doc.text.fill"
         case .about:
             return "info.circle.fill"
         }
@@ -111,6 +149,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "Keep your Mac awake with native power assertions"
         case .permissions:
             return "Review and grant macOS permissions used by Hello Notch"
+        case .license:
+            return "Open-source licenses and third-party software notices"
         case .about:
             return "Version info, updates, and feedback"
         }
@@ -142,6 +182,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return .orange
         case .permissions:
             return .blue
+        case .license:
+            return .secondary
         case .about:
             return .secondary
         }
@@ -155,6 +197,7 @@ struct PreferencesView: View {
     @ObservedObject var prayerTimesStore: PrayerTimesStore
     @ObservedObject var updaterController: UpdaterController
     @State private var selectedSection: PreferencesSection = .general
+    @Namespace private var sidebarNamespace
 
     var body: some View {
         HStack(spacing: 0) {
@@ -165,97 +208,97 @@ struct PreferencesView: View {
         .frame(width: 720, height: 580)
     }
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            SidebarRowButton(
-                section: .general,
-                isSelected: selectedSection == .general,
-                accentColor: settings.accentColor.color,
-                isDisabledModule: false
-            ) {
-                select(.general)
-            }
+    private func sidebarSectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .bold))
+            .tracking(0.8)
+            .foregroundStyle(.secondary.opacity(0.85))
+            .padding(.horizontal, 18)
             .padding(.top, 12)
+            .padding(.bottom, 4)
+    }
 
-            SidebarRowButton(
-                section: .modules,
-                isSelected: selectedSection == .modules,
-                accentColor: settings.accentColor.color,
-                isDisabledModule: false
-            ) {
-                select(.modules)
-            }
+    private var sidebar: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                sidebarSectionHeader("CORE")
+                    .padding(.top, 6)
 
-            Text("MODULES")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
-                .padding(.bottom, 2)
+                SidebarRowButton(
+                    section: .general,
+                    isSelected: selectedSection == .general,
+                    isDisabledModule: false,
+                    namespace: sidebarNamespace
+                ) {
+                    select(.general)
+                }
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(PreferencesSection.moduleSections) { section in
-                        SidebarRowButton(
-                            section: section,
-                            isSelected: selectedSection == section,
-                            accentColor: settings.accentColor.color,
-                            isDisabledModule: isModuleDisabled(section)
-                        ) {
-                            select(section)
-                        }
+                SidebarRowButton(
+                    section: .modules,
+                    isSelected: selectedSection == .modules,
+                    isDisabledModule: false,
+                    namespace: sidebarNamespace
+                ) {
+                    select(.modules)
+                }
+
+                sidebarSectionHeader("MODULES")
+
+                ForEach(PreferencesSection.moduleSections) { section in
+                    SidebarRowButton(
+                        section: section,
+                        isSelected: selectedSection == section,
+                        isDisabledModule: isModuleDisabled(section),
+                        namespace: sidebarNamespace
+                    ) {
+                        select(section)
                     }
                 }
-            }
 
-            Divider()
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                sidebarSectionHeader("SYSTEM")
 
-            SidebarRowButton(
-                section: .permissions,
-                isSelected: selectedSection == .permissions,
-                accentColor: settings.accentColor.color,
-                isDisabledModule: false
-            ) {
-                select(.permissions)
-            }
+                SidebarRowButton(
+                    section: .permissions,
+                    isSelected: selectedSection == .permissions,
+                    isDisabledModule: false,
+                    namespace: sidebarNamespace
+                ) {
+                    select(.permissions)
+                }
 
-            SidebarRowButton(
-                section: .about,
-                isSelected: selectedSection == .about,
-                accentColor: settings.accentColor.color,
-                isDisabledModule: false
-            ) {
-                select(.about)
+                SidebarRowButton(
+                    section: .license,
+                    isSelected: selectedSection == .license,
+                    isDisabledModule: false,
+                    namespace: sidebarNamespace
+                ) {
+                    select(.license)
+                }
+
+                SidebarRowButton(
+                    section: .about,
+                    isSelected: selectedSection == .about,
+                    isDisabledModule: false,
+                    namespace: sidebarNamespace
+                ) {
+                    select(.about)
+                }
             }
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
         }
-        .padding(.horizontal, 10)
         .frame(width: 204)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.65))
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.72))
     }
 
     private var detailPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: selectedSection.systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(selectedSection.iconColor)
-                    )
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(selectedSection.title)
-                        .font(.system(size: 17, weight: .semibold))
-                    Text(selectedSection.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selectedSection.title)
+                    .font(.system(size: 17, weight: .semibold))
+                Text(selectedSection.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
@@ -289,6 +332,8 @@ struct PreferencesView: View {
                     CaffeineModulePreferencesView(settings: settings)
                 case .permissions:
                     PermissionsPreferencesView()
+                case .license:
+                    LicensePreferencesView()
                 case .about:
                     AboutPreferencesView(updaterController: updaterController)
                 }
@@ -334,42 +379,76 @@ struct PreferencesView: View {
 private struct SidebarRowButton: View {
     let section: PreferencesSection
     let isSelected: Bool
-    let accentColor: Color
     let isDisabledModule: Bool
+    let namespace: Namespace.ID
     let action: () -> Void
 
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var macOSPrimaryBlue: Color {
+        Color(red: 0.039, green: 0.518, blue: 1.0)
+    }
+
+    private var activeTint: Color {
+        colorScheme == .dark
+            ? Color(red: 0.23, green: 0.62, blue: 1.0)
+            : Color(red: 0.0, green: 0.42, blue: 0.85)
+    }
+
+    private var rowBackground: Color {
+        if isSelected {
+            return macOSPrimaryBlue.opacity(colorScheme == .dark ? 0.18 : 0.12)
+        }
+        if isHovered {
+            return Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.05)
+        }
+        return .clear
+    }
+
+    private var foregroundColor: Color {
+        if isSelected {
+            return activeTint
+        }
+        if isHovered {
+            return .primary
+        }
+        return .primary.opacity(0.76)
+    }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: section.systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(isSelected ? Color.white.opacity(0.24) : section.iconColor.opacity(isDisabledModule ? 0.35 : 0.9))
-                    )
+            HStack(spacing: 11) {
+                Image(systemName: section.sidebarSystemImage)
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                    .frame(width: 18, height: 18, alignment: .center)
 
                 Text(section.title)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? .white : (isDisabledModule ? .secondary : .primary))
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .lineLimit(1)
 
                 Spacer()
 
                 if isDisabledModule {
                     Text("Off")
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
+                        .foregroundStyle(isSelected ? activeTint.opacity(0.85) : .secondary.opacity(0.75))
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected ? accentColor : (isHovered ? Color.primary.opacity(0.08) : Color.clear))
-            )
+            .foregroundStyle(foregroundColor)
+            .padding(.leading, 18)
+            .padding(.trailing, 14)
+            .padding(.vertical, 7.5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(rowBackground)
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(macOSPrimaryBlue)
+                        .frame(width: 3)
+                        .matchedGeometryEffect(id: "sidebarAccentBar", in: namespace)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

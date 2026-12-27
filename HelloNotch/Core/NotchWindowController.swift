@@ -335,6 +335,12 @@ final class NotchWindowController {
             }
             .store(in: &cancellables)
 
+        state.onWillRequireFullPanel = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.ensureFullPanelFrame()
+            }
+        }
+
         state.onCollapsedHitSizeChanged = { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -453,7 +459,8 @@ final class NotchWindowController {
             expandedSize: effectiveExpandedSize(for: state.metrics)
         )
         if panel.frame != fullFrame {
-            panel.setFrame(fullFrame, display: false)
+            panel.setFrame(fullFrame, display: true)
+            panel.contentView?.layoutSubtreeIfNeeded()
         }
     }
 

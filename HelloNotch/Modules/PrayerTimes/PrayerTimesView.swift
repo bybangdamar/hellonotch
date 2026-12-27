@@ -147,7 +147,7 @@ struct PrayerTimesView: View {
     }
 
     private var accentGlowColor: Color {
-        settings.prayerGlowColor.color
+        settings.prayerGlowColor.palette(darkSurface: settings.skinMode != .light).accent
     }
 
     var body: some View {

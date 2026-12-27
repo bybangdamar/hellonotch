@@ -84,11 +84,15 @@ struct NotchShellView: View {
 
     private var activeCollapsedStatus: CollapsedStatusInfo? {
         let whiteText = Color.white.opacity(0.95)
+        // Minimized notch is always pure black to blend with the physical bezel.
+        func collapsedIconColor(_ preset: GlowColorPreset) -> Color {
+            preset.palette(darkSurface: true).accent
+        }
 
         if isHydrationGlowActive {
             return CollapsedStatusInfo(
                 icon: "drop.fill",
-                iconColor: settings.hydrationGlowColor.color,
+                iconColor: collapsedIconColor(settings.hydrationGlowColor),
                 label: "Drink",
                 value: "Drink Up",
                 valueColor: whiteText
@@ -97,7 +101,7 @@ struct NotchShellView: View {
         if isPrayerGlowActive {
             return CollapsedStatusInfo(
                 icon: "moon.stars.fill",
-                iconColor: settings.prayerGlowColor.color,
+                iconColor: collapsedIconColor(settings.prayerGlowColor),
                 label: "Shalat",
                 value: "Prayer Time",
                 valueColor: whiteText
@@ -106,7 +110,7 @@ struct NotchShellView: View {
         if settings.enableTimers && timersStore.isEyeRestDue {
             return CollapsedStatusInfo(
                 icon: "eye.fill",
-                iconColor: settings.eyeRestGlowColor.color,
+                iconColor: collapsedIconColor(settings.eyeRestGlowColor),
                 label: "Eye Rest",
                 value: timersStore.formattedEyeRestCountdown,
                 valueColor: whiteText
@@ -125,7 +129,7 @@ struct NotchShellView: View {
             if timersStore.isCountdownComplete {
                 return CollapsedStatusInfo(
                     icon: "timer",
-                    iconColor: settings.timersCountdownGlowColor.color,
+                    iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
                     label: "Timer",
                     value: "Time's Up",
                     valueColor: whiteText
@@ -134,7 +138,7 @@ struct NotchShellView: View {
             if timersStore.isRunning {
                 return CollapsedStatusInfo(
                     icon: timersStore.isBreakMode ? "chair.lounge.fill" : "timer",
-                    iconColor: timersStore.isBreakMode ? .orange : settings.timersPomodoroGlowColor.color,
+                    iconColor: timersStore.isBreakMode ? .orange : collapsedIconColor(settings.timersPomodoroGlowColor),
                     label: timersStore.isBreakMode ? "Break" : "Focus",
                     value: timersStore.formattedRemaining,
                     valueColor: whiteText
@@ -143,7 +147,7 @@ struct NotchShellView: View {
             if timersStore.isCountdownRunning {
                 return CollapsedStatusInfo(
                     icon: "timer",
-                    iconColor: settings.timersCountdownGlowColor.color,
+                    iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
                     label: "Timer",
                     value: timersStore.formattedCountdownRemaining,
                     valueColor: whiteText
@@ -152,7 +156,7 @@ struct NotchShellView: View {
             if timersStore.isStopwatchRunning {
                 return CollapsedStatusInfo(
                     icon: "stopwatch.fill",
-                    iconColor: settings.timersStopwatchGlowColor.color,
+                    iconColor: collapsedIconColor(settings.timersStopwatchGlowColor),
                     label: "Stopwatch",
                     value: TimersStore.formatMMSS(timersStore.stopwatchElapsed),
                     valueColor: whiteText
@@ -172,9 +176,9 @@ struct NotchShellView: View {
             if batteryManager.percentage < 5 {
                 color = .red
             } else if isBatteryLow {
-                color = settings.batteryLowGlowColor.color
+                color = collapsedIconColor(settings.batteryLowGlowColor)
             } else {
-                color = settings.batteryFullGlowColor.color
+                color = collapsedIconColor(settings.batteryFullGlowColor)
             }
             let icon = batteryManager.isCharging ? "battery.100percent.bolt" : (isBatteryLow ? "battery.25" : "battery.100percent")
             let valueText: String
@@ -198,7 +202,7 @@ struct NotchShellView: View {
            caffeineManager.isComplete {
             return CollapsedStatusInfo(
                 icon: "cup.and.saucer.fill",
-                iconColor: settings.caffeineGlowColor.color,
+                iconColor: collapsedIconColor(settings.caffeineGlowColor),
                 label: "Awake",
                 value: "Awake Ended",
                 valueColor: whiteText
@@ -209,7 +213,7 @@ struct NotchShellView: View {
            caffeineManager.isActive {
             return CollapsedStatusInfo(
                 icon: "cup.and.saucer.fill",
-                iconColor: settings.caffeineGlowColor.color,
+                iconColor: collapsedIconColor(settings.caffeineGlowColor),
                 label: "Awake",
                 value: caffeineManager.formattedCountdown(),
                 valueColor: whiteText
@@ -224,7 +228,7 @@ struct NotchShellView: View {
                 : next.formattedTime
             return CollapsedStatusInfo(
                 icon: "moon.stars.fill",
-                iconColor: settings.prayerGlowColor.color,
+                iconColor: collapsedIconColor(settings.prayerGlowColor),
                 label: next.prayer.title,
                 value: value,
                 valueColor: .white.opacity(0.95)
@@ -757,9 +761,9 @@ struct NotchShellView: View {
         if let timerMode {
             timersStore.mode = timerMode
         }
-        withAnimation(settings.notchAnimationStyle.animation(duration: settings.notchAnimationDuration)) {
-            state.expand(module: module)
-        }
+        // Call `state.expand` without an explicit `withAnimation` wrapper so it uses the exact same
+        // declarative top-down `shellPhase` animation path as hovering (no double-transaction lift glitch).
+        state.expand(module: module)
 
         if wasExpanded {
             state.scheduleHoverCollapse(delay: 5.0)
@@ -1261,7 +1265,9 @@ struct NotchShellView: View {
         let isHighlighted = highlightedBarModule == module
         let isAnimatingOut = isHidingTempModule && tempVisibleBarModule == module
         let isAnimatingIn = isEnteringShowingModule && showingBarModule == module
-        let highlightColor = glowColor(for: module)
+        let isDarkSurface = settings.skinMode != .light
+        let rawHighlightColor = glowColor(for: module)
+        let highlightColor = readableAccent(for: rawHighlightColor, darkSurface: isDarkSurface)
 
         return Button {
             if state.isExpanded {
@@ -1278,7 +1284,7 @@ struct NotchShellView: View {
 
                 if let dotColor = statusDotColor(for: module) {
                     Circle()
-                        .fill(dotColor)
+                        .fill(readableAccent(for: dotColor, darkSurface: isDarkSurface))
                         .frame(width: 4.5, height: 4.5)
                 }
             }

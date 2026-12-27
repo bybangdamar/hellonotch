@@ -28,16 +28,21 @@ struct NotchAlertBanner: View {
     }
 
     @State private var isPulsing = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isDarkSurface = colorScheme == .dark
+        let palette = NotchAccentPalette.resolve(tint: tint, darkSurface: isDarkSurface)
+        let accentTint = palette.accent
+
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(tint)
+                .foregroundStyle(accentTint)
                 .frame(width: 26, height: 26)
                 .background(
                     Circle()
-                        .fill(tint.opacity(0.18))
+                        .fill(accentTint.opacity(0.18))
                 )
 
             VStack(alignment: .leading, spacing: 1) {
@@ -60,12 +65,16 @@ struct NotchAlertBanner: View {
                             .font(.system(size: 11, weight: .semibold))
                             .padding(.horizontal, 11)
                             .padding(.vertical, 4)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(palette.buttonBorder, lineWidth: palette.buttonBorder == .clear ? 0 : 0.75)
+                            )
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: tint.opacity(0.92),
-                        hoverBackground: tint,
-                        normalForeground: .white,
-                        hoverForeground: .white
+                        normalBackground: palette.buttonFill.opacity(0.92),
+                        hoverBackground: palette.buttonFill,
+                        normalForeground: palette.buttonForeground,
+                        hoverForeground: palette.buttonForeground
                     ))
                 }
 
@@ -110,19 +119,24 @@ struct NotchCompletionView: View {
     let subtitleHighlight: String
     let subtitleSuffix: String
     let primaryTitle: String
-    var primaryForeground: Color = .white
+    var primaryForeground: Color? = nil
     let primaryAction: () -> Void
     let dismissAction: () -> Void
 
     @State private var isPulsing = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isDarkSurface = colorScheme == .dark
+        let palette = NotchAccentPalette.resolve(tint: tint, darkSurface: isDarkSurface)
+        let accentTint = palette.accent
+
         ZStack {
             // Ambient radial spotlight glow matching module's glow preset
             RadialGradient(
                 gradient: Gradient(colors: [
-                    tint.opacity(isPulsing ? 0.28 : 0.18),
-                    tint.opacity(isPulsing ? 0.10 : 0.05),
+                    palette.ambient.opacity(isPulsing ? 0.26 : 0.16),
+                    palette.ambient.opacity(isPulsing ? 0.09 : 0.04),
                     Color.clear
                 ]),
                 center: .center,
@@ -135,17 +149,17 @@ struct NotchCompletionView: View {
                 // Squircle icon badge
                 ZStack {
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(tint.opacity(0.16))
+                        .fill(accentTint.opacity(0.16))
                         .overlay(
                             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .strokeBorder(tint.opacity(0.42), lineWidth: 1)
+                                .strokeBorder(accentTint.opacity(0.45), lineWidth: 1)
                         )
                     Image(systemName: icon)
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(accentTint)
                 }
                 .frame(width: 44, height: 44)
-                .shadow(color: tint.opacity(isPulsing ? 0.45 : 0.18), radius: isPulsing ? 12 : 6)
+                .shadow(color: palette.ambient.opacity(isPulsing ? 0.45 : 0.18), radius: isPulsing ? 12 : 6)
 
                 VStack(spacing: 4) {
                     Text(title)
@@ -156,7 +170,7 @@ struct NotchCompletionView: View {
                         Text(subtitlePrefix)
                             .foregroundColor(.primary.opacity(0.58))
                         + Text(subtitleHighlight)
-                            .foregroundColor(tint)
+                            .foregroundColor(accentTint)
                             .fontWeight(.bold)
                         + Text(subtitleSuffix)
                             .foregroundColor(.primary.opacity(0.58))
@@ -166,17 +180,22 @@ struct NotchCompletionView: View {
                 }
 
                 HStack(spacing: 10) {
+                    let resolvedPrimaryForeground = primaryForeground ?? palette.buttonForeground
                     Button(action: primaryAction) {
                         Text(primaryTitle)
                             .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 20)
                             .padding(.vertical, 7)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(palette.buttonBorder, lineWidth: palette.buttonBorder == .clear ? 0 : 0.75)
+                            )
                     }
                     .buttonStyle(HoverCapsuleButtonStyle(
-                        normalBackground: tint.opacity(0.95),
-                        hoverBackground: tint,
-                        normalForeground: primaryForeground,
-                        hoverForeground: primaryForeground
+                        normalBackground: palette.buttonFill.opacity(0.95),
+                        hoverBackground: palette.buttonFill,
+                        normalForeground: resolvedPrimaryForeground,
+                        hoverForeground: resolvedPrimaryForeground
                     ))
 
                     Button(action: dismissAction) {

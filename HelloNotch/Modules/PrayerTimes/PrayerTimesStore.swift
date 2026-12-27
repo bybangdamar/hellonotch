@@ -349,7 +349,7 @@ final class PrayerTimesStore: ObservableObject {
 
     private func sendNotification(for entry: PrayerEntry, offsetMinutes: Int) {
         if settings.prayerNotificationSound {
-            NSSound(named: "Tink")?.play()
+            NotificationSoundPlayer.play()
         }
         guard settings.prayerNotificationAlert,
               Bundle.main.bundleURL.pathExtension == "app" else { return }
@@ -364,9 +364,6 @@ final class PrayerTimesStore: ObservableObject {
             } else {
                 content.title = "\(entry.prayer.title) in \(offsetMinutes)m"
                 content.body = "\(entry.prayer.title) begins at \(entry.formattedTime) in \(self.activeLocationName)."
-            }
-            if self.settings.prayerNotificationSound {
-                content.sound = .default
             }
 
             let request = UNNotificationRequest(

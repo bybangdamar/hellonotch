@@ -1,0 +1,202 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+struct LicensePreferencesView: View {
+    @State private var showSparkleLicenseText = false
+
+    private let sparkleMITText = """
+    Copyright (c) 2006–2026 Sparkle Project contributors
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+    """
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                // Sparkle 2 Card
+                licenseCard(
+                    title: "Sparkle 2",
+                    badge: "MIT License",
+                    version: "v2.11.1",
+                    description: "Secure software update framework for macOS applications, used for optional GitHub Releases updates.",
+                    linkLabel: "github.com/sparkle-project/Sparkle",
+                    linkURLString: "https://github.com/sparkle-project/Sparkle",
+                    trailingAction: {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                showSparkleLicenseText.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(showSparkleLicenseText ? "Hide License Text" : "View License Text")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Image(systemName: showSparkleLicenseText ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.primary.opacity(0.88))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hovering in
+                            if hovering {
+                                NSCursor.pointingHand.push()
+                            } else {
+                                NSCursor.pop()
+                            }
+                        }
+                    },
+                    expandedContent: {
+                        if showSparkleLicenseText {
+                            Text(sparkleMITText)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .lineSpacing(2.5)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.primary.opacity(0.04))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                                        )
+                                )
+                                .transition(.opacity)
+                        }
+                    }
+                )
+
+                // Prayer Schedule Data Card
+                licenseCard(
+                    title: "Indonesia Cities Dataset",
+                    badge: "Bundled Offline",
+                    version: nil,
+                    description: "Offline city coordinates dataset used by the Prayer Times astronomical calculator. No external API calls are made."
+                )
+
+                // Apple System Frameworks Card
+                licenseCard(
+                    title: "Apple System Frameworks",
+                    badge: "macOS SDK",
+                    version: "macOS 15.6+",
+                    description: "Built with native AppKit, SwiftUI, AVFoundation, ImageIO, IOKit, ServiceManagement, and UserNotifications. Icons provided by SF Symbols."
+                )
+
+                Spacer(minLength: 8)
+            }
+            .padding(20)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func licenseCard<TrailingAction: View, ExpandedContent: View>(
+        title: String,
+        badge: String,
+        version: String?,
+        description: String,
+        linkLabel: String? = nil,
+        linkURLString: String? = nil,
+        @ViewBuilder trailingAction: () -> TrailingAction = { EmptyView() },
+        @ViewBuilder expandedContent: () -> ExpandedContent = { EmptyView() }
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Header row: Title + optional version chip on left, outlined pill badge on right
+            HStack(alignment: .center, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                if let version {
+                    Text(version)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.primary.opacity(0.05))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
+                                )
+                        )
+                }
+
+                Spacer()
+
+                Text(badge)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary.opacity(0.78))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(0.04))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+                            )
+                    )
+            }
+
+            // Description
+            Text(description)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineSpacing(3)
+
+            // Optional Footer Row: underlined link + trailing toggle
+            if linkLabel != nil || TrailingAction.self != EmptyView.self {
+                HStack(alignment: .center, spacing: 12) {
+                    if let linkLabel, let linkURLString, let url = URL(string: linkURLString) {
+                        Button {
+                            NSWorkspace.shared.open(url)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(linkLabel)
+                                    .underline()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.primary.opacity(0.84))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hovering in
+                            if hovering {
+                                NSCursor.pointingHand.push()
+                            } else {
+                                NSCursor.pop()
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    trailingAction()
+                }
+                .padding(.top, 4)
+            }
+
+            expandedContent()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.secondary.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}

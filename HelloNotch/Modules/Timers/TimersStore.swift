@@ -881,7 +881,7 @@ final class TimersStore: ObservableObject {
 
     private func sendCompletionNotification(title: String, body: String) {
         if settings.timersNotificationSound {
-            NSSound(named: "Glass")?.play()
+            NotificationSoundPlayer.play(fallbackSystemSound: "Glass")
         }
 
         guard settings.timersNotificationAlert,
@@ -890,9 +890,6 @@ final class TimersStore: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        if settings.timersNotificationSound {
-            content.sound = .default
-        }
 
         let request = UNNotificationRequest(
             identifier: "id.hello.notch.timers.\(UUID().uuidString)",

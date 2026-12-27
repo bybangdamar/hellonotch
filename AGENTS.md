@@ -30,11 +30,16 @@ Whenever a build or release is explicitly requested in the prompt, follow the ma
    ```
    - Must support **both Apple Silicon (`arm64`) and Intel (`x86_64`)** Macs (e.g., Universal binary with `ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO`, or separate `arm64` and `x86_64` release artifacts).
    - Builds Release (`-Osize`, stripped binary, Hardened Runtime), verifies architectures (`lipo -info`) and code signature (`codesign --verify --deep --strict`), packages `ULFO` (`LZFSE`) `HelloNotch.dmg` and Sparkle-ready `HelloNotch.zip` (`ditto -c -k --sequesterRsrc --keepParent`), and generates SHA-256 checksums for all outputs.
+   - **DMG `.DS_Store` & Custom Volume Icon Rules**:
+     - Always mount the writable DMG **without** `-nobrowse` and style it via `make new Finder window to ((POSIX file "/Volumes/Hello Notch") as alias)` so Finder reliably writes `icvp`, `bwsp`, and `Iloc` records into `.DS_Store`.
+     - Use a multi-page HiDPI TIFF (`.background/background.tiff`, `600×380` `@1x` + `1200×760` `@2x` via `/usr/bin/tiffutil -cathidpicheck`) so Finder keeps `scrollPosition = (0, 0)`.
+     - Always copy `.VolumeIcon.icns` and apply `xcrun SetFile -c icnC` / `-a V` / `-a C` **after** Finder closes the window so Finder never strips the custom volume icon.
+     - Keep the automated Python `.DS_Store` check in `scripts/build_dmg.sh` passing (`backgroundType == 2`, `arrangeBy == "none"`, `iconSize == 124.0`, `Iloc >= 2`, `scroll == (0, 0)`, toolbar/status bar/sidebar hidden).
 4. **Verify output**:
    - Confirm `~/Desktop/HelloNotch.dmg`, `~/Desktop/HelloNotch.dmg.sha256`, `~/Desktop/HelloNotch.zip`, and `~/Desktop/HelloNotch.zip.sha256` exist (plus per-architecture variants if built separately).
-   - Verify binary architectures include both **`arm64`** and **`x86_64`**, and report their checksums & file sizes.
+   - Verify binary architectures include both **`arm64`** and **`x86_64`**, confirm the packaged DMG retains `.DS_Store` layout + custom volume icon attribute `C` (`xcrun GetFileInfo`), and report checksums & file sizes.
 5. **Cleanup temporary release artifacts**:
-   - Remove temporary release artifacts (`/tmp/HelloNotchRelease`, `/tmp/HelloNotch-rw.dmg`, `/tmp/HelloNotchDMG`).
+   - Remove temporary release artifacts (`/tmp/HelloNotchRelease`, `/tmp/HelloNotch-rw.dmg`, `/tmp/HelloNotchDMG`, `/tmp/HelloNotchVolumeIcon.icns`).
    - Do **not** delete `~/Library/Developer/Xcode/DerivedData/HelloNotch-*` so Xcode keeps the cached **Sparkle** Swift Package checkout (avoids `Missing package product 'Sparkle'` when reopening Xcode).
 6. **Sparkle 2 `appcast.xml` (when publishing to GitHub Releases)**:
    - Sign `~/Desktop/HelloNotch.zip` with Sparkle's `sign_update` (EdDSA private key) and update `appcast.xml` (`url`, `sparkle:edSignature`, `length`, `sparkle:version`, `sparkle:shortVersionString`, `pubDate`).

@@ -24,6 +24,9 @@ final class NotchState: ObservableObject {
         }
     }
     var onCollapsedHitSizeChanged: ((CGSize) -> Void)?
+    /// Called synchronously BEFORE `isExpanded`/`isPlayingHelloIntro` flips to `true`
+    /// so the backing `NSPanel` restores to full height before SwiftUI commits frame 0 of the expand animation.
+    var onWillRequireFullPanel: (() -> Void)?
 
     private var collapseWorkItem: DispatchWorkItem?
     private var hoverExpandWorkItem: DispatchWorkItem?
@@ -36,6 +39,7 @@ final class NotchState: ObservableObject {
 
     func playHelloIntro() {
         guard !isExpanded, !isHiddenForFullscreen else { return }
+        onWillRequireFullPanel?()
         cancelScheduledPeek()
         cancelScheduledHoverExpand()
         isPeeking = false
@@ -64,6 +68,7 @@ final class NotchState: ObservableObject {
             activeModule = module
         }
         guard !isExpanded else { return }
+        onWillRequireFullPanel?()
         isExpanded = true
     }
 

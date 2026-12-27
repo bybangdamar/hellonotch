@@ -83,14 +83,28 @@ private struct DeepOceanParallaxBackground: View, Animatable {
         set { progress = newValue }
     }
 
-    private func shadedColor(mixBlack: CGFloat) -> Color {
+    private var resolvedBaseNSColor: NSColor {
         let base = NSColor(baseColor).usingColorSpace(.sRGB) ?? NSColor.cyan
+        let lum = 0.299 * base.redComponent + 0.587 * base.greenComponent + 0.114 * base.blueComponent
+        // Lift ultra-dark presets (e.g. Dark glow) so wave layers stay visible on dark notch surfaces.
+        if lum < 0.28 {
+            return base.blended(withFraction: 0.36, of: .white) ?? NSColor(white: 0.42, alpha: 1.0)
+        }
+        // Deepen ultra-light presets (e.g. Light glow) so wave layers stay visible on light notch surfaces.
+        if lum > 0.85 {
+            return NSColor(red: 0.56, green: 0.58, blue: 0.62, alpha: 1.0)
+        }
+        return base
+    }
+
+    private func shadedColor(mixBlack: CGFloat) -> Color {
+        let base = resolvedBaseNSColor
         let mixed = base.blended(withFraction: mixBlack, of: .black) ?? base
         return Color(nsColor: mixed)
     }
 
     private func tintedColor(mixWhite: CGFloat) -> Color {
-        let base = NSColor(baseColor).usingColorSpace(.sRGB) ?? NSColor.cyan
+        let base = resolvedBaseNSColor
         let mixed = base.blended(withFraction: mixWhite, of: .white) ?? base
         return Color(nsColor: mixed)
     }
@@ -110,46 +124,49 @@ private struct DeepOceanParallaxBackground: View, Animatable {
             let phaseMid = -(t / 24.0) * 2.0 * .pi + 1.4
             let phaseFront = (t / 18.0) * 2.0 * .pi + 2.8
 
-            ZStack {
+            Canvas(rendersAsynchronously: false) { context, size in
+                let rect = CGRect(origin: .zero, size: size)
+
                 // Layer 1 (Back - 30s slow wave)
-                OceanWaveShape(
+                let backPath = OceanWaveShape(
                     phase: phaseBack,
                     level: min(0.95, animatedLevel + 0.06),
                     amplitude: 11,
                     frequency: 1.35
-                )
-                .fill(backWaveColor.opacity(0.92))
+                ).path(in: rect)
+                context.fill(backPath, with: .color(backWaveColor.opacity(0.92)))
 
                 // Layer 2 (Middle - 24s slow reverse wave)
-                OceanWaveShape(
+                let midPath = OceanWaveShape(
                     phase: phaseMid,
                     level: min(0.93, animatedLevel + 0.03),
                     amplitude: 9,
                     frequency: 1.65
-                )
-                .fill(midWaveColor.opacity(0.92))
+                ).path(in: rect)
+                context.fill(midPath, with: .color(midWaveColor.opacity(0.92)))
 
                 // Layer 3 (Front - 18s slow wave blended into deep dark gradient at bottom)
-                OceanWaveShape(
+                let frontPath = OceanWaveShape(
                     phase: phaseFront,
                     level: animatedLevel,
                     amplitude: 7.5,
                     frequency: 1.9
-                )
-                .fill(
-                    LinearGradient(
-                        stops: [
+                ).path(in: rect)
+                context.fill(
+                    frontPath,
+                    with: .linearGradient(
+                        Gradient(stops: [
                             .init(color: frontWaveColor, location: 0.0),
                             .init(color: midGradientColor, location: 0.58),
                             .init(color: deepGradientColor, location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
+                        ]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: 0, y: size.height)
                     )
                 )
             }
         }
-        .drawingGroup()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .allowsHitTesting(false)
     }
@@ -164,12 +181,20 @@ struct HydrationView: View {
     @State private var animatedProgress: Double = 0
     private let intervalOptions = [15, 30, 45, 60, 90, 120]
 
+    private var hydrationPalette: NotchAccentPalette {
+        settings.hydrationGlowColor.palette(darkSurface: settings.skinMode != .light)
+    }
+
     private var oceanCyan: Color {
-        settings.hydrationGlowColor.color
+        hydrationPalette.buttonFill
     }
 
     private var accentGlowColor: Color {
-        settings.hydrationGlowColor.color
+        hydrationPalette.ambient
+    }
+
+    private var buttonAccentForeground: Color {
+        hydrationPalette.buttonForeground
     }
 
     var body: some View {
@@ -210,8 +235,8 @@ struct HydrationView: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .onAppear {
@@ -285,8 +310,8 @@ struct HydrationView: View {
                         .buttonStyle(HoverCapsuleButtonStyle(
                             normalBackground: isSelected ? oceanCyan.opacity(0.95) : Color.black.opacity(0.34),
                             hoverBackground: isSelected ? oceanCyan : Color.black.opacity(0.5),
-                            normalForeground: isSelected ? .black : .white.opacity(0.9),
-                            hoverForeground: isSelected ? .black : .white
+                            normalForeground: isSelected ? buttonAccentForeground : .white.opacity(0.9),
+                            hoverForeground: isSelected ? buttonAccentForeground : .white
                         ))
                         .help("Remind every \(mins) minutes")
                     }
@@ -409,9 +434,9 @@ struct HydrationView: View {
                 .buttonStyle(HydrationActionButtonStyle(
                     normalBackground: oceanCyan,
                     hoverBackground: oceanCyan.opacity(0.86),
-                    normalForeground: .black,
-                    hoverForeground: .black,
-                    strokeColor: .clear
+                    normalForeground: buttonAccentForeground,
+                    hoverForeground: buttonAccentForeground,
+                    strokeColor: hydrationPalette.buttonBorder
                 ))
                 .shadow(color: oceanCyan.opacity(0.50), radius: 9, y: 0)
                 .help("Log one glass of water")

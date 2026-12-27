@@ -339,22 +339,18 @@ final class BatteryManager: ObservableObject {
 
     private func sendNotification(title: String, body: String, soundName: String) {
         if settings.batteryNotificationSound {
-            NSSound(named: soundName)?.play()
+            NotificationSoundPlayer.play(fallbackSystemSound: soundName)
         }
 
         guard settings.batteryNotificationAlert,
               Bundle.main.bundleURL.pathExtension == "app" else { return }
 
         let center = UNUserNotificationCenter.current()
-        let playSound = settings.batteryNotificationSound
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            if playSound {
-                content.sound = .default
-            }
 
             let request = UNNotificationRequest(
                 identifier: "id.hello.notch.battery.\(UUID().uuidString)",

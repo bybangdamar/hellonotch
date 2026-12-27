@@ -66,11 +66,17 @@ Configurable open animation with adjustable duration (`0.10s–0.60s`, 10 steps)
 - **Elastic Liquid**: Dynamic Island feel (`dampingFraction: 0.60`)
 - **Slide Down**: Crisp & linear
 
-### 3.4 Global Glow System & Presets
+### 3.4 Global Glow System, Presets & Contrast Rules (`NotchColorSystem`)
 When `showNotchShadowGlow` is enabled, active alerts/reminders emit an open-contour (`NotchOpenOutlineShape`) glow that never leaks across the top bezel. Configured globally in **Preferences → General → Glow Effects**:
 - **5 Animation Styles**: `Pulse / Breathe`, `Orbit / Border Sweep`, `Dual Ripple`, `Edge Wave / Shimmer` (default), `Static Glow`
 - **Maximum Glow Time**: `1m–30m`
 - **11 Curated `GlowColorPreset` Values**: `Red`, `Orange`, `Amber`, `Green`, `Tosca`, `Cyan`, `Blue`, `Purple`, `Pink`, `Light`, `Dark`
+
+**Option A — High-Contrast Lift (`NotchAccentPalette`)**:
+All interactive controls, completion views, alert banners, icons, progress arcs, waves, and nav dots derive their colors from `NotchAccentPalette.resolve(tint:darkSurface:)` in `HelloNotch/Core/NotchColorSystem.swift`:
+- **Semantic Roles**: `buttonFill`, `buttonForeground` (auto black/white via sRGB luminance threshold `0.65`), `buttonBorder`, `accent` (icons, highlight text, arcs, dots), and `ambient` (radial spotlights & wave gradients).
+- **On Dark Surfaces (`Dark Solid` / `Adaptive Glass`)**: Ultra-dark presets (`lum < 0.28`, e.g. `Dark`) are lifted toward silver-gray so buttons, icons, highlight text, arcs, and waves stay clearly legible.
+- **On Light Surfaces (`Light`)**: Ultra-light presets (`lum > 0.85`, e.g. `Light`) keep a crisp white button with a subtle dark border while deepening `accent`/`ambient` to slate-gray; bright saturated presets (`lum > 0.62`, e.g. `Amber`, `Cyan`, `Tosca`, `Green`) darken thin `accent` elements so strokes, text, and dots stay sharp on white.
 
 Changing any global glow style, theme, or per-module glow color triggers a **5-second live preview** on the notch.
 
@@ -115,7 +121,22 @@ Configurable per module:
 
 ---
 
-## 6. Architecture Overview
+## 6. DMG Installer Design
+
+The release disk image (`scripts/build_dmg.sh`) uses a clean light-theme macOS installer window built with Finder `.DS_Store` persistence:
+
+- **Window Geometry & Chrome**: `600×380` content area (`{240, 180, 840, 588}` bounds) with toolbar, status bar, sidebar, and path bar hidden (`ShowToolbar`, `ShowStatusBar`, `ShowSidebar`, `pathbar visible = false`).
+- **HiDPI Background (`.background/background.tiff`)**: Combined `1x` (`600×380`) and `2x` (`1200×760`) soft light gradient (`#F9FBFF → #EAEFF9`) with subtle centered glow, generated via Swift/AppKit and merged with `tiffutil -cathidpicheck` so `scrollPosition` stays `(0, 0)`.
+- **Header & Copy (100% English, Centered)**:
+  - Title: **`Install Hello Notch`**
+  - Subtitle: **`Drag Hello Notch onto Applications, or double-click to install`**
+- **Icons & Flow**: `Applications` alias at `{170, 210}` (left), bold blue arrow pointing left centered between icons, `Hello Notch.app` at `{430, 210}` (right) (`icon size = 124pt`, `text size = 13pt`, `shows item info = false`, `arrangeBy = none`).
+- **Custom Volume Icon**: Generated from `AppIcon.appiconset` via `iconutil` as `.VolumeIcon.icns`, applied after Finder closes the window with `xcrun SetFile -c icnC`, `-a V` (hidden helper files), and `-a C` (custom volume icon flag).
+- **Automated `.DS_Store` Verification**: Every build mounts writable without `-nobrowse`, commits layout via a retry loop on `make new Finder window`, and validates the binary `.DS_Store` records (`icvp`, `bwsp`, `Iloc`) before compressing to `ULFO` DMG.
+
+---
+
+## 7. Architecture Overview
 
 ```text
 Hello Notch/

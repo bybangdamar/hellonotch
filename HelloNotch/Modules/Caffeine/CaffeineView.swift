@@ -30,7 +30,7 @@ struct CaffeineView: View {
     @State private var revealProgress: CGFloat = 0
 
     private var amber: Color {
-        settings.caffeineGlowColor.color
+        settings.caffeineGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
     }
 
     var body: some View {
@@ -76,8 +76,8 @@ struct CaffeineView: View {
                         .buttonStyle(HoverCapsuleButtonStyle(
                             normalBackground: isSelected ? amber : Color.primary.opacity(0.08),
                             hoverBackground: isSelected ? amber.opacity(0.88) : Color.primary.opacity(0.18),
-                            normalForeground: isSelected ? .black : .primary.opacity(0.75),
-                            hoverForeground: isSelected ? .black : .primary
+                            normalForeground: isSelected ? contrastForeground(on: amber) : .primary.opacity(0.75),
+                            hoverForeground: isSelected ? contrastForeground(on: amber) : .primary
                         ))
                     }
 
@@ -100,8 +100,8 @@ struct CaffeineView: View {
                     .buttonStyle(HoverCapsuleButtonStyle(
                         normalBackground: isCustomActive ? amber : Color.primary.opacity(0.08),
                         hoverBackground: isCustomActive ? amber.opacity(0.88) : Color.primary.opacity(0.18),
-                        normalForeground: isCustomActive ? .black : .primary.opacity(0.75),
-                        hoverForeground: isCustomActive ? .black : .primary
+                        normalForeground: isCustomActive ? contrastForeground(on: amber) : .primary.opacity(0.75),
+                        hoverForeground: isCustomActive ? contrastForeground(on: amber) : .primary
                     ))
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -196,8 +196,8 @@ struct CaffeineView: View {
                             .buttonStyle(HoverCapsuleButtonStyle(
                                 normalBackground: amber,
                                 hoverBackground: amber.opacity(0.88),
-                                normalForeground: .black,
-                                hoverForeground: .black
+                                normalForeground: contrastForeground(on: amber),
+                                hoverForeground: contrastForeground(on: amber)
                             ))
                         }
                     } else {
@@ -218,8 +218,8 @@ struct CaffeineView: View {
                             .buttonStyle(HoverCapsuleButtonStyle(
                                 normalBackground: manager.isActive ? Color.primary.opacity(0.14) : amber,
                                 hoverBackground: manager.isActive ? Color.primary.opacity(0.24) : amber.opacity(0.88),
-                                normalForeground: manager.isActive ? .primary : .black,
-                                hoverForeground: manager.isActive ? .primary : .black
+                                normalForeground: manager.isActive ? .primary : contrastForeground(on: amber),
+                                hoverForeground: manager.isActive ? .primary : contrastForeground(on: amber)
                             ))
 
                             Toggle("Keep display on", isOn: $manager.keepDisplayOn)

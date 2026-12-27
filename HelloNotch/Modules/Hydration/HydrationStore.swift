@@ -290,22 +290,18 @@ final class HydrationStore: ObservableObject {
 
     private func sendHydrationNotificationIfEnabled() {
         if settings.hydrationNotificationSound {
-            NSSound(named: "Tink")?.play()
+            NotificationSoundPlayer.play()
         }
 
         guard settings.hydrationNotificationAlert,
               Bundle.main.bundleURL.pathExtension == "app" else { return }
 
         let center = UNUserNotificationCenter.current()
-        let playSound = settings.hydrationNotificationSound
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = "Time to drink water"
             content.body = "Stay hydrated — log a glass in Hello Notch."
-            if playSound {
-                content.sound = .default
-            }
 
             let request = UNNotificationRequest(
                 identifier: "id.hello.notch.hydration.\(UUID().uuidString)",

@@ -6,179 +6,295 @@ struct AboutPreferencesView: View {
     @ObservedObject var updaterController: UpdaterController
 
     private var shortVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.3"
     }
 
     private var buildVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "4"
     }
 
-    var body: some View {
-        VStack(spacing: 16) {
-            Spacer(minLength: 4)
+    private let macOSPrimaryBlue = Color(red: 0.039, green: 0.518, blue: 1.0)
 
-            // Header: Icon, Name, Version
-            VStack(spacing: 10) {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Header Row: App Icon + Name/Version on left, Check for Updates button on right
+            HStack(spacing: 14) {
                 Image(nsImage: AppIconHelper.image)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 78, height: 78)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .shadow(color: .black.opacity(0.24), radius: 8, y: 3)
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
 
-                VStack(spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Hello Notch")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
                     Text("Version \(shortVersion) (\(buildVersion))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
 
+                Spacer()
+
                 Button {
                     updaterController.checkForUpdates()
                 } label: {
-                    Label("Check for Updates...", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 12, weight: .semibold))
+                    Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12.5, weight: .semibold))
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 8)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: Color.accentColor.opacity(0.18),
-                    hoverBackground: Color.accentColor,
-                    normalForeground: Color.accentColor,
+                    normalBackground: macOSPrimaryBlue,
+                    hoverBackground: macOSPrimaryBlue.opacity(0.86),
+                    normalForeground: .white,
                     hoverForeground: .white
                 ))
                 .disabled(!updaterController.canCheckForUpdates)
                 .help("Check GitHub Releases for a newer version of Hello Notch")
             }
 
-            // Concise description & privacy note
-            VStack(spacing: 6) {
+            // Description & Offline Badge Card
+            VStack(alignment: .leading, spacing: 12) {
                 Text("A native macOS utility that turns your MacBook notch into a fast, customizable productivity hub — right from the top of your screen.")
-                    .font(.callout)
-                    .foregroundStyle(.primary.opacity(0.88))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.primary.opacity(0.86))
+                    .lineSpacing(3)
 
-                Text("All workspace features run offline. Network access is used solely for optional GitHub updates via Sparkle. Zero telemetry.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 28)
-
-            // Redesigned Links & Support Card
-            VStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    aboutLinkButton(
-                        title: "Report Bug",
-                        icon: "ladybug.fill",
-                        url: "https://github.com/bybangdamar/hellonotch/issues"
-                    )
-                    aboutLinkButton(
-                        title: "GitHub",
-                        icon: "chevron.left.forwardslash.chevron.right",
-                        url: "https://github.com/bybangdamar/hellonotch"
-                    )
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.shield")
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("100% Offline • Zero Telemetry")
+                        .font(.system(size: 11.5, weight: .medium))
                 }
+                .foregroundStyle(Color(red: 0.25, green: 0.78, blue: 0.58))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule()
+                        .fill(Color(red: 0.20, green: 0.72, blue: 0.52).opacity(0.10))
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color(red: 0.20, green: 0.72, blue: 0.52).opacity(0.32), lineWidth: 0.75)
+                        )
+                )
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardBackground)
+
+            // Links & Socials Grouped Card
+            VStack(spacing: 0) {
+                aboutListRow(
+                    title: "Report a Bug",
+                    icon: "ladybug",
+                    url: "https://github.com/bybangdamar/hellonotch/issues"
+                )
 
                 Divider()
-                    .opacity(0.5)
+                    .opacity(0.45)
 
-                VStack(spacing: 6) {
-                    Text("Got an idea for Hello Notch? Say hi to @bybangdamar")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                aboutListRow(
+                    title: "Source Code on GitHub",
+                    icon: "chevron.left.forwardslash.chevron.right",
+                    url: "https://github.com/bybangdamar/hellonotch"
+                )
+
+                Divider()
+                    .opacity(0.45)
+
+                HStack(spacing: 10) {
+                    (
+                        Text("Say hi to ")
+                            .foregroundColor(.secondary)
+                        + Text("@bybangdamar")
+                            .foregroundColor(.primary)
+                            .fontWeight(.semibold)
+                    )
+                    .font(.system(size: 12.5))
+
+                    Spacer()
 
                     HStack(spacing: 8) {
-                        aboutLinkButton(
-                            title: "TikTok",
-                            icon: "music.note",
+                        socialIconButton(
+                            assetName: "SocialTikTok",
+                            helpText: "TikTok (@bybangdamar)",
                             url: "https://www.tiktok.com/@bybangdamar"
                         )
-                        aboutLinkButton(
-                            title: "Instagram",
-                            icon: "camera",
+                        socialIconButton(
+                            assetName: "SocialInstagram",
+                            helpText: "Instagram (@bybangdamar)",
                             url: "https://www.instagram.com/bybangdamar"
                         )
-                        aboutLinkButton(
-                            title: "YouTube",
-                            icon: "play.rectangle.fill",
+                        socialIconButton(
+                            assetName: "SocialYouTube",
+                            helpText: "YouTube (@bybangdamar)",
                             url: "https://www.youtube.com/@bybangdamar"
                         )
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
             }
-            .padding(14)
-            .frame(maxWidth: 400)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.secondary.opacity(0.08))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.75)
-                    )
-            )
+            .background(cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            // Quit button
-            Button {
-                DispatchQueue.main.async {
-                    NotchNativeAlert.confirm(
-                        title: "Quit Hello Notch?",
-                        message: "Hello Notch will close and pause your Shelf, Clipboard, Timers, Prayer Times, Hydration reminders, and Battery alerts.",
-                        confirmTitle: "Quit Hello Notch"
-                    ) {
-                        AppDelegate.requestExplicitQuit()
+            Spacer(minLength: 0)
+
+            // Quit App button pinned to bottom-right
+            HStack {
+                Spacer()
+
+                Button {
+                    DispatchQueue.main.async {
+                        NotchNativeAlert.confirm(
+                            title: "Quit Hello Notch?",
+                            message: "Hello Notch will close and pause your Shelf, Clipboard, Timers, Prayer Times, Hydration reminders, and Battery alerts.",
+                            confirmTitle: "Quit Hello Notch"
+                        ) {
+                            AppDelegate.requestExplicitQuit()
+                        }
                     }
+                } label: {
+                    Label("Quit App", systemImage: "power")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 7)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color.red.opacity(0.32), lineWidth: 0.75)
+                        )
                 }
-            } label: {
-                Label("Quit Hello Notch", systemImage: "power")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(minWidth: 160)
-                    .padding(.vertical, 7)
+                .buttonStyle(HoverCapsuleButtonStyle(
+                    normalBackground: Color.red.opacity(0.10),
+                    hoverBackground: Color.red.opacity(0.85),
+                    normalForeground: Color(red: 0.96, green: 0.42, blue: 0.38),
+                    hoverForeground: .white
+                ))
+                .help("Quit Hello Notch (Cmd+Q is disabled)")
             }
-            .buttonStyle(HoverCapsuleButtonStyle(
-                normalBackground: Color.secondary.opacity(0.14),
-                hoverBackground: Color.red.opacity(0.85),
-                normalForeground: .primary.opacity(0.9),
-                hoverForeground: .white
-            ))
-            .help("Quit Hello Notch (Cmd+Q is disabled)")
-
-            Text("Updates powered by [Sparkle 2](https://github.com/sparkle-project/Sparkle) (MIT License).")
-                .font(.caption2)
-                .foregroundStyle(.secondary.opacity(0.85))
-                .multilineTextAlignment(.center)
-
-            Spacer(minLength: 4)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func aboutLinkButton(title: String, icon: String, url: String) -> some View {
+    private var cardBackground: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color.secondary.opacity(0.08))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.75)
+            )
+    }
+
+    private func aboutListRow(title: String, icon: String, url: String) -> some View {
         Button {
             openURL(url)
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, alignment: .center)
+
                 Text(title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary.opacity(0.75))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(HoverCapsuleButtonStyle(
-            normalBackground: Color.primary.opacity(0.07),
-            hoverBackground: Color.primary.opacity(0.16),
-            normalForeground: .primary.opacity(0.9),
-            hoverForeground: .primary
-        ))
+        .buttonStyle(AboutListRowButtonStyle())
+    }
+
+    private func socialIconButton(assetName: String, helpText: String, url: String) -> some View {
+        Button {
+            openURL(url)
+        } label: {
+            Image(assetName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 14, height: 14)
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+                )
+        }
+        .buttonStyle(SocialSquareButtonStyle())
+        .help(helpText)
     }
 
     private func openURL(_ string: String) {
         guard let url = URL(string: string) else { return }
         NSWorkspace.shared.open(url)
+    }
+}
+
+private struct AboutListRowButtonStyle: ButtonStyle {
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                isHovered
+                    ? Color.primary.opacity(configuration.isPressed ? 0.10 : 0.05)
+                    : Color.clear
+            )
+            .onHover { hovering in
+                guard hovering != isHovered else { return }
+                isHovered = hovering
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                if isHovered {
+                    isHovered = false
+                    NSCursor.pop()
+                }
+            }
+    }
+}
+
+private struct SocialSquareButtonStyle: ButtonStyle {
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color.primary.opacity(isHovered ? 1.0 : 0.82))
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.14 : 0.06))
+            )
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: isHovered)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .onHover { hovering in
+                guard hovering != isHovered else { return }
+                isHovered = hovering
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                if isHovered {
+                    isHovered = false
+                    NSCursor.pop()
+                }
+            }
     }
 }

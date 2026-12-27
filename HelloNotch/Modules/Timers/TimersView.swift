@@ -1,12 +1,6 @@
 import Foundation
 import SwiftUI
 
-private func contrastForeground(on background: Color) -> Color {
-    guard let rgb = NSColor(background).usingColorSpace(.sRGB) else { return .white }
-    let luminance = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
-    return luminance > 0.65 ? .black : .white
-}
-
 private struct AnimatedDurationText: View, Animatable {
     var seconds: Double
 
@@ -131,9 +125,15 @@ struct TimersView: View {
         }
     }
 
-    private var pomodoroGlow: Color { settings.timersPomodoroGlowColor.color }
-    private var countdownGlow: Color { settings.timersCountdownGlowColor.color }
-    private var stopwatchGlow: Color { settings.timersStopwatchGlowColor.color }
+    private var pomodoroGlow: Color {
+        settings.timersPomodoroGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+    }
+    private var countdownGlow: Color {
+        settings.timersCountdownGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+    }
+    private var stopwatchGlow: Color {
+        settings.timersStopwatchGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+    }
 
     private var activeModeGlow: Color {
         switch store.mode {
@@ -509,7 +509,8 @@ struct TimersView: View {
     }
 
     private var eyeRestBannerView: some View {
-        let tint = settings.eyeRestGlowColor.color
+        let palette = settings.eyeRestGlowColor.palette(darkSurface: settings.skinMode != .light)
+        let tint = palette.accent
         return VStack(spacing: 8) {
             Spacer(minLength: 0)
 
@@ -545,12 +546,16 @@ struct TimersView: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 18)
                         .padding(.vertical, 5.5)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(palette.buttonBorder, lineWidth: palette.buttonBorder == .clear ? 0 : 0.75)
+                        )
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
-                    normalBackground: tint,
-                    hoverBackground: tint.opacity(0.86),
-                    normalForeground: contrastForeground(on: tint),
-                    hoverForeground: contrastForeground(on: tint)
+                    normalBackground: palette.buttonFill,
+                    hoverBackground: palette.buttonFill.opacity(0.86),
+                    normalForeground: palette.buttonForeground,
+                    hoverForeground: palette.buttonForeground
                 ))
 
                 Button {
