@@ -6,25 +6,24 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.2</title>
+      <title>Version 1.0.3</title>
       <description><![CDATA[
         <ul>
-          <li>Added Notch Shape Themes (Obsidian Capsule, Stealth Micro, Cupertino Classic) with 5-second live preview.</li>
-          <li>Replaced Compact/Spacious presets with a 5-step Notch Height slider (-4px to +4px).</li>
-          <li>Added Background-Only Mode (Show in Notch Bar) for Prayer Times, Hydration, Battery, and Clipboard with smooth hide/show glow animations and live Menu Order preview.</li>
-          <li>Renamed Pomodoro wording to Focus across UI, collapsed indicator, and Preferences.</li>
-          <li>Reorganized General &amp; module Preferences and unified Launch at Login with PermissionCardView.</li>
-          <li>Optimized CPU, RAM, and storage: removed Bluetooth battery polling, made Mirror CIContext lazy, debounced settings refreshes, cached post-Isha Prayer Times schedule, cleaned stale Dropzone/Clipboard files, and fixed jsonDetectionCache leak.</li>
-          <li>Added custom menu bar icon, always-centered Preferences/Pop Out windows, and smooth upward Lock Screen auto-hide.</li>
+          <li>Added Work Mode, Lunch Break (5 options in 30m steps with live duration calculation), and Eye Rest reminders to the Focus module with automatic pause/reset across breaks, sleep, and lock screen.</li>
+          <li>Added Universal binary support for both Apple Silicon (arm64) and Intel (x86_64) Macs.</li>
+          <li>Major CPU &amp; memory re-engineering: zero-wakeup NSTrackingArea hover sensor, two-phase compact NotchPanel backing store, event-driven Hydration &amp; Prayer Times scheduling, on-demand city loading, ImageIO clipboard thumbnail downsampling, and inactive module unloading.</li>
+          <li>Fixed missed hover detection on fast cursor flicks to the top bezel.</li>
+          <li>Hardened security: owner-only local storage permissions (0700/0600), POSIX &quot;--&quot; and symlink validation for Dropzone zip, pasteboard size caps, and BiDi/control-character URL filtering.</li>
+          <li>Added smooth disclosure animations across module Preferences, renamed Work button to Focus, and compact Eye Rest header badge.</li>
         </ul>
       ]]></description>
-      <pubDate>Sun, 27 Dec 2026 09:40:00 +0700</pubDate>
-      <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
+      <pubDate>Sun, 27 Dec 2026 13:23:00 +0700</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.2/HelloNotch.zip"
-        sparkle:edSignature="6GvsTT1ZPvLX2HE/f6gHOSjlKX4evQ1/Aub80leetMjASaxLeVPHhJSiwryOXmii5b1uO4nbnDKfK9+V/lwrAw=="
-        length="4771261"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.3/HelloNotch.zip"
+        sparkle:edSignature="ufnWGer26YxRpBGk6TX5zQTKVS44mz4+J9BSdaGciJUguNjJdAW3775ds6f1Bk+EOI5cFlxEcdpwSzpbP1iiBQ=="
+        length="5713269"
         type="application/octet-stream" />
     </item>
   </channel>

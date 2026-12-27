@@ -171,6 +171,36 @@ echo "6/6 Creating Sparkle-ready HelloNotch.zip and SHA-256 checksum..."
 ditto -c -k --sequesterRsrc --keepParent "${APP_PATH}" "${OUTPUT_ZIP}"
 shasum -a 256 "${OUTPUT_ZIP}" > "${OUTPUT_ZIP}.sha256"
 
-echo "Done! Created:"
+# Extract active version/build from Xcode project and check release sync across docs & appcast.xml
+MARKETING_VERSION=$(grep -m1 '"MARKETING_VERSION"' "${PROJECT_DIR}/HelloNotch.xcodeproj/project.xcproj" | sed -E 's/.*"MARKETING_VERSION":[[:space:]]*"([^"]+)".*/\1/')
+BUILD_VERSION=$(grep -m1 '"CURRENT_PROJECT_VERSION"' "${PROJECT_DIR}/HelloNotch.xcodeproj/project.xcproj" | sed -E 's/.*"CURRENT_PROJECT_VERSION":[[:space:]]*"([^"]+)".*/\1/')
+
+echo "Done! Created for v${MARKETING_VERSION} (build ${BUILD_VERSION}):"
 echo "  - ${OUTPUT_DMG} (SHA-256: $(cat "${OUTPUT_DMG}.sha256"))"
 echo "  - ${OUTPUT_ZIP} (SHA-256: $(cat "${OUTPUT_ZIP}.sha256"))"
+
+# Auto-run Sparkle sign_update if available in Xcode DerivedData
+SIGN_UPDATE_BIN=$(ls -d "${HOME}/Library/Developer/Xcode/DerivedData"/HelloNotch-*/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update 2>/dev/null | head -n 1 || true)
+if [[ -n "${SIGN_UPDATE_BIN}" ]]; then
+  echo ""
+  echo "Sparkle sign_update output:"
+  "${SIGN_UPDATE_BIN}" "${OUTPUT_ZIP}"
+fi
+
+# Verify version strings are in sync across README.md, prd.md, and appcast.xml
+SYNC_OK=1
+if ! grep -q "version-${MARKETING_VERSION}-blue" "${PROJECT_DIR}/README.md"; then
+  echo "WARNING: README.md version badge does not match ${MARKETING_VERSION}"
+  SYNC_OK=0
+fi
+if ! grep -q "\`${MARKETING_VERSION}\` (build \`${BUILD_VERSION}\`)" "${PROJECT_DIR}/prd.md"; then
+  echo "WARNING: prd.md header version does not match ${MARKETING_VERSION} (build ${BUILD_VERSION})"
+  SYNC_OK=0
+fi
+if ! grep -q "<sparkle:shortVersionString>${MARKETING_VERSION}</sparkle:shortVersionString>" "${PROJECT_DIR}/appcast.xml" || ! grep -q "<sparkle:version>${BUILD_VERSION}</sparkle:version>" "${PROJECT_DIR}/appcast.xml"; then
+  echo "WARNING: appcast.xml does not match ${MARKETING_VERSION} (build ${BUILD_VERSION})"
+  SYNC_OK=0
+fi
+if [[ "${SYNC_OK}" -eq 1 ]]; then
+  echo "Version sync check: OK (v${MARKETING_VERSION} build ${BUILD_VERSION} across Xcode, README.md, prd.md, appcast.xml)"
+fi

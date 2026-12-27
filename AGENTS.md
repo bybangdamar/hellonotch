@@ -20,9 +20,10 @@ Whenever a build or release is explicitly requested in the prompt, follow the ma
 ## 2. Release Build & Packaging
 1. **Pre-flight version check**:
    - Bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in Xcode project settings.
-2. **Update documentation**:
+2. **Update documentation & `appcast.xml`**:
    - Update `README.md` (version badge, new features, changes, and screenshots/banners if relevant).
    - Update `prd.md` (reflect newly implemented features, updated specs, or phase completion).
+   - Update `appcast.xml` to match `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` (`<title>`, `<sparkle:version>`, `<sparkle:shortVersionString>`, `<enclosure url>`, `<description>`, `<pubDate>`), and always sign the freshly built `~/Desktop/HelloNotch.zip` with Sparkle's `sign_update` so `sparkle:edSignature` and `length` stay in sync before publishing.
 3. **Build & Package DMG + ZIP (Apple Silicon `arm64` & Intel `x86_64`)**:
    ```bash
    zsh scripts/build_dmg.sh
