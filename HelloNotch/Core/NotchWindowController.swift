@@ -8,8 +8,39 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private final class NotchHoverSensorView: NSView {
+    var onMouseEntered: (() -> Void)?
+    var onMouseExited: (() -> Void)?
+    private var trackingArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onMouseEntered?()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onMouseExited?()
+    }
+}
+
 final class NotchWindowController {
     let panel: NotchPanel
+    private let sensorPanel: NSPanel
+    private let sensorView = NotchHoverSensorView()
     private let state: NotchState
     private let settings: AppSettings
     private let shelfStore: ShelfStore
@@ -28,12 +59,14 @@ final class NotchWindowController {
     private let onOpenPreferences: () -> Void
 
     private var globalMonitors: [Any] = []
+    private var activeGlobalMoveMonitor: Any?
     private var localMonitors: [Any] = []
     private var activeOnlyLocalMonitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var isScreenLocked = false
-    private var wasPointerNearTopBar = false
+    private var isUsingCompactPanelFrame = false
+    private var compactFrameWorkItem: DispatchWorkItem?
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -83,7 +116,15 @@ final class NotchWindowController {
             defer: false
         )
 
+        self.sensorPanel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 40),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+
         configurePanel()
+        configureSensorPanel()
         installRootView()
         bindState()
         installEventMonitors()
@@ -99,12 +140,15 @@ final class NotchWindowController {
     func show() {
         updateMetricsAndFrame()
         panel.orderFrontRegardless()
+        sensorPanel.orderFrontRegardless()
     }
 
     func expandAndFocus(module: NotchModule? = nil) {
+        ensureFullPanelFrame()
         updateMetricsAndFrame()
         state.isHiddenForFullscreen = false
         panel.orderFrontRegardless()
+        sensorPanel.orderFrontRegardless()
         state.expand(module: module)
         panel.ignoresMouseEvents = false
         if panel.canBecomeKey && !panel.isKeyWindow {
@@ -113,6 +157,14 @@ final class NotchWindowController {
     }
 
     func tearDown() {
+        compactFrameWorkItem?.cancel()
+        compactFrameWorkItem = nil
+
+        if let moveMonitor = activeGlobalMoveMonitor {
+            NSEvent.removeMonitor(moveMonitor)
+            activeGlobalMoveMonitor = nil
+        }
+
         for monitor in globalMonitors {
             NSEvent.removeMonitor(monitor)
         }
@@ -127,6 +179,8 @@ final class NotchWindowController {
             NSEvent.removeMonitor(monitor)
         }
         activeOnlyLocalMonitors.removeAll()
+
+        sensorPanel.orderOut(nil)
 
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
@@ -154,6 +208,57 @@ final class NotchWindowController {
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.ignoresMouseEvents = true
+    }
+
+    private func configureSensorPanel() {
+        sensorPanel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        sensorPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+        sensorPanel.isOpaque = false
+        sensorPanel.backgroundColor = .clear
+        sensorPanel.hasShadow = false
+        sensorPanel.hidesOnDeactivate = false
+        sensorPanel.isMovable = false
+        sensorPanel.ignoresMouseEvents = true
+        sensorPanel.contentView = sensorView
+
+        sensorView.onMouseEntered = { [weak self] in
+            self?.handleSensorMouseEntered()
+        }
+        sensorView.onMouseExited = { [weak self] in
+            self?.handleSensorMouseExited()
+        }
+    }
+
+    private func handleSensorMouseEntered() {
+        guard !isScreenLocked,
+              !state.isHiddenForFullscreen,
+              !state.isPlayingHelloIntro,
+              !state.isExpanded,
+              !state.isPeeking,
+              NSApp.modalWindow == nil else { return }
+
+        ensureFullPanelFrame()
+        switch settings.openTrigger {
+        case .hoverToExpand:
+            state.scheduleHoverExpand(delay: settings.hoverDelay) { [weak self] in
+                self?.activeGlowModule()
+            }
+        case .clickToExpand:
+            state.schedulePeek(delay: settings.hoverDelay)
+        }
+    }
+
+    private func handleSensorMouseExited() {
+        guard !state.isExpanded, !state.isPeeking else { return }
+        state.cancelScheduledPeekShow()
+        state.cancelScheduledHoverExpand()
+    }
+
+    private func updateSensorFrame() {
+        let target = currentCollapsedTriggerRect()
+        if sensorPanel.frame != target {
+            sensorPanel.setFrame(target, display: false)
+        }
     }
 
     private func installRootView() {
@@ -188,6 +293,7 @@ final class NotchWindowController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateMouseInteractivity()
+                self?.syncPanelBackingStoreSize()
             }
             .store(in: &cancellables)
 
@@ -195,6 +301,7 @@ final class NotchWindowController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateMouseInteractivity()
+                self?.syncPanelBackingStoreSize()
             }
             .store(in: &cancellables)
 
@@ -202,6 +309,7 @@ final class NotchWindowController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateMouseInteractivity()
+                self?.syncPanelBackingStoreSize()
             }
             .store(in: &cancellables)
 
@@ -209,8 +317,33 @@ final class NotchWindowController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateMouseInteractivity()
+                self?.syncPanelBackingStoreSize()
             }
             .store(in: &cancellables)
+
+        state.$isPlayingHelloIntro
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncPanelBackingStoreSize()
+            }
+            .store(in: &cancellables)
+
+        state.$isPreviewingGlow
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncPanelBackingStoreSize()
+            }
+            .store(in: &cancellables)
+
+        state.onCollapsedHitSizeChanged = { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.updateSensorFrame()
+                if self.isUsingCompactPanelFrame {
+                    self.applyCompactPanelFrameIfStillIdle()
+                }
+            }
+        }
 
         state.$isHiddenForFullscreen
             .receive(on: DispatchQueue.main)
@@ -219,23 +352,23 @@ final class NotchWindowController {
                 if hidden {
                     self.state.collapse()
                     self.panel.orderOut(nil)
+                    self.sensorPanel.orderOut(nil)
                 } else {
                     self.panel.orderFrontRegardless()
+                    self.sensorPanel.orderFrontRegardless()
                 }
             }
             .store(in: &cancellables)
 
         settings.objectWillChange
-            .receive(on: DispatchQueue.main)
+            .debounce(for: .milliseconds(80), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.updateMetricsAndFrame()
-                    self.updateFullscreenVisibility()
-                    if self.settings.openTrigger == .hoverToExpand && self.state.isPeeking && !self.state.isIntroPeeking && !self.state.isPassiveMenuPreview {
-                        self.state.cancelScheduledPeek()
-                        self.state.isPeeking = false
-                    }
+                guard let self else { return }
+                self.updateMetricsAndFrame()
+                self.updateFullscreenVisibility()
+                if self.settings.openTrigger == .hoverToExpand && self.state.isPeeking && !self.state.isIntroPeeking && !self.state.isPassiveMenuPreview {
+                    self.state.cancelScheduledPeek()
+                    self.state.isPeeking = false
                 }
             }
             .store(in: &cancellables)
@@ -287,12 +420,73 @@ final class NotchWindowController {
         if state.metrics != metrics {
             state.metrics = metrics
         }
-        let targetFrame = NotchGeometry.panelFrame(
-            for: metrics,
-            expandedSize: effectiveExpandedSize(for: metrics)
+        updateSensorFrame()
+        if isUsingCompactPanelFrame && !panelNeedsFullFrame {
+            applyCompactPanelFrameIfStillIdle()
+        } else {
+            let targetFrame = NotchGeometry.panelFrame(
+                for: metrics,
+                expandedSize: effectiveExpandedSize(for: metrics)
+            )
+            if panel.frame != targetFrame {
+                panel.setFrame(targetFrame, display: false)
+            }
+        }
+    }
+
+    private var panelNeedsFullFrame: Bool {
+        state.isExpanded
+            || state.isPeeking
+            || state.isDragHovering
+            || state.isPlayingHelloIntro
+            || state.isPreviewingGlow
+            || state.isPassiveMenuPreview
+    }
+
+    private func ensureFullPanelFrame() {
+        compactFrameWorkItem?.cancel()
+        compactFrameWorkItem = nil
+        guard isUsingCompactPanelFrame else { return }
+        isUsingCompactPanelFrame = false
+        let fullFrame = NotchGeometry.panelFrame(
+            for: state.metrics,
+            expandedSize: effectiveExpandedSize(for: state.metrics)
         )
-        if panel.frame != targetFrame {
-            panel.setFrame(targetFrame, display: false)
+        if panel.frame != fullFrame {
+            panel.setFrame(fullFrame, display: false)
+        }
+    }
+
+    private func syncPanelBackingStoreSize() {
+        if panelNeedsFullFrame {
+            ensureFullPanelFrame()
+        } else {
+            compactFrameWorkItem?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.applyCompactPanelFrameIfStillIdle()
+                }
+            }
+            compactFrameWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
+        }
+    }
+
+    private func applyCompactPanelFrameIfStillIdle() {
+        guard !panelNeedsFullFrame, !isScreenLocked else { return }
+        let base = state.metrics
+        let hitSize = (state.collapsedHitSize.width > 0 && state.collapsedHitSize.height > 0)
+            ? state.collapsedHitSize
+            : base.collapsedSize
+        let compactWidth = round(max(hitSize.width, base.collapsedSize.width) + NotchMetrics.shadowPadding * 2 + 24)
+        let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
+        let compactHeight = round(max(hitSize.height, base.collapsedSize.height) + topOffset + NotchMetrics.shadowPadding + 16)
+        let x = round(base.screenFrame.midX - compactWidth / 2)
+        let y = round(base.screenFrame.maxY - compactHeight)
+        let compactFrame = NSRect(x: x, y: y, width: compactWidth, height: compactHeight)
+        isUsingCompactPanelFrame = true
+        if panel.frame != compactFrame {
+            panel.setFrame(compactFrame, display: false)
         }
     }
 
@@ -351,14 +545,8 @@ final class NotchWindowController {
     private func installGlobalEventMonitors() {
         guard globalMonitors.isEmpty else { return }
 
-        if let globalMove = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.handlePointerMoved()
-            }
-        }) {
-            globalMonitors.append(globalMove)
-        }
-
+        // Global mouseMoved is NOT installed while collapsed — hover detection is handled
+        // natively with zero CPU wakeups by NotchHoverSensorView's NSTrackingArea.
         if let globalDrag = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged], handler: { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.handlePointerDragged()
@@ -385,6 +573,10 @@ final class NotchWindowController {
     }
 
     private func removeGlobalEventMonitors() {
+        if let moveMonitor = activeGlobalMoveMonitor {
+            NSEvent.removeMonitor(moveMonitor)
+            activeGlobalMoveMonitor = nil
+        }
         for monitor in globalMonitors {
             NSEvent.removeMonitor(monitor)
         }
@@ -393,6 +585,13 @@ final class NotchWindowController {
 
     private func syncLocalEventMonitors(active: Bool) {
         if active {
+            if activeGlobalMoveMonitor == nil {
+                activeGlobalMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.handlePointerMoved()
+                    }
+                })
+            }
             guard activeOnlyLocalMonitors.isEmpty else { return }
             if let localScroll = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel], handler: { [weak self] event in
                 MainActor.assumeIsolated {
@@ -409,11 +608,17 @@ final class NotchWindowController {
             }) {
                 activeOnlyLocalMonitors.append(localKeyDown)
             }
-        } else if !activeOnlyLocalMonitors.isEmpty {
-            for monitor in activeOnlyLocalMonitors {
-                NSEvent.removeMonitor(monitor)
+        } else {
+            if let moveMonitor = activeGlobalMoveMonitor {
+                NSEvent.removeMonitor(moveMonitor)
+                activeGlobalMoveMonitor = nil
             }
-            activeOnlyLocalMonitors.removeAll()
+            if !activeOnlyLocalMonitors.isEmpty {
+                for monitor in activeOnlyLocalMonitors {
+                    NSEvent.removeMonitor(monitor)
+                }
+                activeOnlyLocalMonitors.removeAll()
+            }
         }
     }
 
@@ -516,9 +721,12 @@ final class NotchWindowController {
     private func handleScreenLocked() {
         guard !isScreenLocked else { return }
         isScreenLocked = true
+        compactFrameWorkItem?.cancel()
+        compactFrameWorkItem = nil
         state.collapse()
         removeGlobalEventMonitors()
         syncLocalEventMonitors(active: false)
+        sensorPanel.orderOut(nil)
         state.cancelScheduledPeek()
         state.isPeeking = false
         state.isIntroPeeking = false
@@ -548,6 +756,7 @@ final class NotchWindowController {
         panel.alphaValue = 1
         if !state.isHiddenForFullscreen {
             panel.orderFrontRegardless()
+            sensorPanel.orderFrontRegardless()
         }
     }
 
@@ -616,19 +825,14 @@ final class NotchWindowController {
                 state.schedulePeekHide(delay: 0.14)
             }
         } else {
-            // Fast path: a single float check avoids all rect/timer work when cursor is below the top bar,
-            // while never dropping fast mouse arrivals inside the notch.
+            // Collapsed hover is driven by NotchHoverSensorView's NSTrackingArea when inactive,
+            // and handled here as fallback when Hello Notch itself is the active app (localMove).
             if mouseLocation.y < state.metrics.screenFrame.maxY - 80 {
-                if wasPointerNearTopBar {
-                    wasPointerNearTopBar = false
-                    state.cancelScheduledPeekShow()
-                    state.cancelScheduledHoverExpand()
-                }
                 return
             }
-            wasPointerNearTopBar = true
             let triggerRect = currentCollapsedTriggerRect()
             if triggerRect.contains(mouseLocation) {
+                ensureFullPanelFrame()
                 switch settings.openTrigger {
                 case .hoverToExpand:
                     state.scheduleHoverExpand(delay: settings.hoverDelay) { [weak self] in
@@ -650,6 +854,7 @@ final class NotchWindowController {
         let dragRect = currentCollapsedTriggerRect()
 
         if dragRect.contains(mouseLocation) {
+            ensureFullPanelFrame()
             state.cancelScheduledPeek()
             state.isPeeking = false
             state.isDragHovering = true
@@ -715,6 +920,7 @@ final class NotchWindowController {
 
             let triggerRect = currentCollapsedTriggerRect()
             if triggerRect.contains(mouseLocation) {
+                ensureFullPanelFrame()
                 state.cancelScheduledPeek()
                 state.isPeeking = false
                 state.expand(module: activeGlowModule())

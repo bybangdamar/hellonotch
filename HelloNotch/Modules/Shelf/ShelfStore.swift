@@ -166,7 +166,14 @@ final class ShelfStore: ObservableObject {
     func zipCurrentItems() {
         guard !isZipping, !items.isEmpty else { return }
         let fileManager = FileManager.default
-        let sourceURLs = items.map(\.url).filter { fileManager.fileExists(atPath: $0.path) }
+        let sourceURLs = items.map(\.url).filter { url in
+            guard fileManager.fileExists(atPath: url.path),
+                  fileManager.isReadableFile(atPath: url.path) else {
+                return false
+            }
+            // Reject broken/dangling symlinks before invoking zip.
+            return (try? url.checkResourceIsReachable()) == true
+        }
         guard !sourceURLs.isEmpty else {
             showZipFeedback("No files found")
             return
@@ -191,7 +198,7 @@ final class ShelfStore: ObservableObject {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
                 process.currentDirectoryURL = url.deletingLastPathComponent()
-                process.arguments = ["-r", "-q", "-y", archiveURL.path, url.lastPathComponent]
+                process.arguments = ["-r", "-q", "-y", archiveURL.path, "--", url.lastPathComponent]
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice
 

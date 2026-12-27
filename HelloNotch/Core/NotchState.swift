@@ -16,7 +16,14 @@ final class NotchState: ObservableObject {
     @Published var isPreviewingGlow: Bool = false
     @Published var isPlayingHelloIntro: Bool = false
     /// Exact rendered size of the collapsed notch/indicator bar, used for precise hover & click hit-testing.
-    var collapsedHitSize: CGSize = .zero
+    var collapsedHitSize: CGSize = .zero {
+        didSet {
+            if collapsedHitSize != oldValue {
+                onCollapsedHitSizeChanged?(collapsedHitSize)
+            }
+        }
+    }
+    var onCollapsedHitSizeChanged: ((CGSize) -> Void)?
 
     private var collapseWorkItem: DispatchWorkItem?
     private var hoverExpandWorkItem: DispatchWorkItem?

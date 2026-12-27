@@ -155,6 +155,11 @@ final class AppSettings: ObservableObject {
 
     // MARK: - Prayer Times
     @AppStorage("prayerCityID") var prayerCityID: String = PrayerCity.defaultCity.id
+    @AppStorage("prayerCityName") var prayerCityName: String = PrayerCity.defaultCity.name
+    @AppStorage("prayerCityCountry") var prayerCityCountry: String = PrayerCity.defaultCity.country
+    @AppStorage("prayerCityLatitude") var prayerCityLatitude: Double = PrayerCity.defaultCity.latitude
+    @AppStorage("prayerCityLongitude") var prayerCityLongitude: Double = PrayerCity.defaultCity.longitude
+    @AppStorage("prayerCityTimeZoneID") var prayerCityTimeZoneID: String = PrayerCity.defaultCity.timeZoneIdentifier
     @AppStorage("prayerUseCustomCoordinates") var prayerUseCustomCoordinates: Bool = false
     @AppStorage("prayerCustomLatitude") var prayerCustomLatitude: Double = PrayerCity.defaultCity.latitude
     @AppStorage("prayerCustomLongitude") var prayerCustomLongitude: Double = PrayerCity.defaultCity.longitude

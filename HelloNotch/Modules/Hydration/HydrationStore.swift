@@ -14,8 +14,11 @@ final class HydrationStore: ObservableObject {
     private let lastDrinkTimestampKey = "hydration.lastDrinkTimestamp"
 
     private var lastDrinkDate: Date
-    private var checkTimer: Timer?
+    private var reminderWorkItem: DispatchWorkItem?
     private var dayChangeObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
+    private var isSleepingOrLocked = false
     private var settingsCancellable: AnyCancellable?
 
     init(settings: AppSettings = .shared) {
@@ -27,6 +30,7 @@ final class HydrationStore: ObservableObject {
 
         resetIfNewDay()
         observeDayChange()
+        setupSleepObservers()
         updateMonitoringState()
 
         settingsCancellable = settings.objectWillChange
@@ -41,11 +45,19 @@ final class HydrationStore: ObservableObject {
         if let dayChangeObserver {
             NotificationCenter.default.removeObserver(dayChangeObserver)
         }
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for observer in workspaceObservers {
+            wsCenter.removeObserver(observer)
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        for observer in distributedObservers {
+            distCenter.removeObserver(observer)
+        }
     }
 
     func stopMonitoring() {
-        checkTimer?.invalidate()
-        checkTimer = nil
+        reminderWorkItem?.cancel()
+        reminderWorkItem = nil
     }
 
     var nextReminderDate: Date {
@@ -101,12 +113,14 @@ final class HydrationStore: ObservableObject {
         lastDrinkDate = Date()
         isReminderDue = false
         persist()
+        updateMonitoringState()
     }
 
     func removeGlass() {
         resetIfNewDay()
         glassesCount = max(0, glassesCount - 1)
         persist()
+        updateMonitoringState()
     }
 
     func resetToday() {
@@ -115,12 +129,14 @@ final class HydrationStore: ObservableObject {
         isReminderDue = false
         defaults.set(Self.dayString(for: Date()), forKey: dateKey)
         persist()
+        updateMonitoringState()
     }
 
     func dismissReminder() {
         isReminderDue = false
         lastDrinkDate = Date()
         persist()
+        updateMonitoringState()
     }
 
     private func persist() {
@@ -148,26 +164,104 @@ final class HydrationStore: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.resetIfNewDay()
+                self?.updateMonitoringState()
             }
         }
     }
 
-    private func updateMonitoringState() {
-        if settings.enableHydration {
-            if checkTimer == nil {
-                let timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.evaluateReminder()
+    private func setupSleepObservers() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification] {
+            workspaceObservers.append(
+                wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.isSleepingOrLocked = true
+                        self?.stopMonitoring()
                     }
                 }
-                timer.tolerance = 3
-                checkTimer = timer
-            }
-            evaluateReminder()
-        } else {
-            stopMonitoring()
-            isReminderDue = false
+            )
         }
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            workspaceObservers.append(
+                wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.isSleepingOrLocked = false
+                        self?.updateMonitoringState()
+                    }
+                }
+            )
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        distributedObservers.append(
+            distCenter.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isSleepingOrLocked = true
+                    self?.stopMonitoring()
+                }
+            }
+        )
+        distributedObservers.append(
+            distCenter.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isSleepingOrLocked = false
+                    self?.updateMonitoringState()
+                }
+            }
+        )
+    }
+
+    private func updateMonitoringState() {
+        stopMonitoring()
+
+        guard settings.enableHydration else {
+            if isReminderDue { isReminderDue = false }
+            return
+        }
+
+        if isSleepingOrLocked {
+            return
+        }
+
+        evaluateReminder()
+        scheduleNextEvaluation()
+    }
+
+    private func scheduleNextEvaluation() {
+        guard settings.enableHydration, !isSleepingOrLocked, !isGoalReached else { return }
+
+        let now = Date()
+        let nextDelay: TimeInterval
+        if isWithinActiveHours(at: now) {
+            if isReminderDue {
+                // While due, check at the top of the next hour so off-hours automatically dismisses it.
+                nextDelay = secondsUntilNextHour(from: now)
+            } else {
+                let remaining = nextReminderDate.timeIntervalSince(now)
+                nextDelay = max(1.0, min(remaining + 0.25, secondsUntilNextHour(from: now)))
+            }
+        } else {
+            // Outside active hours: sleep quietly until the next hour boundary (zero 15s wakeups).
+            nextDelay = secondsUntilNextHour(from: now)
+        }
+
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.updateMonitoringState()
+            }
+        }
+        reminderWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + nextDelay, execute: item)
+    }
+
+    private func secondsUntilNextHour(from now: Date) -> TimeInterval {
+        if let nextHour = Calendar.current.nextDate(
+            after: now,
+            matching: DateComponents(minute: 0, second: 1),
+            matchingPolicy: .nextTime
+        ) {
+            return max(5.0, nextHour.timeIntervalSince(now))
+        }
+        return 1800.0
     }
 
     private func evaluateReminder() {

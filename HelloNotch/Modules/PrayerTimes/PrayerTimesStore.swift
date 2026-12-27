@@ -11,18 +11,26 @@ final class PrayerTimesStore: ObservableObject {
     @Published private(set) var activeReminderEntry: PrayerEntry?
 
     private let settings: AppSettings
-    private var tickTimer: Timer?
+    private var scheduleWorkItem: DispatchWorkItem?
     private var settingsCancellable: AnyCancellable?
     private var lastCalculatedDayKey: String = ""
     private var lastConfigSignature: String = ""
     private var cachedTomorrowDayKey: String = ""
     private var cachedTomorrowFajr: PrayerEntry?
-    private var currentTickInterval: TimeInterval = 0
     private var lastSentReminderKey: String = ""
     private var dismissedReminderKeys: Set<String> = []
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
+    private var isSleepingOrLocked = false
 
     var selectedCity: PrayerCity {
-        PrayerCity.allCities.first(where: { $0.id == settings.prayerCityID }) ?? .defaultCity
+        PrayerCity(
+            name: settings.prayerCityName,
+            country: settings.prayerCityCountry,
+            latitude: settings.prayerCityLatitude,
+            longitude: settings.prayerCityLongitude,
+            timeZoneIdentifier: settings.prayerCityTimeZoneID
+        )
     }
 
     var activeLocationName: String {
@@ -53,25 +61,100 @@ final class PrayerTimesStore: ObservableObject {
 
     init(settings: AppSettings = .shared) {
         self.settings = settings
-        recalculateIfNeeded(force: true)
+        migrateSelectedCityIfNeeded()
+        setupSleepObservers()
+        if settings.enablePrayerTimes {
+            recalculateIfNeeded(force: true)
+        }
         updateMonitoringState()
 
         settingsCancellable = settings.objectWillChange
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                self?.recalculateIfNeeded()
-                self?.updateMonitoringState()
+                guard let self else { return }
+                if self.settings.enablePrayerTimes {
+                    self.recalculateIfNeeded()
+                }
+                self.updateMonitoringState()
             }
     }
 
     deinit {
         stopMonitoring()
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for observer in workspaceObservers {
+            wsCenter.removeObserver(observer)
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        for observer in distributedObservers {
+            distCenter.removeObserver(observer)
+        }
+    }
+
+    private func setupSleepObservers() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification] {
+            workspaceObservers.append(
+                wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.isSleepingOrLocked = true
+                        self?.stopMonitoring()
+                    }
+                }
+            )
+        }
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            workspaceObservers.append(
+                wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.isSleepingOrLocked = false
+                        if self.settings.enablePrayerTimes {
+                            self.recalculateIfNeeded()
+                        }
+                        self.updateMonitoringState()
+                    }
+                }
+            )
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        distributedObservers.append(
+            distCenter.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isSleepingOrLocked = true
+                    self?.stopMonitoring()
+                }
+            }
+        )
+        distributedObservers.append(
+            distCenter.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isSleepingOrLocked = false
+                    if self.settings.enablePrayerTimes {
+                        self.recalculateIfNeeded()
+                    }
+                    self.updateMonitoringState()
+                }
+            }
+        )
+    }
+
+    private func migrateSelectedCityIfNeeded() {
+        let currentStoredID = "\(settings.prayerCityName)|\(settings.prayerCityCountry)"
+        guard settings.prayerCityID != currentStoredID else { return }
+        if let matched = PrayerCity.loadAllCities().first(where: { $0.id == settings.prayerCityID }) {
+            settings.prayerCityName = matched.name
+            settings.prayerCityCountry = matched.country
+            settings.prayerCityLatitude = matched.latitude
+            settings.prayerCityLongitude = matched.longitude
+            settings.prayerCityTimeZoneID = matched.timeZoneIdentifier
+        }
     }
 
     func stopMonitoring() {
-        tickTimer?.invalidate()
-        tickTimer = nil
-        currentTickInterval = 0
+        scheduleWorkItem?.cancel()
+        scheduleWorkItem = nil
     }
 
     func dismissReminder() {
@@ -86,6 +169,11 @@ final class PrayerTimesStore: ObservableObject {
     func selectCity(_ city: PrayerCity) {
         settings.prayerUseCustomCoordinates = false
         settings.prayerCityID = city.id
+        settings.prayerCityName = city.name
+        settings.prayerCityCountry = city.country
+        settings.prayerCityLatitude = city.latitude
+        settings.prayerCityLongitude = city.longitude
+        settings.prayerCityTimeZoneID = city.timeZoneIdentifier
         recalculateIfNeeded(force: true)
     }
 
@@ -120,36 +208,72 @@ final class PrayerTimesStore: ObservableObject {
     }
 
     private func updateMonitoringState() {
+        stopMonitoring()
         guard settings.enablePrayerTimes else {
-            stopMonitoring()
-            isReminderGlowActive = false
+            if isReminderGlowActive { isReminderGlowActive = false }
             return
         }
 
-        // After Isha (when next prayer is > 90m away and tomorrow's Fajr), slow polling down to 5 minutes to save CPU/battery.
-        let now = Date()
-        let isPostIshaIdle: Bool = {
-            guard let next = nextPrayer,
-                  next.prayer == .fajr,
-                  next.date.timeIntervalSince(now) > 5400 else {
-                return false
-            }
-            return true
-        }()
-        let desiredInterval: TimeInterval = isPostIshaIdle ? 300.0 : 30.0
-
-        if tickTimer == nil || currentTickInterval != desiredInterval {
-            tickTimer?.invalidate()
-            currentTickInterval = desiredInterval
-            let timer = Timer(timeInterval: desiredInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.recalculateIfNeeded()
-                }
-            }
-            timer.tolerance = isPostIshaIdle ? 30.0 : 5.0
-            RunLoop.main.add(timer, forMode: .common)
-            tickTimer = timer
+        if isSleepingOrLocked {
+            return
         }
+
+        let delay = nextWakeupDelay(from: Date())
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.recalculateIfNeeded()
+            }
+        }
+        scheduleWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    /// Computes the exact delay until the next meaningful Prayer Times transition (zero 30s polling).
+    private func nextWakeupDelay(from now: Date) -> TimeInterval {
+        guard let target = nextPrayer else {
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = activeCoordinates.timeZone
+            if let nextMidnight = cal.nextDate(
+                after: now,
+                matching: DateComponents(hour: 0, minute: 0, second: 2),
+                matchingPolicy: .nextTime
+            ) {
+                return max(5.0, min(3600.0, nextMidnight.timeIntervalSince(now)))
+            }
+            return 3600.0
+        }
+
+        let remaining = target.date.timeIntervalSince(now)
+        var candidates: [TimeInterval] = []
+
+        if remaining > -1 {
+            candidates.append(max(1.0, remaining + 1.0))
+        }
+
+        if settings.prayerShowCollapsedIndicator {
+            let leadSeconds = Double(settings.prayerCollapsedLeadMinutes * 60)
+            let untilLeadWindow = remaining - leadSeconds
+            if untilLeadWindow > 0.5 {
+                candidates.append(untilLeadWindow + 0.5)
+            } else if settings.prayerCollapsedDisplayMode == .countdown && remaining > 0 {
+                // Only wake once per minute while collapsed countdown is actually displayed.
+                let secIntoMinute = remaining.truncatingRemainder(dividingBy: 60.0)
+                candidates.append(max(1.0, secIntoMinute > 0.5 ? secIntoMinute : 60.0))
+            }
+        }
+
+        let offsetSeconds = Double(settings.prayerReminderOffsetMinutes * 60)
+        let untilReminder = remaining - offsetSeconds
+        if untilReminder > 0.5 {
+            candidates.append(untilReminder + 0.5)
+        }
+
+        if isReminderGlowActive {
+            candidates.append(60.0)
+        }
+
+        let chosen = candidates.min() ?? 3600.0
+        return max(1.0, min(3600.0, chosen))
     }
 
     private func updateNextPrayerAndReminder(
@@ -179,17 +303,22 @@ final class PrayerTimesStore: ObservableObject {
             target = cachedTomorrowFajr
         }
 
-        nextPrayer = target
+        if nextPrayer != target {
+            nextPrayer = target
+        }
 
         guard let target else {
-            countdownText = "--"
-            isReminderGlowActive = false
-            activeReminderEntry = nil
+            if countdownText != "--" { countdownText = "--" }
+            if isReminderGlowActive { isReminderGlowActive = false }
+            if activeReminderEntry != nil { activeReminderEntry = nil }
             return
         }
 
         let remainingSeconds = max(0, target.date.timeIntervalSince(now))
-        countdownText = Self.formatCountdown(seconds: remainingSeconds)
+        let newCountdownText = Self.formatCountdown(seconds: remainingSeconds)
+        if countdownText != newCountdownText {
+            countdownText = newCountdownText
+        }
 
         // Reminder window check
         let offsetSeconds = Double(settings.prayerReminderOffsetMinutes) * 60.0
@@ -201,8 +330,13 @@ final class PrayerTimesStore: ObservableObject {
             && secondsUntilReminder <= 0
             && remainingSeconds > 0
             && remainingSeconds <= max(180, offsetSeconds + 60)
-        isReminderGlowActive = glowWindowActive
-        activeReminderEntry = glowWindowActive ? target : nil
+        if isReminderGlowActive != glowWindowActive {
+            isReminderGlowActive = glowWindowActive
+        }
+        let nextActiveEntry = glowWindowActive ? target : nil
+        if activeReminderEntry != nextActiveEntry {
+            activeReminderEntry = nextActiveEntry
+        }
 
         if (settings.prayerNotificationAlert || settings.prayerNotificationSound),
            secondsUntilReminder <= 0,

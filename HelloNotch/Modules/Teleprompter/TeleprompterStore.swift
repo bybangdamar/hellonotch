@@ -101,9 +101,26 @@ final class TeleprompterStore: ObservableObject {
         self.scrollSpeed = Self.clamp(settings.teleprompterDefaultSpeed, min: Self.minSpeed, max: Self.maxSpeed)
         self.fontSize = Self.clamp(settings.teleprompterDefaultFontSize, min: Self.minFontSize, max: Self.maxFontSize)
 
+        if !settings.enableTeleprompter {
+            manager.unloadFromMemory()
+        }
+
         manager.objectWillChange
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+
+        settings.objectWillChange
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if self.settings.enableTeleprompter {
+                    self.manager.reloadIfNeeded()
+                } else {
+                    self.stopAll()
+                    self.manager.unloadFromMemory()
+                }
             }
             .store(in: &cancellables)
     }

@@ -50,3 +50,9 @@ Whenever a build or release is explicitly requested in the prompt, follow the ma
    - **Title summary**: concise single-line summary (e.g. `feat: Phase 9 upgrades across Dropzone, Clipboard, Timers, Caffeine, and Mirror`)
    - **Description update**: bulleted breakdown of what changed per module/file
    - **Git tag**: create a version tag matching the release (e.g. `git tag v1.0.4`) after committing so releases are easy to track or roll back.
+
+## 3. Architecture & Security Invariants
+- **Event-Driven Over Polling**: Prefer `DispatchWorkItem`, `NSWorkspace` sleep/wake observers, `DistributedNotificationCenter` lock/unlock observers, and `NSTrackingArea` (`NotchHoverSensorView`) over repeating `Timer` polling or permanent global `mouseMoved` monitors.
+- **Local Storage Permissions**: Keep `~/Library/Application Support/Hello Notch` and `ClipboardImages/` at `0700`, and JSON/thumbnail files at `0600` on both creation and startup.
+- **CLI & Pasteboard Safety**: Always pass `"--"` before user file paths in `/usr/bin/zip` and validate readability/symlinks; keep pasteboard size bounds (`256 KB` text / `48 MB` raw image) and BiDi/control-character URL filtering intact.
+- **Code Signing / Library Validation**: Keep `com.apple.security.cs.disable-library-validation = true` in `HelloNotch.entitlements` while distributing with ad-hoc signing so `Sparkle.framework` loads under Hardened Runtime; remove it only after migrating to a `Developer ID Application` certificate.

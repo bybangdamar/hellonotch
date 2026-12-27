@@ -87,6 +87,8 @@ final class TeleprompterPopOutWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         removeKeyMonitor()
+        window?.contentView = nil
+        window?.delegate = nil
         window = nil
     }
 

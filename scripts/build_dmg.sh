@@ -11,16 +11,21 @@ OUTPUT_DMG="${HOME}/Desktop/HelloNotch.dmg"
 OUTPUT_ZIP="${HOME}/Desktop/HelloNotch.zip"
 APP_ICON_SRC="${PROJECT_DIR}/HelloNotch/Assets.xcassets/AppIcon.appiconset/icon-128@2x.png"
 
-echo "1/5 Building Hello Notch (Release, Hardened Runtime)..."
+echo "1/6 Building Hello Notch (Release Universal arm64 + x86_64, Hardened Runtime)..."
 xcodebuild \
   -project "${PROJECT_DIR}/HelloNotch.xcodeproj" \
   -scheme HelloNotch \
   -configuration Release \
   -derivedDataPath "${DERIVED_DATA}" \
+  ARCHS="arm64 x86_64" \
+  ONLY_ACTIVE_ARCH=NO \
   ENABLE_HARDENED_RUNTIME=YES \
   clean build
 
 APP_PATH="${DERIVED_DATA}/Build/Products/Release/Hello Notch.app"
+BINARY_PATH="${APP_PATH}/Contents/MacOS/Hello Notch"
+echo "Verifying Universal binary architectures..."
+lipo -info "${BINARY_PATH}"
 echo "Verifying app code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 

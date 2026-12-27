@@ -22,7 +22,7 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
 
     @Published private(set) var isPopOutOpen = false
     private let sessionQueue = DispatchQueue(label: "id.hello.notch.mirrorCamera")
-    private lazy var ciContext = CIContext(options: [.cacheIntermediates: false])
+    private var ciContext: CIContext?
     private var isNotchMirrorActive = false
     private var videoOutput: AVCaptureVideoDataOutput?
     private var pendingCaptureMirrored: Bool?
@@ -45,10 +45,11 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
     }
 
     func copySnapshot(isMirrored: Bool) {
-        guard isSessionActive else { return }
+        guard isSessionActive, let output = videoOutput else { return }
         sessionQueue.async { [weak self] in
             self?.pendingCaptureMirrored = isMirrored
         }
+        output.setSampleBufferDelegate(self, queue: sessionQueue)
     }
 
     private func writeImageToPasteboard(_ image: NSImage) {
@@ -101,8 +102,12 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
-        guard let isMirrored = pendingCaptureMirrored else { return }
+        guard let isMirrored = pendingCaptureMirrored else {
+            (output as? AVCaptureVideoDataOutput)?.setSampleBufferDelegate(nil, queue: nil)
+            return
+        }
         pendingCaptureMirrored = nil
+        (output as? AVCaptureVideoDataOutput)?.setSampleBufferDelegate(nil, queue: nil)
 
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
@@ -110,7 +115,15 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
             ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: -1, y: 1))
                 .transformed(by: CGAffineTransform(translationX: ciImage.extent.width, y: 0))
         }
-        guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
+        let context: CIContext
+        if let existing = ciContext {
+            context = existing
+        } else {
+            let created = CIContext(options: [.cacheIntermediates: false])
+            ciContext = created
+            context = created
+        }
+        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else { return }
         let nsImage = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
         let savedURL = saveImageToPictures(cgImage)
 
@@ -259,7 +272,7 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
 
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
-        output.setSampleBufferDelegate(self, queue: sessionQueue)
+        // Delegate stays detached during preview (zero per-frame callbacks) and attaches only for a single snapshot frame.
         if captureSession.canAddOutput(output) {
             captureSession.addOutput(output)
         }
@@ -290,6 +303,7 @@ final class MirrorCameraManager: NSObject, ObservableObject, AVCaptureVideoDataO
 
         sessionQueue.async { [weak self] in
             self?.pendingCaptureMirrored = nil
+            self?.ciContext = nil
             existingOutput?.setSampleBufferDelegate(nil, queue: nil)
             existingSession.stopRunning()
             existingSession.beginConfiguration()

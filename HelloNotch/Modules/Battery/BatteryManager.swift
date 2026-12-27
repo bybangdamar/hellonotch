@@ -52,14 +52,29 @@ final class BatteryManager: ObservableObject {
 
     init(settings: AppSettings = .shared) {
         self.settings = settings
-        refresh()
-        startMonitoring()
+        syncMonitoringWithSettings()
 
         settingsCancellable = settings.objectWillChange
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                self?.refresh()
+                self?.syncMonitoringWithSettings()
             }
+    }
+
+    private var isBatteryNeeded: Bool {
+        settings.enableBattery || (settings.enableCaffeine && settings.caffeineAutoDisableOnLowBattery)
+    }
+
+    private func syncMonitoringWithSettings() {
+        if isBatteryNeeded {
+            refresh()
+            startMonitoring()
+        } else {
+            stopMonitoring()
+            if activeAlert != nil {
+                activeAlert = nil
+            }
+        }
     }
 
     deinit {

@@ -200,7 +200,8 @@ struct PrayerCity: Identifiable, Hashable, Sendable {
         let timeZoneIdentifier: String
     }
 
-    static let allCities: [PrayerCity] = {
+    /// Loads the bundled city list on demand without retaining all 243 entries in static RAM.
+    static func loadAllCities() -> [PrayerCity] {
         guard let url = Bundle.main.url(forResource: "indonesia_cities", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([RawCity].self, from: data),
@@ -216,5 +217,5 @@ struct PrayerCity: Identifiable, Hashable, Sendable {
                 timeZoneIdentifier: $0.timeZoneIdentifier
             )
         }
-    }()
+    }
 }

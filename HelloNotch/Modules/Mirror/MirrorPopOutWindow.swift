@@ -79,6 +79,8 @@ final class MirrorPopOutWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         cameraManager.setPopOutOpen(false)
+        window?.contentView = nil
+        window?.delegate = nil
         window = nil
     }
 }

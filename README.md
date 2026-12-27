@@ -3,7 +3,7 @@
 **Hello Notch** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.0.2-blue)
+![Version](https://img.shields.io/badge/version-1.0.3-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
@@ -19,7 +19,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, compress staged files into a timestamped `.zip` archive with one click (`Zip`), press **`Space`** to preview with native **Quick Look** (`Esc` to close), configure per-module **Auto-Clean** (`Never`, `1h`, `24h`, `On Quit`), and hover to remove staged items.
 - **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), automatic **multi-file splitting** (each copied file becomes its own entry, filtering out non-`Image`/`Doc` files like `.mp4`/`.mp3`), per-module **Auto-Clean** (always preserves pinned items), automatic **JSON Prettify** on copy, offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), **fade + blur** staggered entrance animation, and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
-  - **Focus** (formerly Pomodoro) with Work/Break cycles, Work presets (`25m–60m` + custom `1–999m`), Break presets (`5m–20m` + custom), inline **Time to break** duration picker (`chair.lounge` orange accent), **Stop** control, and auto-return to Work mode after Break ends.
+  - **Focus** (formerly Pomodoro) with Work/Break cycles, Work presets (`25m–60m` + custom `1–999m`), Break presets (`5m–20m` + custom), inline **Time to break** duration picker (`chair.lounge` orange accent), **Stop** control, auto-return to Work mode after Break ends, optional **Work Mode** schedule (`Start`/`End` hours + `Mon–Sun`), **Lunch Break** window (30m-step Start/End with live duration calculation), and **Eye Rest** reminders (centralized alerts & glow, auto-pause on Lunch Break / Focus Break / sleep / lock, compact `Work` & `Eye Rest` header badges hidden during off-hours).
   - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.
   - **Stopwatch** with low-CPU elapsed tracking, millisecond display (after start), scrollable laps, and compact one-click **Copy Laps** icon export.
 - **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**243 Kota/Kabupaten across 38 provinces**), manual coordinate fallback, full-width **smooth bell curve** (`sin²`) with 5 column-aligned prayer nodes, pulsing current-time marker (continues past Isha toward Fajr), inline prev→next progress bar, and live `HH:mm:ss` countdown. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
@@ -49,6 +49,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 - **Zero telemetry**, zero analytics, and zero cloud accounts.
 - All workspace features run **100% offline** locally on your Mac.
+- **Efficiency & Hardening**: Native `NSTrackingArea` zero-wakeup hover sensor, two-phase compact `NSPanel` backing store when idle, event-driven `DispatchWorkItem` scheduling (Hydration, Prayer Times, Eye Rest), on-demand `indonesia_cities.json` loading, `ImageIO` thumbnail downsampling (zero idle RAM cache), `0700` / `0600` owner-only local storage permissions, pasteboard size caps, BiDi/control-character URL filtering, and POSIX `"--"` + symlink guards for `/usr/bin/zip`.
 - **Permissions used**:
   - **Camera**: Strictly on-demand when you explicitly start Mirror.
   - **Outgoing Network**: Used solely for optional GitHub Releases update checks via **Sparkle 2** (`2.11.1`, the only third-party dependency).

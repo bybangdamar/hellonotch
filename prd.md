@@ -1,7 +1,7 @@
 # Hello Notch — Product Requirements Document (PRD)
 
 - **Product Name**: Hello Notch
-- **Current Version**: `1.0.2` (build `3`)
+- **Current Version**: `1.0.3` (build `4`)
 - **Last Updated**: `2026-12-27`
 - **Bundle Identifier**: `id.hello.notch`
 - **Platform**: macOS `15.6+` (Apple Silicon `arm64` & Intel `x86_64`)
@@ -68,7 +68,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 
 #### 3. Timers
 - **FR-2.7**: Three modes via native segmented picker: **Focus** (formerly Pomodoro), **Timer**, and **Stopwatch**.
-- **FR-2.8**: **Focus**: Work/Break cycles, quick presets (`25m`, `30m`, `45m`, `60m`), custom duration (`1–999m`, 3-digit input box), Start/Pause/Stop/Reset, break reminder banner, and optional glow + notification + sound.
+- **FR-2.8**: **Focus**: Work/Break cycles, quick presets (`25m`, `30m`, `45m`, `60m`), custom duration (`1–999m`, 3-digit input box), Start/Pause/Stop/Reset, break reminder banner, optional **Work Mode** active schedule (Start/End hours, Mon–Sun days), optional **Lunch Break** window (5 options in 30m steps for Start `11:00–13:00` and End `12:00–14:00` with live duration calculation), and **Eye Rest** reminders (interval `15m–60m`, duration `10s–30s`, centralized alerts/glow, auto-pause on Lunch Break / Focus Break / sleep / lock).
 - **FR-2.9**: **Timer**: Quick presets (`1m`, `5m`, `10m`, `15m`), custom `MMM:SS` input (max 3-digit minutes), millisecond display shown only after starting, Start/Pause/Resume/Stop/Reset, completion glow + notification + sound.
 - **FR-2.10**: **Stopwatch**: Low-CPU elapsed time calculation (`Date().timeIntervalSince(...)`), millisecond display shown only after starting, horizontal scrollable lap list, Start/Pause/Resume/Lap/Stop/Reset.
 - **FR-2.11**: Independent glow color presets for Pomodoro, Timer, and Stopwatch; optional collapsed countdown indicator.
@@ -132,7 +132,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - Output artifacts:
   - `~/Desktop/HelloNotch.dmg` & `~/Desktop/HelloNotch.dmg.sha256` (styled `ULFO` image with `Hello Notch.app` → `Applications`)
   - `~/Desktop/HelloNotch.zip` & `~/Desktop/HelloNotch.zip.sha256` (Sparkle 2 archive)
-- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.2/HelloNotch.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
+- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.3/HelloNotch.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
 
 ---
 
@@ -162,3 +162,10 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **Preferences Hierarchy & Launch at Login Card**: Reorganized *General* into 5 sections (`Startup`, `Appearance`, `Glow Effects`, `Interaction`, `Animation`), standardized module Preferences sections (`Module` → core → `Alerts & Display` → `Glow Effects`), and unified Launch at Login with `PermissionCardView`.
 - **Performance, Memory & Storage Optimization**: Removed Bluetooth battery polling (`BluetoothBatteryProvider.swift` & `system_profiler` subprocess); made Mirror `CIContext` lazy with non-colliding millisecond PNG filenames; debounced `settings.objectWillChange` across 5 stores; cached post-Isha Prayer Times schedule and slowed polling to 5m; cleaned up stale `/tmp/Dropzone_*.zip` archives and orphaned `ClipboardImages/` thumbnails; fixed `jsonDetectionCache` leak in `ClipboardStore.prune(to:)`, daily `dismissedReminderKeys` reset, `NSCursor` push/pop guards, Hydration active-hours enforcement, immediate Hello Intro glow priority, and smooth upward Lock Screen auto-hide.
 - **Custom Menu Bar Icon & Window Centering**: Replaced the default menu bar icon with the cleaned vector template `MenuBarIcon` (`assets/menubar.svg`), and ensured Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always center on `screen.visibleFrame`.
+
+### Architecture & Security Re-Engineering
+- **Work Mode, Lunch Break & Eye Rest (Focus)**: Added scheduled **Work Mode** (`Start`/`End` hours + `Mon–Sun`), **Lunch Break** (5-option 30m-step Start/End with live duration calculation), and **Eye Rest** reminders with sleep/lock/wake safety reset, centralized `Alerts & Display` / `Glow Effects` settings, compact `Work` & `Eye Rest` header badges (hidden during off-hours), and collapsible Preferences sections with smooth disclosure animations.
+- **Zero-Wakeup Hover Sensor & Two-Phase Backing Store**: Replaced permanent global `mouseMoved` monitoring with a native `NSTrackingArea` sensor panel (`NotchHoverSensorView`), installing global `mouseMoved` only while expanded/peeking/dragging. Added two-phase `NotchPanel` backing-store resizing (compact idle frame after `0.45s` collapse, synchronous full expansion before peek/expand/glow) to cut idle GPU/RAM overhead without flicker.
+- **Event-Driven Scheduling & Zero Redundant Wakeups**: Replaced 15s Hydration polling and 30s Prayer Times polling with single precision `DispatchWorkItem` wakeups (plus sleep/lock pause); detached Mirror `AVCaptureVideoDataOutput` delegate during preview (attaches only for 1 snapshot frame) and released `CIContext` on close; paused `BatteryManager` RunLoop source when disabled; lowered glow animation cadence to 30fps and mounted `VisualEffectBackground` only when open.
+- **Memory Optimization**: Persisted the selected Prayer city directly in `AppSettings` and switched `indonesia_cities.json` to on-demand loading (`PrayerCity.loadAllCities()`), unloaded inactive `Clipboard` / `Teleprompter` arrays from RAM when disabled, replaced full Retina clipboard image decode with `ImageIO` thumbnail downsampling (`480px`), added `8 MB` / `20`-item cache limits cleared on collapse/tab switch, and released Preferences + Pop-Out window `NSHostingView` hierarchies on close.
+- **Modularization & Security Hardening**: Extracted `NotchShape`, `NotchOpenOutlineShape`, and glow border views into `HelloNotch/Core/NotchShapesAndGlow.swift` and `ExpandedModuleContentView` inside `NotchShellView.swift`. Added POSIX `"--"` separator + dangling-symlink validation to Dropzone `/usr/bin/zip`, enforced `0700` / `0600` owner-only permissions on local storage directories and JSON/thumbnail files, bounded pasteboard ingestion (`256 KB` text / `48 MB` raw image), and blocked control / Unicode BiDi spoofing characters during URL classification.

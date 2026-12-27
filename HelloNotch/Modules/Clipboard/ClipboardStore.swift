@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreGraphics
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 final class ClipboardStore: ObservableObject {
@@ -26,6 +27,8 @@ final class ClipboardStore: ObservableObject {
     private var isSystemSleepingOrLocked = false
 
     private let maxJSONInspectionBytes = 512_000
+    private let maxStoredTextUTF8Bytes = 256_000
+    private let maxRawImagePasteboardBytes = 48 * 1024 * 1024
 
     private let privacyIgnoredTypes: Set<String> = [
         "org.nspasteboard.ConcealedType",
@@ -54,11 +57,15 @@ final class ClipboardStore: ObservableObject {
 
         migrateLegacyStorageIfNeeded()
         ensureDirectoriesExist()
-        loadHistory()
-        if settings.clipboardAutoCleanPolicy == .onQuit {
-            clearUnpinnedExpiredItems()
+        if settings.enableClipboard {
+            loadHistory()
+            if settings.clipboardAutoCleanPolicy == .onQuit {
+                clearUnpinnedExpiredItems()
+            }
+            prune(to: settings.clipboardMaxLimit)
+        } else {
+            enforceExistingHistoryFilePermissions()
         }
-        prune(to: settings.clipboardMaxLimit)
         setupSleepAndLockObservers()
         updateMonitoringState()
         updateAutoCleanSchedule()
@@ -397,20 +404,33 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func updateMonitoringState() {
-        if settings.enableClipboard && !isSystemSleepingOrLocked {
-            if pollTimer == nil {
-                lastChangeCount = NSPasteboard.general.changeCount
-                let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        self?.checkPasteboard()
+        if settings.enableClipboard {
+            if items.isEmpty {
+                loadHistory()
+            }
+            if !isSystemSleepingOrLocked {
+                if pollTimer == nil {
+                    lastChangeCount = NSPasteboard.general.changeCount
+                    let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+                        MainActor.assumeIsolated {
+                            self?.checkPasteboard()
+                        }
                     }
+                    timer.tolerance = 0.5
+                    pollTimer = timer
                 }
-                timer.tolerance = 0.5
-                pollTimer = timer
+            } else {
+                pollTimer?.invalidate()
+                pollTimer = nil
             }
         } else {
             pollTimer?.invalidate()
             pollTimer = nil
+            if !items.isEmpty {
+                items = []
+            }
+            jsonDetectionCache.removeAll()
+            imageCache.removeAllObjects()
         }
     }
 
@@ -434,26 +454,31 @@ final class ClipboardStore: ObservableObject {
             return
         }
 
-        // 2. Image
-        if let tiffData = pasteboard.data(forType: .tiff) ?? pasteboard.data(forType: .png),
-           let image = NSImage(data: tiffData),
-           let fileName = saveCompressedThumbnail(from: image) {
-            let size = image.size
-            let label = size.width > 0 && size.height > 0
-                ? "Image (\(Int(size.width))×\(Int(size.height)))"
+        // 2. Image (downsampled directly via ImageIO without decoding full Retina bitmap into RAM)
+        if let imageData = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff),
+           imageData.count <= maxRawImagePasteboardBytes,
+           let saved = saveCompressedThumbnail(fromImageData: imageData) {
+            let label = saved.pixelWidth > 0 && saved.pixelHeight > 0
+                ? "Image (\(saved.pixelWidth)×\(saved.pixelHeight))"
                 : "Image"
-            let newItem = ClipboardItem(category: .image, textContent: label, imageFileName: fileName)
+            let newItem = ClipboardItem(category: .image, textContent: label, imageFileName: saved.fileName)
             insertAtTop(newItem)
             return
         }
 
         // 3. Text / Link
         if let rawText = pasteboard.string(forType: .string) {
-            let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let boundedText: String
+            if rawText.utf8.count > maxStoredTextUTF8Bytes {
+                boundedText = String(decoding: rawText.utf8.prefix(maxStoredTextUTF8Bytes), as: UTF8.self)
+            } else {
+                boundedText = rawText
+            }
+            let trimmed = boundedText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
 
             let category: ClipboardItemCategory = isValidWebURL(trimmed) ? .link : .text
-            insertOrPromoteText(rawText, trimmed: trimmed, category: category)
+            insertOrPromoteText(boundedText, trimmed: trimmed, category: category)
         }
     }
 
@@ -475,6 +500,15 @@ final class ClipboardStore: ObservableObject {
 
     private func isValidWebURL(_ value: String) -> Bool {
         guard !value.contains(where: \.isWhitespace),
+              value.unicodeScalars.allSatisfy({ scalar in
+                  if CharacterSet.controlCharacters.contains(scalar) { return false }
+                  let v = scalar.value
+                  // Block BiDi override/isolate and direction mark spoofing characters
+                  if (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v) || v == 0x200E || v == 0x200F {
+                      return false
+                  }
+                  return true
+              }),
               let components = URLComponents(string: value),
               let scheme = components.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
@@ -626,11 +660,22 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func ensureDirectoriesExist() {
-        try? fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
-        try? fileManager.createDirectory(at: imagesDirectory, withIntermediateDirectories: true)
+        let dirAttrs: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        try? fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
+        try? fileManager.createDirectory(at: imagesDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
+        try? fileManager.setAttributes(dirAttrs, ofItemAtPath: appSupportDirectory.path)
+        try? fileManager.setAttributes(dirAttrs, ofItemAtPath: imagesDirectory.path)
+    }
+
+    private func enforceExistingHistoryFilePermissions() {
+        ensureDirectoriesExist()
+        if fileManager.fileExists(atPath: historyURL.path) {
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: historyURL.path)
+        }
     }
 
     private func loadHistory() {
+        enforceExistingHistoryFilePermissions()
         if fileManager.fileExists(atPath: historyURL.path),
            let data = try? Data(contentsOf: historyURL),
            let decoded = try? JSONDecoder().decode([ClipboardItem].self, from: data) {
@@ -658,34 +703,38 @@ final class ClipboardStore: ObservableObject {
         ensureDirectoriesExist()
         guard let data = try? JSONEncoder().encode(items) else { return }
         try? data.write(to: historyURL, options: [.atomic])
+        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: historyURL.path)
     }
 
-    private func saveCompressedThumbnail(from image: NSImage) -> String? {
+    private func saveCompressedThumbnail(fromImageData data: Data) -> (fileName: String, pixelWidth: Int, pixelHeight: Int)? {
         ensureDirectoriesExist()
-        let maxDimension: CGFloat = 480
-        let sourceSize = image.size
-        guard sourceSize.width > 0, sourceSize.height > 0 else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
 
-        let scale = min(1.0, maxDimension / max(sourceSize.width, sourceSize.height))
-        let targetSize = NSSize(
-            width: max(1, round(sourceSize.width * scale)),
-            height: max(1, round(sourceSize.height * scale))
-        )
+        var pixelWidth = 0
+        var pixelHeight = 0
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+            pixelWidth = props[kCGImagePropertyPixelWidth] as? Int ?? 0
+            pixelHeight = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+        }
 
-        let resized = NSImage(size: targetSize)
-        resized.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        image.draw(
-            in: NSRect(origin: .zero, size: targetSize),
-            from: NSRect(origin: .zero, size: sourceSize),
-            operation: .copy,
-            fraction: 1.0
-        )
-        resized.unlockFocus()
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: false,
+            kCGImageSourceThumbnailMaxPixelSize: 480
+        ]
+        guard let thumbCG = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        if pixelWidth == 0 || pixelHeight == 0 {
+            pixelWidth = thumbCG.width
+            pixelHeight = thumbCG.height
+        }
 
-        guard let tiffData = resized.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiffData),
-              let jpegData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.72]) else {
+        let bitmap = NSBitmapImageRep(cgImage: thumbCG)
+        guard let jpegData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.72]) else {
             return nil
         }
 
@@ -693,7 +742,8 @@ final class ClipboardStore: ObservableObject {
         let destination = imagesDirectory.appendingPathComponent(fileName)
         do {
             try jpegData.write(to: destination, options: [.atomic])
-            return fileName
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+            return (fileName, pixelWidth, pixelHeight)
         } catch {
             return nil
         }

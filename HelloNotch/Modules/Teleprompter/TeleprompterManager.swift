@@ -81,6 +81,18 @@ final class TeleprompterManager: ObservableObject {
         loadScripts()
     }
 
+    func unloadFromMemory() {
+        if !scripts.isEmpty {
+            scripts = []
+        }
+    }
+
+    func reloadIfNeeded() {
+        if scripts.isEmpty {
+            loadScripts()
+        }
+    }
+
     @discardableResult
     func addScript(title: String, content: String) -> TeleprompterScript {
         let script = TeleprompterScript(
@@ -131,12 +143,18 @@ final class TeleprompterManager: ObservableObject {
     }
 
     private func loadScripts() {
-        if fileManager.fileExists(atPath: scriptsURL.path),
-           let data = try? Data(contentsOf: scriptsURL),
-           let decoded = try? JSONDecoder().decode([TeleprompterScript].self, from: data) {
-            scripts = decoded
-            sortScripts()
-            return
+        let dirAttrs: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        if fileManager.fileExists(atPath: appSupportDirectory.path) {
+            try? fileManager.setAttributes(dirAttrs, ofItemAtPath: appSupportDirectory.path)
+        }
+        if fileManager.fileExists(atPath: scriptsURL.path) {
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: scriptsURL.path)
+            if let data = try? Data(contentsOf: scriptsURL),
+               let decoded = try? JSONDecoder().decode([TeleprompterScript].self, from: data) {
+                scripts = decoded
+                sortScripts()
+                return
+            }
         }
 
         // One-time migration from legacy single-script file
@@ -151,11 +169,14 @@ final class TeleprompterManager: ObservableObject {
 
     private func saveScripts() {
         do {
-            try fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
+            let dirAttrs: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+            try fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
+            try? fileManager.setAttributes(dirAttrs, ofItemAtPath: appSupportDirectory.path)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted]
             let data = try encoder.encode(scripts)
             try data.write(to: scriptsURL, options: .atomic)
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: scriptsURL.path)
         } catch {
             // Non-fatal persistence error
         }

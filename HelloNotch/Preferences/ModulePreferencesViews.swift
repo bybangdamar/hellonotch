@@ -736,6 +736,7 @@ struct PrayerTimesModulePreferencesView: View {
 
     @State private var showCityPicker = false
     @State private var citySearchQuery = ""
+    @State private var loadedCities: [PrayerCity] = []
     @State private var latitudeText = ""
     @State private var longitudeText = ""
 
@@ -743,8 +744,8 @@ struct PrayerTimesModulePreferencesView: View {
 
     private var filteredCities: [PrayerCity] {
         let query = citySearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return PrayerCity.allCities }
-        return PrayerCity.allCities.filter {
+        guard !query.isEmpty else { return loadedCities }
+        return loadedCities.filter {
             $0.name.localizedCaseInsensitiveContains(query) ||
             $0.country.localizedCaseInsensitiveContains(query)
         }
@@ -900,6 +901,15 @@ struct PrayerTimesModulePreferencesView: View {
         .onAppear {
             latitudeText = String(format: "%.4f", settings.prayerCustomLatitude)
             longitudeText = String(format: "%.4f", settings.prayerCustomLongitude)
+        }
+        .onChange(of: showCityPicker) { _, isOpen in
+            if isOpen {
+                if loadedCities.isEmpty {
+                    loadedCities = PrayerCity.loadAllCities()
+                }
+            } else {
+                loadedCities = []
+            }
         }
     }
 
