@@ -3,20 +3,20 @@ import Foundation
 import SwiftUI
 
 enum SkinMode: String, CaseIterable, Identifiable, Sendable {
-    case darkSolid
-    case adaptiveGlass
+    case dark
     case light
+    case auto
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .darkSolid:
-            return "Dark Solid"
-        case .adaptiveGlass:
-            return "Adaptive Glass"
+        case .dark:
+            return "Dark"
         case .light:
             return "Light"
+        case .auto:
+            return "Auto"
         }
     }
 }

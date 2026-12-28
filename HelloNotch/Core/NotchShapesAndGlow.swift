@@ -2,45 +2,53 @@ import SwiftUI
 
 /// Traces only the visible outer perimeter of `NotchShape` (right ear → right → bottom → left → left ear)
 /// WITHOUT the top horizontal edge touching the MacBook screen bezel, so strokes & blurs never leak at the top.
-struct NotchOpenOutlineShape: Shape {
-    let shape: NotchShape
+nonisolated struct NotchOpenOutlineShape: Shape {
+    var shape: NotchShape
     var inset: CGFloat = 0
 
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { shape.animatableData }
+        set { shape.animatableData = newValue }
+    }
+
     func path(in rect: CGRect) -> Path {
-        let earR = max(0, min(shape.concaveTopEarRadius, rect.width / 4, rect.height / 2))
-        guard earR > 0 else {
+        let rawEarR = max(0, min(shape.concaveTopEarRadius, rect.width / 4, rect.height / 2))
+        let rawTopR = max(0, min(shape.topCornerRadius - inset, min(rect.width, rect.height) / 2))
+        let earR = (rawEarR > 0 && rawTopR > 0) ? max(0, rawEarR - rawTopR) : rawEarR
+        guard earR > 0.05 else {
             return shape.inset(by: inset).path(in: rect)
         }
 
-        let r = CGRect(
-            x: rect.minX + inset,
-            y: rect.minY,
-            width: max(0, rect.width - inset * 2),
-            height: max(0, rect.height - inset)
-        )
-        let botR = max(0, min(shape.bottomCornerRadius - inset, (r.width - earR * 2) / 2, r.height / 2))
+        let baseMargin = shape.horizontalMargin ?? earR
+        let xLeft = rect.minX + baseMargin + inset
+        let xRight = rect.maxX - baseMargin - inset
+        let yTop = rect.minY
+        let yBottom = max(yTop, rect.maxY - inset)
+        let bodyWidth = max(0, xRight - xLeft)
+        let clampedEarR = min(earR, baseMargin + inset, rect.height / 2)
+        let botR = max(0, min(shape.bottomCornerRadius - inset, bodyWidth / 2, (yBottom - yTop) / 2))
 
         var path = Path()
         // Start at top-right ear tip (no top horizontal edge!)
-        path.move(to: CGPoint(x: r.maxX, y: r.minY))
+        path.move(to: CGPoint(x: xRight + clampedEarR, y: yTop))
         path.addQuadCurve(
-            to: CGPoint(x: r.maxX - earR, y: r.minY + earR),
-            control: CGPoint(x: r.maxX - earR, y: r.minY)
+            to: CGPoint(x: xRight, y: yTop + clampedEarR),
+            control: CGPoint(x: xRight, y: yTop)
         )
-        path.addLine(to: CGPoint(x: r.maxX - earR, y: r.maxY - botR))
+        path.addLine(to: CGPoint(x: xRight, y: yBottom - botR))
         path.addQuadCurve(
-            to: CGPoint(x: r.maxX - earR - botR, y: r.maxY),
-            control: CGPoint(x: r.maxX - earR, y: r.maxY)
+            to: CGPoint(x: xRight - botR, y: yBottom),
+            control: CGPoint(x: xRight, y: yBottom)
         )
-        path.addLine(to: CGPoint(x: r.minX + earR + botR, y: r.maxY))
+        path.addLine(to: CGPoint(x: xLeft + botR, y: yBottom))
         path.addQuadCurve(
-            to: CGPoint(x: r.minX + earR, y: r.maxY - botR),
-            control: CGPoint(x: r.minX + earR, y: r.maxY)
+            to: CGPoint(x: xLeft, y: yBottom - botR),
+            control: CGPoint(x: xLeft, y: yBottom)
         )
-        path.addLine(to: CGPoint(x: r.minX + earR, y: r.minY + earR))
+        path.addLine(to: CGPoint(x: xLeft, y: yTop + clampedEarR))
         path.addQuadCurve(
-            to: CGPoint(x: r.minX, y: r.minY),
-            control: CGPoint(x: r.minX + earR, y: r.minY)
+            to: CGPoint(x: xLeft - clampedEarR, y: yTop),
+            control: CGPoint(x: xLeft, y: yTop)
         )
         return path
     }
@@ -166,6 +174,9 @@ nonisolated struct NotchShape: InsettableShape {
     var topCornerRadius: CGFloat
     var bottomCornerRadius: CGFloat
     var concaveTopEarRadius: CGFloat = 0
+    /// Optional fixed horizontal ear margin so the main body width stays 100% constant
+    /// (zero horizontal swell/bounce) while morphing between Classic, Micro, and Capsule.
+    var horizontalMargin: CGFloat? = nil
     var insetAmount: CGFloat = 0
 
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
@@ -184,61 +195,74 @@ nonisolated struct NotchShape: InsettableShape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        let earR = max(0, min(concaveTopEarRadius, insetRect.width / 4, insetRect.height / 2))
-        let botR = max(0, min(bottomCornerRadius - insetAmount, (insetRect.width - earR * 2) / 2, insetRect.height / 2))
+        let rawEarR = max(0, min(concaveTopEarRadius, rect.width / 4, rect.height / 2))
+        let rawTopR = max(0, min(topCornerRadius - insetAmount, min(rect.width, rect.height) / 2))
+        // Keep concave ears and convex top rounding mutually exclusive through a smooth zero-crossing:
+        // when transitioning Classic/Micro ↔ Capsule, ears flatten to 0 before top rounding expands (and vice versa).
+        let earR = (rawEarR > 0 && rawTopR > 0) ? max(0, rawEarR - rawTopR) : rawEarR
+        let topR = (rawEarR > 0 && rawTopR > 0) ? max(0, rawTopR - rawEarR) : rawTopR
 
-        if earR > 0 {
+        let baseMargin = horizontalMargin ?? earR
+        let xLeft = rect.minX + baseMargin + insetAmount
+        let xRight = rect.maxX - baseMargin - insetAmount
+        let yTop = rect.minY + insetAmount
+        let yBottom = max(yTop, rect.maxY - insetAmount)
+        let bodyWidth = max(0, xRight - xLeft)
+        let bodyHeight = max(0, yBottom - yTop)
+        let botR = max(0, min(bottomCornerRadius - insetAmount, bodyWidth / 2, bodyHeight / 2))
+
+        // Unified continuous morph: concave ears (`earR > 0`) smoothly collapse to flat corners
+        // before convex top rounding (`topR > 0`) expands, keeping `xLeft` and `xRight` invariant.
+        if earR > 0.05 {
+            let clampedEarR = min(earR, baseMargin + insetAmount, bodyHeight / 2)
             var path = Path()
-            // Top-left concave ear flaring smoothly from top bezel downward
-            path.move(to: CGPoint(x: insetRect.minX, y: insetRect.minY))
-            path.addLine(to: CGPoint(x: insetRect.maxX, y: insetRect.minY))
+            path.move(to: CGPoint(x: xLeft - clampedEarR, y: yTop))
+            path.addLine(to: CGPoint(x: xRight + clampedEarR, y: yTop))
             path.addQuadCurve(
-                to: CGPoint(x: insetRect.maxX - earR, y: insetRect.minY + earR),
-                control: CGPoint(x: insetRect.maxX - earR, y: insetRect.minY)
+                to: CGPoint(x: xRight, y: yTop + clampedEarR),
+                control: CGPoint(x: xRight, y: yTop)
             )
-            path.addLine(to: CGPoint(x: insetRect.maxX - earR, y: insetRect.maxY - botR))
+            path.addLine(to: CGPoint(x: xRight, y: yBottom - botR))
             path.addQuadCurve(
-                to: CGPoint(x: insetRect.maxX - earR - botR, y: insetRect.maxY),
-                control: CGPoint(x: insetRect.maxX - earR, y: insetRect.maxY)
+                to: CGPoint(x: xRight - botR, y: yBottom),
+                control: CGPoint(x: xRight, y: yBottom)
             )
-            path.addLine(to: CGPoint(x: insetRect.minX + earR + botR, y: insetRect.maxY))
+            path.addLine(to: CGPoint(x: xLeft + botR, y: yBottom))
             path.addQuadCurve(
-                to: CGPoint(x: insetRect.minX + earR, y: insetRect.maxY - botR),
-                control: CGPoint(x: insetRect.minX + earR, y: insetRect.maxY)
+                to: CGPoint(x: xLeft, y: yBottom - botR),
+                control: CGPoint(x: xLeft, y: yBottom)
             )
-            path.addLine(to: CGPoint(x: insetRect.minX + earR, y: insetRect.minY + earR))
+            path.addLine(to: CGPoint(x: xLeft, y: yTop + clampedEarR))
             path.addQuadCurve(
-                to: CGPoint(x: insetRect.minX, y: insetRect.minY),
-                control: CGPoint(x: insetRect.minX + earR, y: insetRect.minY)
+                to: CGPoint(x: xLeft - clampedEarR, y: yTop),
+                control: CGPoint(x: xLeft, y: yTop)
             )
             path.closeSubpath()
             return path
         }
 
-        let topR = max(0, min(topCornerRadius - insetAmount, min(insetRect.width, insetRect.height) / 2))
-
+        let clampedTopR = max(0, min(topR, bodyWidth / 2, bodyHeight / 2))
         var path = Path()
-        path.move(to: CGPoint(x: insetRect.minX + topR, y: insetRect.minY))
-        path.addLine(to: CGPoint(x: insetRect.maxX - topR, y: insetRect.minY))
+        path.move(to: CGPoint(x: xLeft + clampedTopR, y: yTop))
+        path.addLine(to: CGPoint(x: xRight - clampedTopR, y: yTop))
         path.addQuadCurve(
-            to: CGPoint(x: insetRect.maxX, y: insetRect.minY + topR),
-            control: CGPoint(x: insetRect.maxX, y: insetRect.minY)
+            to: CGPoint(x: xRight, y: yTop + clampedTopR),
+            control: CGPoint(x: xRight, y: yTop)
         )
-        path.addLine(to: CGPoint(x: insetRect.maxX, y: insetRect.maxY - botR))
+        path.addLine(to: CGPoint(x: xRight, y: yBottom - botR))
         path.addQuadCurve(
-            to: CGPoint(x: insetRect.maxX - botR, y: insetRect.maxY),
-            control: CGPoint(x: insetRect.maxX, y: insetRect.maxY)
+            to: CGPoint(x: xRight - botR, y: yBottom),
+            control: CGPoint(x: xRight, y: yBottom)
         )
-        path.addLine(to: CGPoint(x: insetRect.minX + botR, y: insetRect.maxY))
+        path.addLine(to: CGPoint(x: xLeft + botR, y: yBottom))
         path.addQuadCurve(
-            to: CGPoint(x: insetRect.minX, y: insetRect.maxY - botR),
-            control: CGPoint(x: insetRect.minX, y: insetRect.maxY)
+            to: CGPoint(x: xLeft, y: yBottom - botR),
+            control: CGPoint(x: xLeft, y: yBottom)
         )
-        path.addLine(to: CGPoint(x: insetRect.minX, y: insetRect.minY + topR))
+        path.addLine(to: CGPoint(x: xLeft, y: yTop + clampedTopR))
         path.addQuadCurve(
-            to: CGPoint(x: insetRect.minX + topR, y: insetRect.minY),
-            control: CGPoint(x: insetRect.minX, y: insetRect.minY)
+            to: CGPoint(x: xLeft + clampedTopR, y: yTop),
+            control: CGPoint(x: xLeft, y: yTop)
         )
         path.closeSubpath()
         return path

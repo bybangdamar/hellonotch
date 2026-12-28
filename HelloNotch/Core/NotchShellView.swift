@@ -31,6 +31,8 @@ struct NotchShellView: View {
     @State private var isEnteringShowingModule = false
     @State private var barTransitionTask: Task<Void, Never>?
     @State private var glowAutoDismissTask: Task<Void, Never>?
+    @State private var appearancePreviewTask: Task<Void, Never>?
+    @State private var heightPeekPreviewTask: Task<Void, Never>?
 
     private var effectiveLeftCount: Int {
         settings.leftSideModules(from: settings.orderedModules)
@@ -38,9 +40,28 @@ struct NotchShellView: View {
             .count
     }
 
+    /// Unified single-row bar height shared by both minimized notch and module preview (`isPeeking`),
+    /// driven by `Notch Height` (`notchHeightOffset`) with 0pt height discrepancy between the two.
+    private var compactBarHeight: CGFloat {
+        if state.metrics.hasPhysicalNotch {
+            let baseHeight = max(state.metrics.topSafeHeight, state.metrics.collapsedSize.height)
+            return max(26, baseHeight + 3 + settings.notchHeightOffset)
+        }
+        return max(30, 36 + settings.notchHeightOffset)
+    }
+
+    /// Fixed header bar height when fully expanded (`Notch Height` only affects minimized & preview module).
+    private var expandedHeaderHeight: CGFloat {
+        if state.metrics.hasPhysicalNotch {
+            let baseHeight = max(state.metrics.topSafeHeight, state.metrics.collapsedSize.height)
+            return max(26, baseHeight + 3)
+        }
+        return 36
+    }
+
     private var expandedSize: CGSize {
         let base = AppSettings.defaultExpandedSize
-        let extraTop: CGFloat = state.metrics.hasPhysicalNotch ? state.metrics.topSafeHeight : 0
+        let extraTop: CGFloat = state.metrics.hasPhysicalNotch ? expandedHeaderHeight : 8
         if state.metrics.hasPhysicalNotch {
             let layout = NotchLayout.computeWingLayout(
                 enabledModules: enabledModules,
@@ -83,10 +104,10 @@ struct NotchShellView: View {
     }
 
     private var activeCollapsedStatus: CollapsedStatusInfo? {
-        let whiteText = Color.white.opacity(0.95)
-        // Minimized notch is always pure black to blend with the physical bezel.
+        let isDark = settings.isDarkSurface
+        let primaryText = isDark ? Color.white.opacity(0.95) : Color.black.opacity(0.88)
         func collapsedIconColor(_ preset: GlowColorPreset) -> Color {
-            preset.palette(darkSurface: true).accent
+            preset.palette(darkSurface: isDark).accent
         }
 
         if isHydrationGlowActive {
@@ -95,7 +116,7 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.hydrationGlowColor),
                 label: "Drink",
                 value: "Drink Up",
-                valueColor: whiteText
+                valueColor: primaryText
             )
         }
         if isPrayerGlowActive {
@@ -104,7 +125,7 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.prayerGlowColor),
                 label: "Shalat",
                 value: "Prayer Time",
-                valueColor: whiteText
+                valueColor: primaryText
             )
         }
         if settings.enableTimers && timersStore.isEyeRestDue {
@@ -113,17 +134,17 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.eyeRestGlowColor),
                 label: "Eye Rest",
                 value: timersStore.formattedEyeRestCountdown,
-                valueColor: whiteText
+                valueColor: primaryText
             )
         }
         if settings.enableTimers && settings.timersShowCollapsedCountdown {
             if timersStore.isBreakPromptDue {
                 return CollapsedStatusInfo(
                     icon: "chair.lounge.fill",
-                    iconColor: .orange,
+                    iconColor: readableAccent(for: .orange, darkSurface: isDark),
                     label: "Break",
                     value: "Break Time",
-                    valueColor: whiteText
+                    valueColor: primaryText
                 )
             }
             if timersStore.isCountdownComplete {
@@ -132,16 +153,16 @@ struct NotchShellView: View {
                     iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
                     label: "Timer",
                     value: "Time's Up",
-                    valueColor: whiteText
+                    valueColor: primaryText
                 )
             }
             if timersStore.isRunning {
                 return CollapsedStatusInfo(
                     icon: timersStore.isBreakMode ? "chair.lounge.fill" : "timer",
-                    iconColor: timersStore.isBreakMode ? .orange : collapsedIconColor(settings.timersPomodoroGlowColor),
-                    label: timersStore.isBreakMode ? "Break" : "Focus",
+                    iconColor: timersStore.isBreakMode ? readableAccent(for: .orange, darkSurface: isDark) : collapsedIconColor(settings.timersPomodoroGlowColor),
+                    label: timersStore.isBreakMode ? "Break" : "Pomodoro",
                     value: timersStore.formattedRemaining,
-                    valueColor: whiteText
+                    valueColor: primaryText
                 )
             }
             if timersStore.isCountdownRunning {
@@ -150,7 +171,7 @@ struct NotchShellView: View {
                     iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
                     label: "Timer",
                     value: timersStore.formattedCountdownRemaining,
-                    valueColor: whiteText
+                    valueColor: primaryText
                 )
             }
             if timersStore.isStopwatchRunning {
@@ -159,7 +180,7 @@ struct NotchShellView: View {
                     iconColor: collapsedIconColor(settings.timersStopwatchGlowColor),
                     label: "Stopwatch",
                     value: TimersStore.formatMMSS(timersStore.stopwatchElapsed),
-                    valueColor: whiteText
+                    valueColor: primaryText
                 )
             }
         }
@@ -174,7 +195,7 @@ struct NotchShellView: View {
            shouldShowBatteryCollapsed {
             let color: Color
             if batteryManager.percentage < 5 {
-                color = .red
+                color = readableAccent(for: .red, darkSurface: isDark)
             } else if isBatteryLow {
                 color = collapsedIconColor(settings.batteryLowGlowColor)
             } else {
@@ -194,7 +215,7 @@ struct NotchShellView: View {
                 iconColor: color,
                 label: batteryManager.isCharging ? "Charging" : "Battery",
                 value: valueText,
-                valueColor: whiteText
+                valueColor: primaryText
             )
         }
         if settings.enableCaffeine,
@@ -205,7 +226,7 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.caffeineGlowColor),
                 label: "Awake",
                 value: "Awake Ended",
-                valueColor: whiteText
+                valueColor: primaryText
             )
         }
         if settings.enableCaffeine,
@@ -216,7 +237,7 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.caffeineGlowColor),
                 label: "Awake",
                 value: caffeineManager.formattedCountdown(),
-                valueColor: whiteText
+                valueColor: primaryText
             )
         }
         if settings.enablePrayerTimes,
@@ -231,7 +252,7 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.prayerGlowColor),
                 label: next.prayer.title,
                 value: value,
-                valueColor: .white.opacity(0.95)
+                valueColor: primaryText
             )
         }
         return nil
@@ -260,8 +281,7 @@ struct NotchShellView: View {
                 }
             }
         }
-        let collapsedHeight = max(24, state.metrics.collapsedSize.height + (state.metrics.hasPhysicalNotch ? 3 : 4) + settings.notchHeightOffset)
-        return CGSize(width: width, height: collapsedHeight)
+        return CGSize(width: width, height: compactBarHeight)
     }
 
     private var peekSize: CGSize {
@@ -274,10 +294,9 @@ struct NotchShellView: View {
                 minimumExpandedWidth: base.width,
                 screenWidth: state.metrics.screenFrame.width
             )
-            let height = max(24, max(state.metrics.topSafeHeight, state.metrics.collapsedSize.height) + 3 + settings.notchHeightOffset)
-            return CGSize(width: max(base.width, layout.totalBarWidth), height: height)
+            return CGSize(width: max(base.width, layout.totalBarWidth), height: compactBarHeight)
         }
-        return CGSize(width: base.width, height: max(32, 45 + settings.notchHeightOffset))
+        return CGSize(width: base.width, height: compactBarHeight)
     }
 
     private var helloIntroSize: CGSize {
@@ -303,48 +322,57 @@ struct NotchShellView: View {
     }
 
     private var topPadding: CGFloat {
-        if settings.notchShapeTheme == .obsidianCapsule {
+        if !state.metrics.hasPhysicalNotch {
             return NotchMetrics.fallbackTopMargin
         }
-        return state.metrics.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
+        return settings.notchShapeTheme == .obsidianCapsule ? NotchMetrics.fallbackTopMargin : 0
     }
 
     private var topCornerRadius: CGFloat {
         if settings.notchShapeTheme == .obsidianCapsule {
-            return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 18 : currentSize.height / 2
+            if state.isExpanded {
+                return 20
+            }
+            if state.isPlayingHelloIntro {
+                return 20
+            }
+            // Keep both minimized and single-row preview (`isPeeking`) as a true symmetrical capsule pill.
+            return compactBarHeight / 2
         }
         if state.metrics.hasPhysicalNotch {
             return 0
         }
-        return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 16 : currentSize.height / 2
+        return (state.isExpanded || state.isPlayingHelloIntro) ? 18 : compactBarHeight / 2
     }
 
     private var bottomCornerRadius: CGFloat {
         if settings.notchShapeTheme == .obsidianCapsule {
-            return (state.isExpanded || state.isPeeking || state.isPlayingHelloIntro) ? 22 : currentSize.height / 2
+            if state.isExpanded {
+                return 22
+            }
+            if state.isPlayingHelloIntro {
+                return 20
+            }
+            return compactBarHeight / 2
         }
         if state.isExpanded {
             return 22
         }
-        if state.isPeeking {
-            return state.metrics.hasPhysicalNotch ? 14 : 16
-        }
         if state.isPlayingHelloIntro {
             return state.metrics.hasPhysicalNotch ? 18 : 20
         }
-        return state.metrics.hasPhysicalNotch ? 14 : currentSize.height / 2
+        return state.metrics.hasPhysicalNotch ? 14 : compactBarHeight / 2
     }
 
     private var concaveTopEarRadius: CGFloat {
         guard state.metrics.hasPhysicalNotch else { return 0 }
-        let isOpen = state.isExpanded || state.isPeeking || state.isPlayingHelloIntro
         switch settings.notchShapeTheme {
         case .obsidianCapsule:
             return 0
         case .stealthMicro:
             return 6
         case .cupertinoClassic:
-            return isOpen ? 16 : 8
+            return state.isExpanded ? 16 : 12
         }
     }
 
@@ -377,16 +405,18 @@ struct NotchShellView: View {
 
     var body: some View {
         let earR = concaveTopEarRadius
+        let earMargin: CGFloat = state.metrics.hasPhysicalNotch ? 16 : 0
         let shape = NotchShape(
             topCornerRadius: topCornerRadius,
             bottomCornerRadius: bottomCornerRadius,
-            concaveTopEarRadius: earR
+            concaveTopEarRadius: earR,
+            horizontalMargin: earMargin
         )
 
         VStack(spacing: 0) {
             attachLifecycleObservers(
                 to: ZStack(alignment: .top) {
-                notchBackground
+                notchBackground(shape: shape)
                 if state.isExpanded || state.isPeeking {
                     if state.isPeeking && !state.isExpanded {
                         Color.clear
@@ -396,10 +426,11 @@ struct NotchShellView: View {
                             }
                     }
 
-                    VStack(spacing: state.metrics.hasPhysicalNotch ? 8 : 10) {
+                    VStack(spacing: state.metrics.hasPhysicalNotch ? 8 : 6) {
                         navigationBar
-                            .frame(height: state.metrics.hasPhysicalNotch ? state.metrics.topSafeHeight : nil)
-                            .padding(.top, state.metrics.hasPhysicalNotch ? 0 : 10)
+                            // Keep header locked to `compactBarHeight` so module icons stay at the exact same
+                            // vertical position (0pt shift) when expanding from preview to full notch.
+                            .frame(height: compactBarHeight)
 
                         if state.isExpanded {
                             expandedModuleBody
@@ -423,26 +454,22 @@ struct NotchShellView: View {
                             // while leaving a generous ~19pt balanced margin at the bottom.
                             Color.clear
                                 .frame(height: state.metrics.topSafeHeight + 2)
-                            HelloIntroView {
-                                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                                    state.finishHelloIntro()
-                                }
+                            HelloIntroView(isDark: settings.isDarkSurface) {
+                                state.finishHelloIntro()
                             }
                             .padding(.bottom, 10)
                             Spacer(minLength: 0)
                         } else {
                             Spacer(minLength: 0)
-                            HelloIntroView {
-                                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                                    state.finishHelloIntro()
-                                }
+                            HelloIntroView(isDark: settings.isDarkSurface) {
+                                state.finishHelloIntro()
                             }
                             .padding(.bottom, 10)
                             Spacer(minLength: 0)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, earR)
+                    .padding(.horizontal, earMargin)
                     .transition(.opacity)
                 } else {
                     collapsedContent
@@ -455,11 +482,11 @@ struct NotchShellView: View {
                         )
                 }
             }
-            .frame(width: currentSize.width + earR * 2, height: currentSize.height, alignment: .top)
+            .frame(width: currentSize.width + earMargin * 2, height: currentSize.height, alignment: .top)
             .clipShape(shape)
             .overlay(
                 shape
-                    .strokeBorder(borderColor, lineWidth: settings.showNotchBorder ? (settings.skinMode == .darkSolid ? 0.5 : 0.75) : 0)
+                    .strokeBorder(borderColor, lineWidth: settings.showNotchBorder ? (settings.liquidGlassEnabled ? 0.75 : (settings.isDarkSurface ? 0.5 : 0.75)) : 0)
             )
             .overlay {
                 if isAnyGlowActive && settings.showNotchShadowGlow && settings.glowAnimationStyle == .orbit {
@@ -475,9 +502,9 @@ struct NotchShellView: View {
             }
             .shadow(
                 color: glowShadowColor,
-                radius: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 18 : 8) : (state.isExpanded ? 14 : (state.isPeeking ? 9 : 6))) : 0,
+                radius: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 18 : 8) : (state.isExpanded ? 14 : 8)) : 0,
                 x: 0,
-                y: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 4 : 1) : (state.isExpanded ? 6 : (state.isPeeking ? 3 : 2))) : 0
+                y: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 4 : 1) : (state.isExpanded ? 6 : 3)) : 0
             )
             .padding(.top, topPadding)
             .animation(
@@ -485,7 +512,10 @@ struct NotchShellView: View {
                 value: shellPhase
             )
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: settings.notchHeightLevel)
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: settings.notchShapeTheme)
+            .animation(.easeInOut(duration: 0.30), value: settings.notchShapeTheme)
+            .animation(.easeInOut(duration: 0.20), value: settings.liquidGlassEnabled)
+            .animation(.easeInOut(duration: 0.18), value: settings.liquidGlassTintLevel)
+            .animation(.easeInOut(duration: 0.22), value: settings.isDarkSurface)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: enabledModules.count)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: settings.leftMenuCount)
             .animation(.easeInOut(duration: 0.25), value: timersStore.isAnyTimerRunning)
@@ -517,7 +547,8 @@ struct NotchShellView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .environment(\.colorScheme, (settings.skinMode == .light && (state.isExpanded || state.isPeeking)) ? .light : .dark)
+        .ignoresSafeArea()
+        .environment(\.colorScheme, settings.isDarkSurface ? .dark : .light)
     }
 
     private func attachLifecycleObservers<Content: View>(to content: Content) -> some View {
@@ -538,7 +569,12 @@ struct NotchShellView: View {
             }
             .onChange(of: settings.globalMaxGlowMinutes) { _, _ in updateGlowAutoDismiss(isActive: isModuleAlertGlowActive) }
             .onChange(of: settings.glowAnimationStyle) { _, _ in triggerGlowPreview() }
-            .onChange(of: settings.notchShapeTheme) { _, _ in triggerGlowPreview() }
+            .onChange(of: settings.notchShapeTheme) { _, _ in triggerAppearancePreview() }
+            .onChange(of: settings.skinMode) { _, _ in triggerAppearancePreview() }
+            .onChange(of: settings.liquidGlassEnabled) { _, _ in triggerAppearancePreview() }
+            .onChange(of: settings.liquidGlassTintLevel) { _, _ in triggerAppearancePreview() }
+            .onChange(of: settings.notchHeightLevel) { _, _ in triggerHeightPeekPreview() }
+            .onChange(of: settings.showNotchBorder) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.timersPomodoroGlowColor) { _, newValue in
                 triggerModuleGlowPreview(module: .timers, color: newValue.color, timerMode: .pomodoro)
             }
@@ -614,10 +650,11 @@ struct NotchShellView: View {
         guard !state.isExpanded, !state.isHiddenForFullscreen, !state.isPlayingHelloIntro else { return }
         barTransitionTask?.cancel()
         state.cancelScheduledPeek()
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-            state.isPeeking = active
-            state.isPassiveMenuPreview = active
+        if active {
+            state.onWillRequireFullPanel?()
         }
+        state.isPeeking = active
+        state.isPassiveMenuPreview = active
     }
 
     private func cancelGlowTasks() {
@@ -625,6 +662,10 @@ struct NotchShellView: View {
         glowAutoDismissTask = nil
         glowPreviewTask?.cancel()
         glowPreviewTask = nil
+        appearancePreviewTask?.cancel()
+        appearancePreviewTask = nil
+        heightPeekPreviewTask?.cancel()
+        heightPeekPreviewTask = nil
         barTransitionTask?.cancel()
         barTransitionTask = nil
     }
@@ -662,10 +703,9 @@ struct NotchShellView: View {
         let wasAlreadyPeeking = state.isPeeking
         if canPeek && !wasAlreadyPeeking {
             state.cancelScheduledPeek()
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                state.isPeeking = true
-                state.isPassiveMenuPreview = true
-            }
+            state.onWillRequireFullPanel?()
+            state.isPeeking = true
+            state.isPassiveMenuPreview = true
         } else if canPeek {
             state.cancelScheduledPeek()
             state.isPassiveMenuPreview = true
@@ -699,10 +739,8 @@ struct NotchShellView: View {
                 try? await Task.sleep(for: .seconds(5.0))
                 guard !Task.isCancelled else { return }
                 if canPeek && state.isPeeking && !state.isExpanded {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        state.isPeeking = false
-                        state.isPassiveMenuPreview = false
-                    }
+                    state.isPeeking = false
+                    state.isPassiveMenuPreview = false
                 }
             }
         } else if let shownModule = newlyShown {
@@ -731,10 +769,8 @@ struct NotchShellView: View {
                     showingBarModule = nil
                 }
                 if canPeek && state.isPeeking && !state.isExpanded {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        state.isPeeking = false
-                        state.isPassiveMenuPreview = false
-                    }
+                    state.isPeeking = false
+                    state.isPassiveMenuPreview = false
                 }
             }
         }
@@ -755,8 +791,89 @@ struct NotchShellView: View {
         }
     }
 
+    private func triggerAppearancePreview() {
+        guard !state.isHiddenForFullscreen, !state.isPlayingHelloIntro else { return }
+
+        heightPeekPreviewTask?.cancel()
+        heightPeekPreviewTask = nil
+
+        // Turn off any temporary glow preview so Appearance / Liquid Glass / Notch Style
+        // previews look 100% identical to the real notch in everyday use.
+        glowPreviewTask?.cancel()
+        glowPreviewTask = nil
+        if state.isPreviewingGlow {
+            state.isPreviewingGlow = false
+            previewGlowColorOverride = nil
+            updateGlowPulseState()
+        }
+
+        let wasExpanded = state.isExpanded
+        state.isPreviewingAppearance = true
+        if !wasExpanded {
+            state.expand()
+        }
+
+        let holdDuration: TimeInterval = wasExpanded
+            ? 5.0
+            : (5.0 + max(0.24, settings.notchAnimationDuration))
+
+        state.scheduleHoverCollapse(delay: holdDuration, forceReset: true)
+        appearancePreviewTask?.cancel()
+        appearancePreviewTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(holdDuration))
+            guard !Task.isCancelled else { return }
+            state.isPreviewingAppearance = false
+        }
+    }
+
+    private func triggerHeightPeekPreview() {
+        guard !state.isHiddenForFullscreen, !state.isPlayingHelloIntro else { return }
+
+        appearancePreviewTask?.cancel()
+        appearancePreviewTask = nil
+        heightPeekPreviewTask?.cancel()
+        heightPeekPreviewTask = nil
+        glowPreviewTask?.cancel()
+        glowPreviewTask = nil
+        barTransitionTask?.cancel()
+        barTransitionTask = nil
+
+        if state.isPreviewingGlow {
+            state.isPreviewingGlow = false
+            previewGlowColorOverride = nil
+            updateGlowPulseState()
+        }
+        state.isPreviewingAppearance = false
+        state.cancelScheduledCollapse()
+        state.cancelScheduledHoverExpand()
+        state.cancelScheduledPeek()
+
+        let wasAlreadyPeeking = state.isPeeking && !state.isExpanded
+        state.onWillRequireFullPanel?()
+        if state.isExpanded {
+            state.isExpanded = false
+        }
+        state.isPassiveMenuPreview = true
+        state.isPeeking = true
+
+        let holdDuration: TimeInterval = wasAlreadyPeeking
+            ? 5.0
+            : (5.0 + max(0.24, settings.notchAnimationDuration))
+
+        heightPeekPreviewTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(holdDuration))
+            guard !Task.isCancelled else { return }
+            if state.isPeeking && !state.isExpanded {
+                state.isPeeking = false
+                state.isPassiveMenuPreview = false
+            }
+        }
+    }
+
     private func triggerModuleGlowPreview(module: NotchModule, color: Color, timerMode: TimerMode? = nil) {
         guard !state.isHiddenForFullscreen, !state.isPlayingHelloIntro else { return }
+        heightPeekPreviewTask?.cancel()
+        heightPeekPreviewTask = nil
         let wasExpanded = state.isExpanded
         if let timerMode {
             timersStore.mode = timerMode
@@ -766,12 +883,12 @@ struct NotchShellView: View {
         state.expand(module: module)
 
         if wasExpanded {
-            state.scheduleHoverCollapse(delay: 5.0)
+            state.scheduleHoverCollapse(delay: 5.0, forceReset: true)
             triggerGlowPreview(color: color)
         } else {
             // Wait for the notch expand animation to finish first, then turn on the glow preview cleanly.
             let expandDelay = max(0.22, settings.notchAnimationDuration)
-            state.scheduleHoverCollapse(delay: 5.0 + expandDelay)
+            state.scheduleHoverCollapse(delay: 5.0 + expandDelay, forceReset: true)
             glowPreviewTask?.cancel()
             glowPreviewTask = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(expandDelay))
@@ -915,27 +1032,21 @@ struct NotchShellView: View {
     }
 
     @ViewBuilder
-    private var notchBackground: some View {
-        let isOpen = state.isExpanded || state.isPeeking
-        ZStack {
-            // Base always matches physical black bezel when minimized/collapsed.
-            Color.black
-
-            switch settings.skinMode {
-            case .darkSolid:
-                EmptyView()
-            case .adaptiveGlass:
-                if isOpen {
-                    ZStack {
-                        VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow, state: .active)
-                        Color.black.opacity(0.38)
-                    }
-                }
-            case .light:
-                if isOpen {
-                    Color(white: 0.96)
-                }
-            }
+    private func notchBackground(shape: NotchShape) -> some View {
+        let isDark = settings.isDarkSurface
+        let tintFactor = Double(min(5, max(1, settings.liquidGlassTintLevel))) * 0.2
+        if settings.liquidGlassEnabled {
+            // Keep the deterministic behind-window Liquid Glass surface active across
+            // minimized, preview (`isPeeking`), and expanded states (never forced to dark solid).
+            NotchLiquidGlassSurface(
+                shape: shape,
+                isDark: isDark,
+                intensity: tintFactor,
+                maskTopEdge: shouldMaskTopGlowEdge,
+                showSpecularRim: !(isAnyGlowActive && settings.showNotchShadowGlow)
+            )
+        } else {
+            isDark ? Color.black : Color(white: 0.96)
         }
     }
 
@@ -944,14 +1055,11 @@ struct NotchShellView: View {
         if isAnyGlowActive {
             return .clear
         }
-        switch settings.skinMode {
-        case .adaptiveGlass:
-            return .white.opacity(0.18)
-        case .light:
-            return state.isExpanded ? .black.opacity(0.12) : .clear
-        case .darkSolid:
-            return state.isExpanded ? .white.opacity(0.10) : .clear
+        if settings.liquidGlassEnabled {
+            // Specular rim highlight & inner thickness ring are drawn by NotchLiquidGlassSurface.
+            return .clear
         }
+        return settings.isDarkSurface ? .white.opacity(0.10) : .black.opacity(0.12)
     }
 
     @ViewBuilder
@@ -1023,13 +1131,16 @@ struct NotchShellView: View {
         if isAnyGlowActive {
             return activeGlowBaseColor.opacity(intensity)
         }
-        return state.isExpanded ? .black.opacity(0.35) : .black.opacity(state.metrics.hasPhysicalNotch ? 0 : 0.28)
+        return .black.opacity(settings.isDarkSurface ? 0.35 : 0.18)
     }
 
     private var collapsedContent: some View {
         let showShelf = !shelfStore.items.isEmpty && settings.shelfShowFileCountBadge
         let status = activeCollapsedStatus
         let isSingleLeftIcon = (showShelf && status == nil) || (!showShelf && status != nil)
+        let isDark = settings.isDarkSurface
+        let primaryText = isDark ? Color.white.opacity(0.95) : Color.black.opacity(0.88)
+        let accentIconColor = readableAccent(for: settings.accentColor.color, darkSurface: isDark)
 
         return Group {
             if state.metrics.hasPhysicalNotch && (status != nil || showShelf) {
@@ -1039,7 +1150,7 @@ struct NotchShellView: View {
                         if showShelf {
                             Image(systemName: "tray.and.arrow.down.fill")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(settings.accentColor.color)
+                                .foregroundStyle(accentIconColor)
                         }
                         if let status {
                             Image(systemName: status.icon)
@@ -1062,7 +1173,7 @@ struct NotchShellView: View {
                                     Text(caffeineManager.formattedCountdown(at: context.date))
                                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                         .monospacedDigit()
-                                        .foregroundStyle(.white.opacity(0.95))
+                                        .foregroundStyle(primaryText)
                                         .lineLimit(1)
                                 }
                             } else {
@@ -1076,7 +1187,7 @@ struct NotchShellView: View {
                             Text("\(shelfStore.items.count)")
                                 .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.92))
+                                .foregroundStyle(primaryText)
                                 .lineLimit(1)
                         }
                     }
@@ -1089,7 +1200,7 @@ struct NotchShellView: View {
                     if showShelf {
                         Image(systemName: "tray.and.arrow.down.fill")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(settings.accentColor.color)
+                            .foregroundStyle(accentIconColor)
                     }
                     if let status {
                         Image(systemName: status.icon)
@@ -1104,10 +1215,10 @@ struct NotchShellView: View {
                     } else if !showShelf && !state.metrics.hasPhysicalNotch {
                         Image(systemName: "sparkle")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(settings.accentColor.color)
+                            .foregroundStyle(accentIconColor)
                         Text("Hello Notch")
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.9))
+                            .foregroundStyle(primaryText)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -1265,7 +1376,7 @@ struct NotchShellView: View {
         let isHighlighted = highlightedBarModule == module
         let isAnimatingOut = isHidingTempModule && tempVisibleBarModule == module
         let isAnimatingIn = isEnteringShowingModule && showingBarModule == module
-        let isDarkSurface = settings.skinMode != .light
+        let isDarkSurface = settings.isDarkSurface
         let rawHighlightColor = glowColor(for: module)
         let highlightColor = readableAccent(for: rawHighlightColor, darkSurface: isDarkSurface)
 

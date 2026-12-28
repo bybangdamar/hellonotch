@@ -205,10 +205,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchState.collapse()
 
         if let window = preferencesWindow {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
             window.level = .normal
-            centerWindowOnActiveScreen(window)
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            if let activeScreen = NSScreen.main ?? NSScreen.screens.first,
+               window.screen != activeScreen {
+                centerWindowOnActiveScreen(window)
+            }
+            bringPreferencesWindowToFront(window)
             return
         }
 
@@ -249,8 +254,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         self.preferencesWindow = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        bringPreferencesWindowToFront(window)
+    }
+
+    /// Raises `window` to the top of the standard `.normal` window stack even when invoked
+    /// from a `.nonactivatingPanel` click, while keeping `.normal` level so other apps cover it naturally when focused.
+    private func bringPreferencesWindowToFront(_ window: NSWindow) {
+        window.level = .normal
+        NSApp.activate()
+        window.orderFrontRegardless()
+        window.makeKey()
+
+        DispatchQueue.main.async {
+            window.level = .normal
+            NSApp.activate()
+            window.orderFrontRegardless()
+            window.makeKey()
+        }
     }
 
     private func centerWindowOnActiveScreen(_ window: NSWindow) {

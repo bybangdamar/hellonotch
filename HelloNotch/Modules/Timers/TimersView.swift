@@ -126,13 +126,13 @@ struct TimersView: View {
     }
 
     private var pomodoroGlow: Color {
-        settings.timersPomodoroGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+        settings.timersPomodoroGlowColor.palette(darkSurface: settings.isDarkSurface).buttonFill
     }
     private var countdownGlow: Color {
-        settings.timersCountdownGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+        settings.timersCountdownGlowColor.palette(darkSurface: settings.isDarkSurface).buttonFill
     }
     private var stopwatchGlow: Color {
-        settings.timersStopwatchGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+        settings.timersStopwatchGlowColor.palette(darkSurface: settings.isDarkSurface).buttonFill
     }
 
     private var activeModeGlow: Color {
@@ -485,7 +485,7 @@ struct TimersView: View {
                                 store.toggleBreakMode()
                             }
                         } label: {
-                            Label(store.isBreakMode ? "Break" : "Focus", systemImage: store.isBreakMode ? "chair.lounge.fill" : "flame.fill")
+                            Label(store.isBreakMode ? "Break" : "Pomodoro", systemImage: store.isBreakMode ? "chair.lounge.fill" : "flame.fill")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 5.5)
@@ -509,7 +509,7 @@ struct TimersView: View {
     }
 
     private var eyeRestBannerView: some View {
-        let palette = settings.eyeRestGlowColor.palette(darkSurface: settings.skinMode != .light)
+        let palette = settings.eyeRestGlowColor.palette(darkSurface: settings.isDarkSurface)
         let tint = palette.accent
         return VStack(spacing: 8) {
             Spacer(minLength: 0)

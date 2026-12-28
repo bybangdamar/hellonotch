@@ -49,10 +49,18 @@ struct GeneralPreferencesView: View {
             }
 
             Section("Appearance") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Picker("Notch Theme", selection: $settings.notchShapeTheme) {
-                        ForEach(NotchShapeTheme.allCases) { theme in
-                            Text(theme.displayName).tag(theme)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Notch Style")
+                        .font(.system(size: 13, weight: .medium))
+
+                    HStack(spacing: 10) {
+                        ForEach(NotchShapeTheme.allCases) { style in
+                            NotchStyleThumbnailCard(
+                                style: style,
+                                isSelected: settings.notchShapeTheme == style
+                            ) {
+                                settings.notchShapeTheme = style
+                            }
                         }
                     }
 
@@ -60,9 +68,10 @@ struct GeneralPreferencesView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .padding(.vertical, 2)
 
                 HStack {
-                    Text("Skin Mode")
+                    Text("Theme")
                     Spacer()
                     PreferencesSegmentedControl(
                         options: Array(SkinMode.allCases),
@@ -70,6 +79,38 @@ struct GeneralPreferencesView: View {
                         title: \.displayName
                     ) { settings.skinMode = $0 }
                 }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Liquid Glass", isOn: $settings.liquidGlassEnabled)
+                        .pointerOnHover()
+                    Text("Translucent macOS glass surface for Dark, Light, and Auto modes.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if settings.liquidGlassEnabled {
+                        HStack {
+                            Text("Glass Tint")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(.primary.opacity(0.86))
+                                .frame(width: 140, alignment: .leading)
+                            Slider(
+                                value: Binding(
+                                    get: { Double(min(5, max(1, settings.liquidGlassTintLevel))) },
+                                    set: { settings.liquidGlassTintLevel = Int($0.rounded()) }
+                                ),
+                                in: 1...5,
+                                step: 1
+                            )
+                            Text("\(min(5, max(1, settings.liquidGlassTintLevel)) * 20)%")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                        .padding(.top, 2)
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.spring(response: 0.28, dampingFraction: 0.90), value: settings.liquidGlassEnabled)
 
                 HStack {
                     Text("Notch Height")
@@ -82,7 +123,7 @@ struct GeneralPreferencesView: View {
                         in: 1...5,
                         step: 1
                     )
-                    let offset = (min(5, max(1, settings.notchHeightLevel)) - 3) * 2
+                    let offset = Int(settings.notchHeightOffset)
                     Text(offset == 0 ? "0px" : String(format: "%+dpx", offset))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -205,5 +246,124 @@ struct GeneralPreferencesView: View {
         .onAppear {
             permissions.refresh()
         }
+    }
+}
+
+private struct NotchStyleThumbnailCard: View {
+    let style: NotchShapeTheme
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let macOSPrimaryBlue = Color(red: 0.039, green: 0.518, blue: 1.0)
+
+    private var previewShape: NotchShape {
+        switch style {
+        case .obsidianCapsule:
+            return NotchShape(topCornerRadius: 7, bottomCornerRadius: 7, concaveTopEarRadius: 0)
+        case .stealthMicro:
+            return NotchShape(topCornerRadius: 0, bottomCornerRadius: 7, concaveTopEarRadius: 4)
+        case .cupertinoClassic:
+            return NotchShape(topCornerRadius: 0, bottomCornerRadius: 8, concaveTopEarRadius: 9)
+        }
+    }
+
+    private var previewTopPadding: CGFloat {
+        style == .obsidianCapsule ? 5 : 0
+    }
+
+    private var previewWidth: CGFloat {
+        switch style {
+        case .obsidianCapsule:
+            return 64
+        case .stealthMicro:
+            return 72
+        case .cupertinoClassic:
+            return 82
+        }
+    }
+
+    private var shortTitle: String {
+        switch style {
+        case .obsidianCapsule:
+            return "Capsule"
+        case .stealthMicro:
+            return "Micro"
+        case .cupertinoClassic:
+            return "Classic"
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                // Mini macOS display top bezel preview
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: colorScheme == .dark
+                                    ? [Color(white: 0.24), Color(white: 0.14)]
+                                    : [Color(red: 0.88, green: 0.91, blue: 0.96), Color(red: 0.78, green: 0.83, blue: 0.91)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                    previewShape
+                        .fill(Color.black)
+                        .frame(width: previewWidth, height: 22)
+                        .overlay(alignment: .center) {
+                            // Subtle mini camera lens dot
+                            Circle()
+                                .fill(Color.white.opacity(0.18))
+                                .frame(width: 4, height: 4)
+                                .offset(y: -2)
+                        }
+                        .padding(.top, previewTopPadding)
+                }
+                .frame(height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(
+                            isSelected ? macOSPrimaryBlue : Color.primary.opacity(isHovered ? 0.24 : 0.10),
+                            lineWidth: isSelected ? 2 : 0.75
+                        )
+                )
+
+                Text(shortTitle)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? macOSPrimaryBlue : .primary.opacity(0.82))
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSelected ? macOSPrimaryBlue.opacity(colorScheme == .dark ? 0.14 : 0.08) : Color.primary.opacity(isHovered ? 0.04 : 0.02))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            guard hovering != isHovered else { return }
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+            if hovering {
+                NSCursor.pointingHand.push()
+            } else {
+                NSCursor.pop()
+            }
+        }
+        .onDisappear {
+            if isHovered {
+                isHovered = false
+                NSCursor.pop()
+            }
+        }
+        .help(style.displayName)
     }
 }

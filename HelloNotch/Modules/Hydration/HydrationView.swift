@@ -182,7 +182,7 @@ struct HydrationView: View {
     private let intervalOptions = [15, 30, 45, 60, 90, 120]
 
     private var hydrationPalette: NotchAccentPalette {
-        settings.hydrationGlowColor.palette(darkSurface: settings.skinMode != .light)
+        settings.hydrationGlowColor.palette(darkSurface: settings.isDarkSurface)
     }
 
     private var oceanCyan: Color {
@@ -259,7 +259,7 @@ struct HydrationView: View {
     }
 
     private func heroCard(countdown: String, remainingSeconds: Double, isDue: Bool) -> some View {
-        let useDarkInk = settings.skinMode == .light && animatedProgress < 0.55
+        let useDarkInk = !settings.isDarkSurface && animatedProgress < 0.55
         let heroTextColor: Color = useDarkInk ? .black : .white
         let heroMutedColor: Color = useDarkInk ? .black.opacity(0.62) : .white.opacity(0.88)
         let heroShadowColor: Color = useDarkInk ? .clear : .black.opacity(0.30)

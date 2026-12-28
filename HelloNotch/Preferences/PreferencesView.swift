@@ -333,9 +333,9 @@ struct PreferencesView: View {
                 case .permissions:
                     PermissionsPreferencesView()
                 case .license:
-                    LicensePreferencesView()
+                    LicensePreferencesView(settings: settings)
                 case .about:
-                    AboutPreferencesView(updaterController: updaterController)
+                    AboutPreferencesView(settings: settings, updaterController: updaterController)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

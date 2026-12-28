@@ -14,6 +14,7 @@ final class NotchState: ObservableObject {
     @Published var isPresentingModal: Bool = false
     @Published var isTeleprompterReading: Bool = false
     @Published var isPreviewingGlow: Bool = false
+    @Published var isPreviewingAppearance: Bool = false
     @Published var isPlayingHelloIntro: Bool = false
     /// Exact rendered size of the collapsed notch/indicator bar, used for precise hover & click hit-testing.
     var collapsedHitSize: CGSize = .zero {
@@ -50,6 +51,7 @@ final class NotchState: ObservableObject {
         guard isPlayingHelloIntro else { return }
         isPlayingHelloIntro = false
         guard !isHiddenForFullscreen, !isExpanded else { return }
+        onWillRequireFullPanel?()
         cancelScheduledPeek()
         isPeeking = true
         isIntroPeeking = true
@@ -81,6 +83,7 @@ final class NotchState: ObservableObject {
         isIntroPeeking = false
         isPassiveMenuPreview = false
         isPreviewingGlow = false
+        isPreviewingAppearance = false
         guard isExpanded else { return }
         isExpanded = false
     }
@@ -124,6 +127,7 @@ final class NotchState: ObservableObject {
                 guard let self else { return }
                 self.peekShowWorkItem = nil
                 if !self.isExpanded && !self.isHiddenForFullscreen && !self.isDragHovering {
+                    self.onWillRequireFullPanel?()
                     self.isPeeking = true
                 }
             }
@@ -165,7 +169,10 @@ final class NotchState: ObservableObject {
         peekHideWorkItem = nil
     }
 
-    func scheduleHoverCollapse(delay: TimeInterval = 0.28) {
+    func scheduleHoverCollapse(delay: TimeInterval = 0.28, forceReset: Bool = false) {
+        if forceReset {
+            cancelScheduledCollapse()
+        }
         guard isExpanded, !isPresentingModal, !isTeleprompterReading, !isDragHovering, collapseWorkItem == nil else { return }
 
         let workItem = DispatchWorkItem { [weak self] in

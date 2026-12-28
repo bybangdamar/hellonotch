@@ -70,6 +70,13 @@ private final class HelloShapeCanvasView: NSView {
     private var finishTask: Task<Void, Never>?
 
     var onFinish: (() -> Void)?
+    var isDark: Bool = true {
+        didSet {
+            if isDark != oldValue {
+                applyStrokeAppearance()
+            }
+        }
+    }
 
     override var isFlipped: Bool { true }
 
@@ -80,16 +87,25 @@ private final class HelloShapeCanvasView: NSView {
 
         for shape in [stroke1Layer, stroke2Layer] {
             shape.fillColor = nil
-            shape.strokeColor = NSColor.white.withAlphaComponent(0.98).cgColor
             shape.lineCap = .round
             shape.lineJoin = .round
             shape.strokeStart = 0
             shape.strokeEnd = 0
-            shape.shadowColor = NSColor.white.cgColor
             shape.shadowOpacity = 0.16
             shape.shadowRadius = 1.4
             shape.shadowOffset = .zero
             layer?.addSublayer(shape)
+        }
+        applyStrokeAppearance()
+    }
+
+    private func applyStrokeAppearance() {
+        let ink = isDark
+            ? NSColor.white.withAlphaComponent(0.98)
+            : NSColor.black.withAlphaComponent(0.88)
+        for shape in [stroke1Layer, stroke2Layer] {
+            shape.strokeColor = ink.cgColor
+            shape.shadowColor = ink.cgColor
         }
     }
 
@@ -180,24 +196,28 @@ private final class HelloShapeCanvasView: NSView {
 }
 
 private struct HelloShapeLayerView: NSViewRepresentable {
+    let isDark: Bool
     let onFinish: () -> Void
 
     func makeNSView(context: Context) -> HelloShapeCanvasView {
         let view = HelloShapeCanvasView()
+        view.isDark = isDark
         view.onFinish = onFinish
         return view
     }
 
     func updateNSView(_ nsView: HelloShapeCanvasView, context: Context) {
+        nsView.isDark = isDark
         nsView.onFinish = onFinish
     }
 }
 
 struct HelloIntroView: View {
+    var isDark: Bool = true
     let onFinish: () -> Void
 
     var body: some View {
-        HelloShapeLayerView(onFinish: onFinish)
+        HelloShapeLayerView(isDark: isDark, onFinish: onFinish)
             .frame(width: 118, height: 37)
     }
 }

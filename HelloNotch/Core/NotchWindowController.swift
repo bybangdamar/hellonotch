@@ -283,6 +283,9 @@ final class NotchWindowController {
 
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.sizingOptions = []
+        hostingView.safeAreaRegions = []
+        hostingView.wantsLayer = true
+        hostingView.layerContentsPlacement = .top
         hostingView.frame = NSRect(origin: .zero, size: panel.frame.size)
         hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
@@ -329,6 +332,13 @@ final class NotchWindowController {
             .store(in: &cancellables)
 
         state.$isPreviewingGlow
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncPanelBackingStoreSize()
+            }
+            .store(in: &cancellables)
+
+        state.$isPreviewingAppearance
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.syncPanelBackingStoreSize()
@@ -403,11 +413,11 @@ final class NotchWindowController {
                 minimumExpandedWidth: baseSize.width,
                 screenWidth: metrics.screenFrame.width
             )
-            let earExtraWidth: CGFloat = 24
+            let earExtraWidth: CGFloat = 32
             let width = max(baseSize.width, layout.totalBarWidth) + earExtraWidth
             return CGSize(width: width, height: baseSize.height + extraTop)
         }
-        let earExtraWidth: CGFloat = metrics.hasPhysicalNotch ? 24 : 0
+        let earExtraWidth: CGFloat = metrics.hasPhysicalNotch ? 32 : 0
         return CGSize(width: baseSize.width + earExtraWidth, height: baseSize.height + extraTop)
     }
 
@@ -446,6 +456,7 @@ final class NotchWindowController {
             || state.isDragHovering
             || state.isPlayingHelloIntro
             || state.isPreviewingGlow
+            || state.isPreviewingAppearance
             || state.isPassiveMenuPreview
     }
 
@@ -459,6 +470,7 @@ final class NotchWindowController {
             expandedSize: effectiveExpandedSize(for: state.metrics)
         )
         if panel.frame != fullFrame {
+            panel.contentView?.frame = NSRect(origin: .zero, size: fullFrame.size)
             panel.setFrame(fullFrame, display: true)
             panel.contentView?.layoutSubtreeIfNeeded()
         }
@@ -479,21 +491,30 @@ final class NotchWindowController {
         }
     }
 
+    private var currentTopOffset: CGFloat {
+        if !state.metrics.hasPhysicalNotch {
+            return NotchMetrics.fallbackTopMargin
+        }
+        return settings.notchShapeTheme == .obsidianCapsule ? NotchMetrics.fallbackTopMargin : 0
+    }
+
     private func applyCompactPanelFrameIfStillIdle() {
         guard !panelNeedsFullFrame, !isScreenLocked else { return }
         let base = state.metrics
         let hitSize = (state.collapsedHitSize.width > 0 && state.collapsedHitSize.height > 0)
             ? state.collapsedHitSize
             : base.collapsedSize
-        let compactWidth = round(max(hitSize.width, base.collapsedSize.width) + NotchMetrics.shadowPadding * 2 + 24)
-        let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
-        let compactHeight = round(max(hitSize.height, base.collapsedSize.height) + topOffset + NotchMetrics.shadowPadding + 16)
+        let compactWidth = ceil(max(hitSize.width, base.collapsedSize.width) + NotchMetrics.shadowPadding * 2 + 32)
+        let topOffset = currentTopOffset
+        let compactHeight = ceil(max(hitSize.height, base.collapsedSize.height) + topOffset + NotchMetrics.shadowPadding + 16)
         let x = round(base.screenFrame.midX - compactWidth / 2)
-        let y = round(base.screenFrame.maxY - compactHeight)
+        let y = base.screenFrame.maxY - compactHeight
         let compactFrame = NSRect(x: x, y: y, width: compactWidth, height: compactHeight)
         isUsingCompactPanelFrame = true
         if panel.frame != compactFrame {
-            panel.setFrame(compactFrame, display: false)
+            panel.contentView?.frame = NSRect(origin: .zero, size: compactFrame.size)
+            panel.setFrame(compactFrame, display: true)
+            panel.contentView?.layoutSubtreeIfNeeded()
         }
     }
 
@@ -541,7 +562,7 @@ final class NotchWindowController {
 
         if let localClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] event in
             MainActor.assumeIsolated {
-                self?.handleMouseDownOutsideCheck()
+                self?.handleMouseDownOutsideCheck(localEvent: event)
             }
             return event
         }) {
@@ -772,24 +793,24 @@ final class NotchWindowController {
         let hitSize = (state.collapsedHitSize.width > 0 && state.collapsedHitSize.height > 0)
             ? state.collapsedHitSize
             : base.collapsedSize
-        let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
+        let topOffset = currentTopOffset
         let x = base.screenFrame.midX - hitSize.width / 2
         let y = base.screenFrame.maxY - topOffset - hitSize.height
         // Extend upward past screenFrame.maxY because NSRect.contains uses half-open (y < maxY)
         // and fast cursor flicks clamp to screenFrame.maxY at the top bezel.
-        return NSRect(x: x, y: y, width: hitSize.width, height: hitSize.height + 8)
+        return NSRect(x: x, y: y, width: hitSize.width, height: hitSize.height + topOffset + 8)
     }
 
     private func currentPeekingScreenRect() -> NSRect {
         let base = state.metrics
         let expandedW = effectiveExpandedSize(for: base).width
-        let peekHeight: CGFloat = base.hasPhysicalNotch
-            ? max(base.topSafeHeight, base.collapsedSize.height)
-            : 44
-        let topOffset: CGFloat = base.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
+        let peekHeight: CGFloat = (state.collapsedHitSize.height > 0)
+            ? state.collapsedHitSize.height
+            : (base.hasPhysicalNotch ? max(base.topSafeHeight, base.collapsedSize.height) + 3 : 36)
+        let topOffset = currentTopOffset
         let x = base.screenFrame.midX - expandedW / 2
         let y = base.screenFrame.maxY - topOffset - peekHeight
-        return NSRect(x: x, y: y, width: expandedW, height: peekHeight + 8)
+        return NSRect(x: x, y: y, width: expandedW, height: peekHeight + topOffset + 8)
     }
 
     private func handlePointerMoved() {
@@ -803,7 +824,11 @@ final class NotchWindowController {
             ).insetBy(dx: -16, dy: -16)
 
             if expandedRect.contains(mouseLocation) {
+                state.isPreviewingAppearance = false
                 state.cancelScheduledCollapse()
+            } else if state.isPreviewingAppearance || state.isPreviewingGlow {
+                // Keep the 5-second settings preview open while the user moves the cursor inside Preferences.
+                return
             } else if settings.closeTrigger.closesOnCursorExit {
                 state.scheduleHoverCollapse(delay: 0.3)
             }
@@ -899,8 +924,15 @@ final class NotchWindowController {
         return nil
     }
 
-    private func handleMouseDownOutsideCheck() {
+    private func handleMouseDownOutsideCheck(localEvent: NSEvent? = nil) {
         guard !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
+
+        // Clicking controls inside Hello Notch's own Preferences/pop-out windows must never
+        // collapse the notch on mouseDown (which previously caused a collapse-then-reopen bounce
+        // when switching Notch Style, Theme, or dragging the Glass Tint slider).
+        if let localEvent, localEvent.windowNumber != panel.windowNumber {
+            return
+        }
 
         let mouseLocation = NSEvent.mouseLocation
 

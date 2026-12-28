@@ -7,7 +7,7 @@ struct BatteryView: View {
     @State private var revealProgress: CGFloat = 0
 
     private var adaptiveColor: Color {
-        let isDarkSurface = settings.skinMode != .light
+        let isDarkSurface = settings.isDarkSurface
         if manager.percentage < 5 {
             return .red
         }

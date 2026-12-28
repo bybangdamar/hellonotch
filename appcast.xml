@@ -6,26 +6,25 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.3</title>
+      <title>Version 1.0.4</title>
       <description><![CDATA[
         <ul>
-          <li>Added Work Mode, Lunch Break (5 options in 30m steps with live duration calculation), and Eye Rest reminders to the Focus module with automatic pause/reset across breaks, sleep, and lock screen.</li>
-          <li>Added Universal binary support for both Apple Silicon (arm64) and Intel (x86_64) Macs.</li>
-          <li>Major CPU &amp; memory re-engineering: zero-wakeup NSTrackingArea hover sensor, two-phase compact NotchPanel backing store, event-driven Hydration &amp; Prayer Times scheduling, on-demand city loading, ImageIO clipboard thumbnail downsampling, and inactive module unloading.</li>
-          <li>Fixed missed hover detection on fast cursor flicks to the top bezel.</li>
-          <li>Hardened security: owner-only local storage permissions (0700/0600), POSIX &quot;--&quot; and symlink validation for Dropzone zip, pasteboard size caps, and BiDi/control-character URL filtering.</li>
-          <li>Added smooth disclosure animations across module Preferences, renamed Work button to Focus, and compact Eye Rest header badge.</li>
-          <li>Upgraded Mirror camera preview preset to HD 1280x720 (with safe fallback to medium).</li>
-          <li>Added native Install Hello Notch prompt when launched directly from the DMG installer.</li>
+          <li>Unified Notch Style &amp; Liquid Glass rendering across minimized, preview, and full notch with deterministic behind-window translucency (Dark, Light, Auto) and smooth 20%–100% Glass Tint scaling.</li>
+          <li>Added visual thumbnail cards for Notch Style (Capsule, Micro, Classic) with zero-bounce continuous shape morphing and kept Capsule rounded when minimized.</li>
+          <li>Updated Notch Height slider to -4px through 0px (default 0px) with dedicated module-preview bar behavior and locked header icon positions when expanding.</li>
+          <li>Unified single-row height and top-edge alignment between minimized and preview module states, eliminating vertical shift and glitch transitions.</li>
+          <li>Reset 5-second preview timers smoothly when switching styles or settings without collapsing/reopening the notch, and fixed Preferences window focus behavior when reopened from the notch.</li>
+          <li>Redesigned Preferences sidebar with macOS Accent Line Indicator, added dedicated License tab, redesigned About page with Request a Feature link, and added custom notification sound (notif.mp3).</li>
+          <li>Restored Pomodoro naming in the Timers module UI and collapsed indicator.</li>
         </ul>
       ]]></description>
-      <pubDate>Sun, 27 Dec 2026 14:15:00 +0700</pubDate>
-      <sparkle:version>4</sparkle:version>
-      <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
+      <pubDate>Mon, 28 Dec 2026 19:45:00 +0700</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>1.0.4</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.3/HelloNotch.zip"
-        sparkle:edSignature="iGK2qlN2jAoAlfsM9glHaUrs0+0Zd1Dppbe3KU5kDkJ91COXRRKHGRMSt92IIN2Ep8GI4FVn4syPufsgbgQOBw=="
-        length="5967614"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.4/HelloNotch.zip"
+        sparkle:edSignature="KfQke+Vu01O3rUCYy8/H6RtBneLFGi3FGB1fFMycykbKzsRBovzOpWFdJXLHzdyQoORWY/ZrH8L1RdKTmxlYAg=="
+        length="6060266"
         type="application/octet-stream" />
     </item>
   </channel>

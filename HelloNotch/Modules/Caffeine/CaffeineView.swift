@@ -30,7 +30,7 @@ struct CaffeineView: View {
     @State private var revealProgress: CGFloat = 0
 
     private var amber: Color {
-        settings.caffeineGlowColor.palette(darkSurface: settings.skinMode != .light).buttonFill
+        settings.caffeineGlowColor.palette(darkSurface: settings.isDarkSurface).buttonFill
     }
 
     var body: some View {

@@ -49,11 +49,13 @@ enum NotchGeometry {
     }
 
     static func panelFrame(for metrics: NotchMetrics, expandedSize: CGSize) -> NSRect {
-        let width = expandedSize.width + NotchMetrics.shadowPadding * 2
-        let height = expandedSize.height + (metrics.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin) + NotchMetrics.shadowPadding
-        let x = metrics.screenFrame.midX - width / 2
+        let width = ceil(expandedSize.width + NotchMetrics.shadowPadding * 2)
+        let height = ceil(expandedSize.height + NotchMetrics.fallbackTopMargin + NotchMetrics.shadowPadding + 12)
+        let x = round(metrics.screenFrame.midX - width / 2)
+        // Compute `y` from already-integer `height` so `frame.maxY == metrics.screenFrame.maxY`
+        // holds with 0.0pt error even on fractional Retina scaled resolutions.
         let y = metrics.screenFrame.maxY - height
-        return NSRect(x: round(x), y: round(y), width: round(width), height: round(height))
+        return NSRect(x: x, y: y, width: width, height: height)
     }
 
     static func dragTriggerScreenRect(for metrics: NotchMetrics) -> NSRect {

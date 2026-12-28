@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import SwiftUI
@@ -11,16 +12,32 @@ final class AppSettings: ObservableObject {
     @AppStorage("showMenuBarIcon") var showMenuBarIcon: Bool = true
 
     // MARK: - Appearance
-    @AppStorage("skinMode") var skinMode: SkinMode = .darkSolid
+    @AppStorage("skinMode") var skinMode: SkinMode = .dark
+    @AppStorage("liquidGlassEnabled") var liquidGlassEnabled: Bool = false
+    /// 5-step glass tint intensity (20%, 40%, 60%, 80%, 100%) applied when Liquid Glass is enabled.
+    @AppStorage("liquidGlassTintLevel") var liquidGlassTintLevel: Int = 2
+    @Published private(set) var systemIsDarkAppearance: Bool = true
+
+    /// Resolves whether the expanded/peeking notch surface should render dark ink or light ink.
+    var isDarkSurface: Bool {
+        switch skinMode {
+        case .dark:
+            return true
+        case .light:
+            return false
+        case .auto:
+            return systemIsDarkAppearance
+        }
+    }
     @AppStorage("notchShapeTheme") var notchShapeTheme: NotchShapeTheme = .cupertinoClassic
-    @AppStorage("notchHeightLevel") var notchHeightLevel: Int = 3
+    @AppStorage("notchHeightLevel") var notchHeightLevel: Int = 5
 
     /// Base expanded notch size (width auto-expands dynamically to fit enabled modules).
     static let defaultExpandedSize = CGSize(width: 560, height: 226)
 
-    /// Vertical height adjustment applied to minimize and preview menu (-4, -2, 0, +2, +4 pt).
+    /// Vertical height adjustment applied to minimize and preview menu (-4, -3, -2, -1, 0 pt).
     var notchHeightOffset: CGFloat {
-        CGFloat((min(5, max(1, notchHeightLevel)) - 3) * 2)
+        CGFloat(min(5, max(1, notchHeightLevel)) - 5)
     }
     @AppStorage("accentColor") var accentColor: AccentColorPreset = .system
     @AppStorage("showNotchBorder") var showNotchBorder: Bool = true
@@ -292,5 +309,34 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    private init() {}
+    private var appearanceObserver: NSObjectProtocol?
+
+    private init() {
+        // Migrate legacy SkinMode values ("darkSolid" / "adaptiveGlass") cleanly.
+        let defaults = UserDefaults.standard
+        if let rawSkin = defaults.string(forKey: "skinMode") {
+            if rawSkin == "adaptiveGlass" {
+                defaults.set(SkinMode.dark.rawValue, forKey: "skinMode")
+                defaults.set(true, forKey: "liquidGlassEnabled")
+            } else if rawSkin == "darkSolid" {
+                defaults.set(SkinMode.dark.rawValue, forKey: "skinMode")
+            }
+        }
+
+        systemIsDarkAppearance = Self.detectSystemIsDark()
+        appearanceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.systemIsDarkAppearance = Self.detectSystemIsDark()
+            }
+        }
+    }
+
+    private static func detectSystemIsDark() -> Bool {
+        let style = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        return style == "Dark"
+    }
 }

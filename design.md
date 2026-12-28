@@ -49,10 +49,11 @@ Auto-sized dynamically using `NSString.size(withAttributes:)` with compact bound
 
 ## 3. Visual Tokens & Theming
 
-### 3.1 Skin Modes
-- **Dark Solid** (default): Pure black (`Color.black`) blending seamlessly into the hardware notch.
-- **Adaptive Glass**: `VisualEffectBackground` (`.hudWindow`, `.behindWindow`) layered with `Color.black.opacity(0.38)`.
-- **Light**: Clean light surface with adaptive `.primary` ink and `contrastForeground(on:)` buttons. Collapsed/minimized notch is always forced black to blend with the bezel.
+### 3.1 Skin Modes & Liquid Glass
+- **Dark** (default): Pure black (`Color.black`) blending seamlessly into the hardware notch.
+- **Light**: Clean light surface (`Color(white: 0.96)`) with adaptive `.primary` ink and `NotchColorSystem` contrast tokens.
+- **Auto**: Automatically follows macOS System appearance (`Dark` / `Light`) via `AppleInterfaceThemeChangedNotification`.
+- **Liquid Glass Toggle**: Independent frosted macOS glass overlay (`VisualEffectBackground` + subtle top-edge specular highlight gradient) that works with **Dark**, **Light**, and **Auto** modes. Collapsed/minimized notch is always forced pure black to blend with the bezel.
 
 ### 3.2 Notch Height Slider
 - Replaces the legacy `Compact` / `Spacious` presets with a **5-step slider** (`-4px` to `+4px`).

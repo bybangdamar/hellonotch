@@ -3,7 +3,21 @@ import Foundation
 import SwiftUI
 
 struct LicensePreferencesView: View {
+    @ObservedObject var settings: AppSettings
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showSparkleLicenseText = false
+
+    private var effectiveIsDark: Bool {
+        switch settings.skinMode {
+        case .dark: return true
+        case .light: return false
+        case .auto: return colorScheme == .dark
+        }
+    }
+
+    private var glassIntensity: Double {
+        Double(min(5, max(1, settings.liquidGlassTintLevel))) * 0.2
+    }
 
     private let sparkleMITText = """
     Copyright (c) 2006–2026 Sparkle Project contributors
@@ -189,14 +203,11 @@ struct LicensePreferencesView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75)
-                )
+        .liquidGlassCard(
+            cornerRadius: 16,
+            isDark: effectiveIsDark,
+            intensity: glassIntensity,
+            isEnabled: settings.liquidGlassEnabled
         )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

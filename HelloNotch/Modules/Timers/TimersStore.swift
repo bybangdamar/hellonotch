@@ -13,7 +13,7 @@ enum TimerMode: String, CaseIterable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .pomodoro:
-            return "Focus"
+            return "Pomodoro"
         case .timer:
             return "Timer"
         case .stopwatch:

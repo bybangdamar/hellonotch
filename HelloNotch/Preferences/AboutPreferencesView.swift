@@ -3,7 +3,21 @@ import Foundation
 import SwiftUI
 
 struct AboutPreferencesView: View {
+    @ObservedObject var settings: AppSettings
     @ObservedObject var updaterController: UpdaterController
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var effectiveIsDark: Bool {
+        switch settings.skinMode {
+        case .dark: return true
+        case .light: return false
+        case .auto: return colorScheme == .dark
+        }
+    }
+
+    private var glassIntensity: Double {
+        Double(min(5, max(1, settings.liquidGlassTintLevel))) * 0.2
+    }
 
     private var shortVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.3"
@@ -81,14 +95,28 @@ struct AboutPreferencesView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(cardBackground)
+            .liquidGlassCard(
+                cornerRadius: 16,
+                isDark: effectiveIsDark,
+                intensity: glassIntensity,
+                isEnabled: settings.liquidGlassEnabled
+            )
 
             // Links & Socials Grouped Card
             VStack(spacing: 0) {
                 aboutListRow(
                     title: "Report a Bug",
                     icon: "ladybug",
-                    url: "https://github.com/bybangdamar/hellonotch/issues"
+                    url: "https://github.com/bybangdamar/hellonotch/issues/new?labels=bug&title=Bug+Report%3A+"
+                )
+
+                Divider()
+                    .opacity(0.45)
+
+                aboutListRow(
+                    title: "Request a Feature",
+                    icon: "lightbulb",
+                    url: "https://github.com/bybangdamar/hellonotch/issues/new?labels=enhancement&title=Feature+Request%3A+"
                 )
 
                 Divider()
@@ -136,8 +164,12 @@ struct AboutPreferencesView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
             }
-            .background(cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .liquidGlassCard(
+                cornerRadius: 16,
+                isDark: effectiveIsDark,
+                intensity: glassIntensity,
+                isEnabled: settings.liquidGlassEnabled
+            )
 
             Spacer(minLength: 0)
 

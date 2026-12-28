@@ -1,8 +1,8 @@
 # Hello Notch — Product Requirements Document (PRD)
 
 - **Product Name**: Hello Notch
-- **Current Version**: `1.0.3` (build `4`)
-- **Last Updated**: `2026-12-27`
+- **Current Version**: `1.0.4` (build `5`)
+- **Last Updated**: `2026-12-28`
 - **Bundle Identifier**: `id.hello.notch`
 - **Platform**: macOS `15.6+` (Apple Silicon `arm64` & Intel `x86_64`)
 - **Repository**: [github.com/bybangdamar/hellonotch](https://github.com/bybangdamar/hellonotch)
