@@ -751,6 +751,21 @@ struct PrayerTimesModulePreferencesView: View {
         }
     }
 
+    private var groupedFilteredCities: [(province: String, cities: [PrayerCity])] {
+        var result: [(province: String, cities: [PrayerCity])] = []
+        var indexByProvince: [String: Int] = [:]
+
+        for city in filteredCities {
+            if let idx = indexByProvince[city.country] {
+                result[idx].cities.append(city)
+            } else {
+                indexByProvince[city.country] = result.count
+                result.append((province: city.country, cities: [city]))
+            }
+        }
+        return result
+    }
+
     var body: some View {
         Form {
             Section("Module") {
@@ -923,39 +938,47 @@ struct PrayerTimesModulePreferencesView: View {
             Divider()
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(filteredCities) { city in
-                        let isSelected = city.id == settings.prayerCityID && !settings.prayerUseCustomCoordinates
-                        Button {
-                            store.selectCity(city)
-                            showCityPicker = false
-                            citySearchQuery = ""
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(city.name)
-                                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                                    Text(city.country)
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.secondary)
+                LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+                    ForEach(groupedFilteredCities, id: \.province) { group in
+                        Section {
+                            ForEach(group.cities) { city in
+                                let isSelected = city.id == settings.prayerCityID && !settings.prayerUseCustomCoordinates
+                                Button {
+                                    store.selectCity(city)
+                                    showCityPicker = false
+                                    citySearchQuery = ""
+                                } label: {
+                                    HStack {
+                                        Text(city.name)
+                                            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                                        Spacer()
+                                        if isSelected {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(Color.accentColor)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
+                                    )
+                                    .contentShape(Rectangle())
                                 }
-                                Spacer()
-                                if isSelected {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                }
+                                .buttonStyle(.plain)
+                                .pointerOnHover()
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
-                            )
-                            .contentShape(Rectangle())
+                        } header: {
+                            Text(group.province.uppercased())
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .tracking(0.5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.bar)
                         }
-                        .buttonStyle(.plain)
-                        .pointerOnHover()
                     }
 
                     if filteredCities.isEmpty {

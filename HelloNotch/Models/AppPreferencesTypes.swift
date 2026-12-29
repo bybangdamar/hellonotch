@@ -114,6 +114,36 @@ enum NotchCloseTrigger: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum DisplaySupportMode: String, CaseIterable, Identifiable, Sendable {
+    case allDisplays
+    case followCursor
+    case primaryDisplayOnly
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .allDisplays:
+            return "All Displays"
+        case .followCursor:
+            return "Follow Cursor"
+        case .primaryDisplayOnly:
+            return "Primary Display Only"
+        }
+    }
+
+    var descriptionText: String {
+        switch self {
+        case .allDisplays:
+            return "Displays Hello Notch on all connected screens simultaneously."
+        case .followCursor:
+            return "Automatically moves Hello Notch to the display containing your cursor."
+        case .primaryDisplayOnly:
+            return "Shows Hello Notch on the primary display and hides it on secondary displays."
+        }
+    }
+}
+
 enum NotchAnimationStyle: String, CaseIterable, Identifiable, Sendable {
     case springBouncy
     case snappy

@@ -1,8 +1,8 @@
 # Hello Notch — Product Requirements Document (PRD)
 
 - **Product Name**: Hello Notch
-- **Current Version**: `1.0.4` (build `5`)
-- **Last Updated**: `2026-12-28`
+- **Current Version**: `1.0.5` (build `6`)
+- **Last Updated**: `2026-12-29`
 - **Bundle Identifier**: `id.hello.notch`
 - **Platform**: macOS `15.6+` (Apple Silicon `arm64` & Intel `x86_64`)
 - **Repository**: [github.com/bybangdamar/hellonotch](https://github.com/bybangdamar/hellonotch)
@@ -51,8 +51,9 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-1.3**: Cross-side drag-and-drop reordering in **Preferences → Menu Order** (max 5 items per side; `Settings` pinned right).
 - **FR-1.4**: Reset active tab to `defaultModule` (`Dropzone` by default) upon collapsing.
 - **FR-1.5**: Compact collapsed indicator showing **icon only on the left** and **detail value on the right** with dynamic auto-width matching real physical notch height.
-- **FR-1.6**: Configurable `Notch Theme` (`Obsidian Capsule` / `Stealth Micro` / `Cupertino Classic`), `Skin Mode` (`Dark Solid` / `Adaptive Glass` / `Light`, collapsed forced black), 5-step `Notch Height` slider (`-4px` to `+4px`), `Open Animation` (5 presets + 10-step duration), global `Glow Effects` (5 styles + 11 color presets + `Maximum Glow Time`), `Show Border`, and `Show Shadow Glow`.
+- **FR-1.6**: Configurable `Notch Style` (`Capsule` / `Micro` / `Classic` visual thumbnail cards), `Theme` (`Dark` / `Light` / `Auto`), independent `Liquid Glass` toggle with 5-step `Glass Tint` (`20%–100%`) applied consistently across minimized, preview, and full states, 5-step `Notch Height` slider (`-4px` to `0px`, default `0px`, previewing single-row module bar only), `Display Mode` (`All Displays` / `Follow Cursor` / `Primary Display Only`), `Open Animation` (5 presets + 10-step duration), global `Glow Effects` (5 styles + 11 color presets + `Maximum Glow Time`), `Show Border`, and `Show Shadow Glow`.
 - **FR-1.7**: Background-only mode (`Show in Notch Bar`) for **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** so alerts/reminders/history keep running while hidden from the notch bar.
+- **FR-1.8**: Clicking **Open Hello Notch** from the menu bar opens the notch and holds it open for **5 seconds** even when the cursor is outside (hands off immediately on hover-in). Auto-hides upward on Lock Screen, Sleep, and Shutdown (`willPowerOffNotification`).
 
 ### 4.2 Module Requirements (9 Total Modules)
 
@@ -67,8 +68,8 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-2.6**: Category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid view toggle, and configurable retention limit (`10–50` items) with native macOS confirmation when reducing limit or clearing history.
 
 #### 3. Timers
-- **FR-2.7**: Three modes via native segmented picker: **Focus** (formerly Pomodoro), **Timer**, and **Stopwatch**.
-- **FR-2.8**: **Focus**: Work/Break cycles, quick presets (`25m`, `30m`, `45m`, `60m`), custom duration (`1–999m`, 3-digit input box), Start/Pause/Stop/Reset, break reminder banner, optional **Work Mode** active schedule (Start/End hours, Mon–Sun days), optional **Lunch Break** window (5 options in 30m steps for Start `11:00–13:00` and End `12:00–14:00` with live duration calculation), and **Eye Rest** reminders (interval `15m–60m`, duration `10s–30s`, centralized alerts/glow, auto-pause on Lunch Break / Focus Break / sleep / lock).
+- **FR-2.7**: Three modes via native segmented picker: **Pomodoro**, **Timer**, and **Stopwatch**.
+- **FR-2.8**: **Pomodoro**: Work/Break cycles, quick presets (`25m`, `30m`, `45m`, `60m`), custom duration (`1–999m`, 3-digit input box), Start/Pause/Stop/Reset, break reminder banner, optional **Work Mode** active schedule (Start/End hours, Mon–Sun days), optional **Lunch Break** window (5 options in 30m steps for Start `11:00–13:00` and End `12:00–14:00` with live duration calculation), and **Eye Rest** reminders (interval `15m–60m`, duration `10s–30s`, centralized alerts/glow, auto-pause on Lunch Break / Break / sleep / lock).
 - **FR-2.9**: **Timer**: Quick presets (`1m`, `5m`, `10m`, `15m`), custom `MMM:SS` input (max 3-digit minutes), millisecond display shown only after starting, Start/Pause/Resume/Stop/Reset, completion glow + notification + sound.
 - **FR-2.10**: **Stopwatch**: Low-CPU elapsed time calculation (`Date().timeIntervalSince(...)`), millisecond display shown only after starting, horizontal scrollable lap list, Start/Pause/Resume/Lap/Stop/Reset.
 - **FR-2.11**: Independent glow color presets for Pomodoro, Timer, and Stopwatch; optional collapsed countdown indicator.
@@ -76,7 +77,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 #### 4. Prayer Times
 - **FR-2.12**: 100% offline astronomical prayer calculation in pure Swift (`Fajr`, `Sunrise`, `Dhuhr`, `Asr`, `Maghrib`, `Isha`).
 - **FR-2.13**: Selectable calculation methods with description: `Kemenag RI`, `MWL`, `ISNA`, and `Umm al-Qura`.
-- **FR-2.14**: Searchable offline city picker backed by bundled `indonesia_cities.json` (243 Kota/Kabupaten across 38 provinces) plus optional manual Latitude/Longitude fallback.
+- **FR-2.14**: Searchable offline city picker backed by bundled `indonesia_cities.json` (514 Kota/Kabupaten across 34 provinces, grouped with pinned uppercase province headers) plus optional manual Latitude/Longitude fallback.
 - **FR-2.15**: Two-column UI featuring live `HH:mm:ss left` countdown, progress bar, city/method labels, and time-proportional curved solar arc (`Fajr → Isha`) with sun/moon marker.
 - **FR-2.16**: Reminder offset (`At Time`, `5m`, `10m`), split Alert/Sound toggles, configurable glow color (synced to lines/dots), collapsed `Time Display` (`Scheduled Time` / `Countdown`), and configurable **`Show Before`** lead time (`10m` | `30m` | `60m`, default `60m`) so next prayer only appears on collapsed notch when within that window.
 
@@ -86,7 +87,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-2.19**: Reminder alert banner with quick `+ Drink` action, split Alert/Sound toggles, and glow color preset synced to the Daily Goal bar and `+1` button.
 
 #### 6. Teleprompter
-- **FR-2.20**: Local script editor persisted to disk (`teleprompter_script.txt`) with `Clear Script` native confirmation in Preferences.
+- **FR-2.20**: Multi-script manager persisted locally as JSON (`teleprompter_scripts.json`) with pin/unpin, inline add/edit, and `Clear Unpinned` confirmation.
 - **FR-2.21**: Dual scroll modes: Auto-Scroll (runs timer only when playing) and manual keyboard nudge (`↑` / `↓`), plus `Space` Play/Pause shortcut.
 - **FR-2.22**: Scroll speed slider, font size (`A-` / `A+`), subtle eye-line highlight, and floating always-on-top Pop Out window.
 
@@ -132,7 +133,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - Output artifacts:
   - `~/Desktop/HelloNotch.dmg` & `~/Desktop/HelloNotch.dmg.sha256` (styled `ULFO` image with `Hello Notch.app` → `Applications`)
   - `~/Desktop/HelloNotch.zip` & `~/Desktop/HelloNotch.zip.sha256` (Sparkle 2 archive)
-- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.3/HelloNotch.zip` (requires signing zip with Sparkle's `sign_update` before publishing).
+- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.5/HelloNotch.zip` (signed with Sparkle's `sign_update`).
 
 ---
 
@@ -162,6 +163,14 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **Preferences Hierarchy & Launch at Login Card**: Reorganized *General* into 5 sections (`Startup`, `Appearance`, `Glow Effects`, `Interaction`, `Animation`), standardized module Preferences sections (`Module` → core → `Alerts & Display` → `Glow Effects`), and unified Launch at Login with `PermissionCardView`.
 - **Performance, Memory & Storage Optimization**: Removed Bluetooth battery polling (`BluetoothBatteryProvider.swift` & `system_profiler` subprocess); made Mirror `CIContext` lazy with non-colliding millisecond PNG filenames; debounced `settings.objectWillChange` across 5 stores; cached post-Isha Prayer Times schedule and slowed polling to 5m; cleaned up stale `/tmp/Dropzone_*.zip` archives and orphaned `ClipboardImages/` thumbnails; fixed `jsonDetectionCache` leak in `ClipboardStore.prune(to:)`, daily `dismissedReminderKeys` reset, `NSCursor` push/pop guards, Hydration active-hours enforcement, immediate Hello Intro glow priority, and smooth upward Lock Screen auto-hide.
 - **Custom Menu Bar Icon & Window Centering**: Replaced the default menu bar icon with the cleaned vector template `MenuBarIcon` (`assets/menubar.svg`), and ensured Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always center on `screen.visibleFrame`.
+
+### v1.0.4 Release Updates & Post-Release Polish
+- **Unified Theme & Liquid Glass**: Separated **Liquid Glass** toggle with 5-step **Glass Tint** (`20%–100%`) and **Dark / Light / Auto** themes rendered deterministically via `NotchLiquidGlassSurface` across minimized, preview, and full notch states.
+- **Notch Style & Height Polish**: Added visual thumbnail cards (`Capsule`, `Micro`, `Classic`), fixed horizontal swell with invariant `horizontalMargin`, kept `Capsule` pill-shaped when minimized, updated `Notch Height` to `-4px`–`0px` (default `0px`, previewing single-row bar only), and locked header icon positions on expand.
+- **Display Support**: Added **Display Mode** in *Preferences → General* (`All Displays`, `Follow Cursor` via zero-wakeup `NSTrackingArea` sensors, and `Primary Display Only`).
+- **Preferences, About & License Redesign**: Accent Line Indicator sidebar, dedicated `License` tab under `SYSTEM`, refreshed `About` view with **Request a Feature** GitHub link & updated social copy (`Enjoying Hello Notch? Get more useful apps at @bybangdamar`), and normal-level front-bringing when reopening Preferences from the notch.
+- **Custom Notification Sound & Lifecycle**: Added lazy-cached `notif.mp3` chime (`NotificationSoundPlayer`), 5-second auto-hold when clicking *Open Hello Notch* from the menu bar, auto-hide on shutdown/sleep (`willPowerOffNotification` / `willSleepNotification`), and restored **Pomodoro** naming in Timers.
+- **Hydration Polish**: Faster parallax wave speeds (`10s`/`15s`/`20s`) and **13 rising underwater bubbles** clipped inside the front wave `Canvas`.
 
 ### Architecture & Security Re-Engineering
 - **Work Mode, Lunch Break & Eye Rest (Focus)**: Added scheduled **Work Mode** (`Start`/`End` hours + `Mon–Sun`), **Lunch Break** (5-option 30m-step Start/End with live duration calculation), and **Eye Rest** reminders with sleep/lock/wake safety reset, centralized `Alerts & Display` / `Glow Effects` settings, compact `Work` & `Eye Rest` header badges (hidden during off-hours), and collapsible Preferences sections with smooth disclosure animations.

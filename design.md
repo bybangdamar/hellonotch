@@ -12,19 +12,20 @@ Hello Notch transforms the MacBook camera notch into a native, calm, and high-ut
 
 ## 2. Shell Geometry & Layout
 
-### 2.1 Notch Shape (`NotchShape`) & Themes (`NotchShapeTheme`)
+### 2.1 Notch Shape (`NotchShape`) & Styles (`NotchShapeTheme`)
 - **Expanded**:
-  - Physical notch Macs (`Cupertino Classic`): `concaveTopEarRadius = 16pt`, `bottomCornerRadius = 22pt`.
-  - Non-notch Macs: floating rounded pill (`topCornerRadius = 16pt`, `bottomCornerRadius = 22pt`, `fallbackTopMargin`).
-- **Collapsed**:
-  - Physical notch Macs (`Cupertino Classic`): `concaveTopEarRadius = 8pt`, `bottomCornerRadius = 14pt`, height matches the real physical notch (`state.metrics.collapsedSize.height` + 5-step height offset).
-  - Non-notch Macs: capsule pill (`height + 2pt`).
-- **Selectable Notch Themes**:
-  - **Obsidian Capsule**: Floating Dynamic Island–style pill separated slightly from the top bezel.
-  - **Stealth Micro**: Minimalist concave fillet (`6pt` top ears).
-  - **Cupertino Classic** (default): Classic MacBook concave inverted-radius ears (`16pt` expanded / `8pt` collapsed).
-- **Window Stability**: Non-activating `NSPanel` with `.stationary`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`, and `.ignoresCycle` so clicking the desktop does not shift the notch. Slides cleanly upward on macOS Lock Screen.
-- **Zero-Wakeup Hover Sensor & Two-Phase Backing Store**: A lightweight click-through `NotchHoverSensorView` (`NSTrackingArea` with `.activeAlways`) handles collapsed hover detection natively in WindowServer with zero idle global `mouseMoved` wakeups. Once collapsed and settled (`0.45s`), `NotchPanel` shrinks its backing store to a compact idle frame and restores synchronously before peek/expand/glow.
+  - Physical notch Macs (`Classic`): `concaveTopEarRadius = 16pt`, `bottomCornerRadius = 22pt`.
+  - Non-notch Macs: floating rounded pill (`topCornerRadius = 18pt`, `bottomCornerRadius = 22pt`, `fallbackTopMargin`).
+- **Collapsed & Module Preview (`compactBarHeight`)**:
+  - Single unified bar height shared by minimized and preview module states (`0pt` vertical shift), adjusted by the 5-step `Notch Height` slider (`-4px` to `0px`, default `0px`).
+  - `Capsule` retains its floating pill geometry (`fallbackTopMargin` + `compactBarHeight / 2` corner radius) in both minimized and preview states.
+  - `Classic` uses `concaveTopEarRadius = 12pt` when collapsed/peeking and `16pt` when expanded; fixed `horizontalMargin = 16pt` prevents horizontal width bounce during morphs.
+- **Selectable Notch Styles** (visual thumbnail cards in *Preferences → General*):
+  - **Capsule**: Floating Dynamic Island–style pill separated slightly from the top bezel.
+  - **Micro**: Minimalist concave fillet (`6pt` top ears).
+  - **Classic** (default): Classic MacBook concave inverted-radius ears.
+- **Window Stability, Multi-Display & Lifecycle**: Non-activating `NSPanel` with `.stationary`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`, and `.ignoresCycle`. Supports 3 **Display Modes** (`All Displays`, `Follow Cursor` via zero-wakeup `NSTrackingArea` sensors, and `Primary Display Only`). Slides cleanly upward and hides on macOS **Lock Screen**, **Sleep**, and **Shutdown** (`willPowerOffNotification`). Clicking *Open Hello Notch* from the menu bar opens and holds the notch for **5 seconds** even while the cursor is outside (cancels immediately on hover-in).
+- **Zero-Wakeup Hover Sensor & Two-Phase Backing Store**: A lightweight click-through `NotchHoverSensorView` (`NSTrackingArea` with `.activeAlways`) handles collapsed hover detection natively in WindowServer with zero idle global `mouseMoved` wakeups. Once collapsed and settled (`0.45s`), `NotchPanel` shrinks its backing store to a compact idle frame (`maxY` locked to `screenFrame.maxY`, `safeAreaRegions = []`) and restores synchronously before peek/expand/glow.
 
 ### 2.2 Split Navigation Bar
 On MacBooks with a physical notch, the navigation bar splits symmetrically around the hardware cutout:
@@ -49,15 +50,15 @@ Auto-sized dynamically using `NSString.size(withAttributes:)` with compact bound
 
 ## 3. Visual Tokens & Theming
 
-### 3.1 Skin Modes & Liquid Glass
+### 3.1 Theme & Liquid Glass (`NotchLiquidGlassSurface`)
 - **Dark** (default): Pure black (`Color.black`) blending seamlessly into the hardware notch.
 - **Light**: Clean light surface (`Color(white: 0.96)`) with adaptive `.primary` ink and `NotchColorSystem` contrast tokens.
 - **Auto**: Automatically follows macOS System appearance (`Dark` / `Light`) via `AppleInterfaceThemeChangedNotification`.
-- **Liquid Glass Toggle**: Independent frosted macOS glass overlay (`VisualEffectBackground` + subtle top-edge specular highlight gradient) that works with **Dark**, **Light**, and **Auto** modes. Collapsed/minimized notch is always forced pure black to blend with the bezel.
+- **Liquid Glass Toggle & Glass Tint (`20%–100%`)**: Independent translucent macOS glass surface (`NSVisualEffectView` `.hudWindow`, `blendingMode = .behindWindow`, `state = .active`, diagonal specular rim & inner thickness ring) that works consistently across **Dark**, **Light**, and **Auto** in **minimized, preview, and full** notch states. Preferences cards use `LiquidGlassCard` (native `.glassEffect` on macOS 26+ with `NSVisualEffectView` fallback on macOS 15.6+).
 
 ### 3.2 Notch Height Slider
-- Replaces the legacy `Compact` / `Spacious` presets with a **5-step slider** (`-4px` to `+4px`).
-- Adjusts both minimized and preview menu heights while keeping width auto-expanding.
+- **5-step slider** (`-4px`, `-3px`, `-2px`, `-1px`, `0px`; default `0px`).
+- Adjusts the minimized and single-row preview bar height (`compactBarHeight`) while locking header icon positions on expand and keeping width auto-expanding. Adjusting the slider previews **only the single-row module preview bar** for 5 seconds.
 
 ### 3.3 Animation Presets (`NotchAnimationStyle`)
 Configurable open animation with adjustable duration (`0.10s–0.60s`, 10 steps):
@@ -83,7 +84,7 @@ Changing any global glow style, theme, or per-module glow color triggers a **5-s
 
 Configurable per module:
 - **Battery**: Separate presets for **Low Battery Glow** and **Full Charge Glow** (automatically overridden to **Red** when `< 5%`).
-- **Timers**: Separate presets for **Focus** (default `Blue`), **Timer** (default `Blue`), and **Stopwatch**.
+- **Timers**: Separate presets for **Pomodoro** (default `Blue`), **Timer** (default `Blue`), and **Stopwatch**.
 - **Prayer Times**: Single glow preset synced to progress bar, bell curve arc, upcoming node, collapsed icon, and nav dot.
 - **Hydration**: Single glow preset synced to the 3-layer wave palette, Daily Goal bar, `+1` button, reminder banner, collapsed icon, and nav dot.
 
@@ -100,9 +101,9 @@ Configurable per module:
 | :--- | :--- |
 | **Dropzone** | Combined Shelf file staging & AirDrop drop zone. Reliable hover `NSTrackingArea` reveals the `×` remove button on staged tiles. No pulsing dot on minimized notch. |
 | **Clipboard** | Local history with List/Grid toggle, category filters (`All`, `Text`, `Link`, `Image`, `Doc`), one-click copy, and retention limit pruning. |
-| **Timers** | Native segmented picker (`Focus` \| `Timer` \| `Stopwatch`) with symmetrical 4-row layout: top presets/reset (plus compact borderless-icon `Work` & `Eye Rest` header badges during Work Mode, hidden off-hours), centered display (`.00` ms hidden until started on Timer/Stopwatch), state description, bottom action buttons (`Start` + `Focus`/`Break`). Includes Eye Rest active banner (`Look 20 ft away`, countdown, `Done` / `Skip`). Custom inputs use matching `[ MMM ] : [ SS ]` boxes (`width: 78pt`, max 3-digit minutes). |
+| **Timers** | Native segmented picker (`Pomodoro` \| `Timer` \| `Stopwatch`) with symmetrical 4-row layout: top presets/reset (plus compact borderless-icon `Work` & `Eye Rest` header badges during Work Mode, hidden off-hours), centered display (`.00` ms hidden until started on Timer/Stopwatch), state description, bottom action buttons (`Start` + `Pomodoro`/`Break`). Includes Eye Rest active banner (`Look 20 ft away`, countdown, `Done` / `Skip`). Custom inputs use matching `[ MMM ] : [ SS ]` boxes (`width: 78pt`, max 3-digit minutes). |
 | **Prayer Times** | Full-width header + smooth `sin²` bell curve with 5 column-aligned prayer dots, pulsing current-time marker (advancing past Isha toward Fajr), and inline prev→next progress bar. Colors follow `prayerGlowColor`. |
-| **Hydration** | **Deep Ocean Parallax** 3-layer slow wave canvas (`18s`/`24s`/`30s`, 30fps `.drawingGroup()`), spring-animated water level, segmented glowing capsule progress bar, adaptive hero ink, and hover/press button styles synced to `hydrationGlowColor`. |
+| **Hydration** | **Deep Ocean Parallax** 3-layer wave canvas (`10s`/`15s`/`20s`, synchronous `Canvas` at 30fps) with **13 rising underwater bubbles** clipped strictly inside the front wave body, spring-animated water level, segmented glowing capsule progress bar, adaptive hero ink, and hover/press button styles synced to `hydrationGlowColor`. |
 | **Teleprompter** | Multi-script manager persisted locally (`teleprompter_scripts.json`), pin/unpin, subtle eye-line highlight, Play/Pause (`Space`), reading lock (prevents accidental collapse while reading), manual nudge (`↑`/`↓`), WPM & font size controls, and centered floating always-on-top Pop Out window. |
 | **Mirror** | On-demand camera preview (never auto-starts on tab switch), horizontal flip, one-click photo capture with Scale Bounce + Flash animation, and centered floating always-on-top Pop Out window. |
 | **Caffeine** | Native `IOKit.pwr_mgt` Keep Awake utility aligned to Timers row 2 (empty row 1 spacer), quick presets (`15m`, `30m`, `1h`, `2h`, custom), default `30m`, and optional auto-disable on low battery. |
@@ -112,13 +113,14 @@ Configurable per module:
 
 ## 5. Preferences System
 
-- Standard normal-level window (`window.level = .normal`) always centered on `screen.visibleFrame` — never forced always-on-top.
-- Sidebar order: `General`, `Menu Order`, `Permissions`, all **9 modules** matching default notch order, and `About` pinned at the bottom.
-- **General** organized into 5 clear sections: `Startup`, `Appearance`, `Glow Effects`, `Interaction`, and `Animation`.
+- Standard normal-level window (`window.level = .normal`) always centered on `screen.visibleFrame` — never forced always-on-top. Reopening Settings from the notch brings the existing Preferences window cleanly to the front at `.normal` level (`NSApp.activate()`, `orderFrontRegardless()`, `makeKey()`), and other apps stack naturally over it when focused.
+- Sidebar uses the macOS **Accent Line Indicator** (`#0A84FF` bar) with monochrome outline SF Symbols grouped under `CORE` (`General`, `Menu Order`), `MODULES` (all **9 modules** matching default notch order), and `SYSTEM` (`Permissions`, `License`, `About`).
+- **General** organized into 6 clear sections: `Startup`, `Appearance`, `Glow Effects`, `Display` (`All Displays` / `Follow Cursor` / `Primary Display Only`), `Interaction`, and `Animation`.
 - Module Preferences follow a consistent hierarchy: `Module` → core controls → `Alerts & Display` → `Glow Effects`, with subtle `spring(response: 0.28, dampingFraction: 0.90)` disclosure animations when toggling features (including `Work Mode`, `Lunch Break`, and `Eye Rest` in **Timers**, where disabling `Work Mode` also hides `Lunch Break`).
 - **Launch at Login** uses the unified `PermissionCardView(kind: .loginItems)` card (moves to a compact row once granted).
+- **License View**: Dedicated tab under `SYSTEM` listing Sparkle 2 (MIT License, expandable fade-only text), Indonesia Cities Dataset, and Apple System Frameworks.
+- **About View**: Horizontal header with version/build & blue Sparkle **Check for Updates**, offline privacy badge, grouped links (`Report a Bug`, `Request a Feature`, `Source Code on GitHub`), social bar (`Enjoying Hello Notch? Get more useful apps at @bybangdamar` → custom white SVG icons for TikTok, Instagram, YouTube), and bottom-right `Quit App` button.
 - Native macOS `.alert` dialogs (with `.destructive` and `.cancel` roles) for all destructive confirmations (`Quit Hello Notch`, `Clear Clipboard History`, `Reduce Clipboard History Limit`, `Clear Teleprompter Script`).
-- **About View**: App icon, version/build, Sparkle **Check for Updates...**, privacy summary, `Report Bug` / `GitHub` links, social links (`Got an idea for Hello Notch? Say hi to @bybangdamar` → TikTok, Instagram, YouTube), and `Quit Hello Notch` button.
 
 ---
 
@@ -143,7 +145,8 @@ The release disk image (`scripts/build_dmg.sh`) uses a clean light-theme macOS i
 Hello Notch/
 ├── App/              # @main entry point, AppDelegate, status item, window lifecycle
 ├── Core/             # NotchShellView, NotchShapesAndGlow, NotchWindowController, AppSettings,
-│                     # NotchState, NotchGeometry, NotchAlertBanner, UpdaterController (Sparkle 2)
+│                     # NotchState, NotchGeometry, NotchAlertBanner, NotchColorSystem,
+│                     # LiquidGlassSurface, NotificationSoundPlayer, UpdaterController (Sparkle 2)
 ├── Models/           # NotchModule, AppPreferencesTypes, ShelfItem
 ├── Modules/
 │   ├── AirDrop/      # Quick AirDrop sharing service & UI
@@ -155,5 +158,5 @@ Hello Notch/
 │   ├── Shelf/        # Drag-and-drop file staging with NSTrackingArea hover
 │   ├── Teleprompter/ # Auto/manual scroll script reader & Pop Out
 │   └── Timers/       # Pomodoro, Countdown Timer, Stopwatch
-└── Preferences/      # General, Menu Order (cross-side drag & drop), Module settings, About
+└── Preferences/      # General, Menu Order (cross-side drag & drop), Module settings, License, About
 ```

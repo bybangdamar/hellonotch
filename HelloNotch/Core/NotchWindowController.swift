@@ -58,6 +58,9 @@ final class NotchWindowController {
     private let isTeleprompterPopOutOpen: () -> Bool
     private let onOpenPreferences: () -> Void
 
+    private let fixedDisplayID: CGDirectDisplayID?
+    private var followCursorDisplayID: CGDirectDisplayID?
+    private var followCursorSensors: [CGDirectDisplayID: (panel: NSPanel, view: NotchHoverSensorView)] = [:]
     private var globalMonitors: [Any] = []
     private var activeGlobalMoveMonitor: Any?
     private var localMonitors: [Any] = []
@@ -85,8 +88,10 @@ final class NotchWindowController {
         onCloseMirrorPopOut: @escaping () -> Void,
         onOpenTeleprompterPopOut: @escaping () -> Void,
         isTeleprompterPopOutOpen: @escaping () -> Bool,
-        onOpenPreferences: @escaping () -> Void
+        onOpenPreferences: @escaping () -> Void,
+        fixedDisplayID: CGDirectDisplayID? = nil
     ) {
+        self.fixedDisplayID = fixedDisplayID
         self.state = state
         self.settings = settings
         self.shelfStore = shelfStore
@@ -143,13 +148,16 @@ final class NotchWindowController {
         sensorPanel.orderFrontRegardless()
     }
 
-    func expandAndFocus(module: NotchModule? = nil) {
+    func expandAndFocus(module: NotchModule? = nil, holdDuration: TimeInterval? = nil) {
         ensureFullPanelFrame()
         updateMetricsAndFrame()
         state.isHiddenForFullscreen = false
         panel.orderFrontRegardless()
         sensorPanel.orderFrontRegardless()
         state.expand(module: module)
+        if let holdDuration {
+            state.beginMenuBarHold(duration: holdDuration)
+        }
         panel.ignoresMouseEvents = false
         if panel.canBecomeKey && !panel.isKeyWindow {
             panel.makeKey()
@@ -192,6 +200,7 @@ final class NotchWindowController {
             DistributedNotificationCenter.default().removeObserver(observer)
         }
         distributedObservers.removeAll()
+        removeFollowCursorSensors()
         cancellables.removeAll()
     }
 
@@ -430,13 +439,119 @@ final class NotchWindowController {
         )
     }
 
+    private func targetScreen() -> NSScreen? {
+        if let fixedDisplayID {
+            return NSScreen.screen(for: fixedDisplayID) ?? NSScreen.screens.first
+        }
+        switch settings.displaySupportMode {
+        case .allDisplays, .primaryDisplayOnly:
+            return NSScreen.screens.first
+        case .followCursor:
+            if let followCursorDisplayID,
+               let tracked = NSScreen.screen(for: followCursorDisplayID) {
+                return tracked
+            }
+            return NSScreen.screenContainingCursor()
+        }
+    }
+
+    private func syncFollowCursorSensors() {
+        guard fixedDisplayID == nil,
+              settings.displaySupportMode == .followCursor,
+              !isScreenLocked else {
+            removeFollowCursorSensors()
+            return
+        }
+
+        let activeDisplayID = targetScreen()?.displayID
+        let secondaryScreens = NSScreen.screens.filter { screen in
+            guard let id = screen.displayID else { return false }
+            return id != activeDisplayID
+        }
+        let validIDs = Set(secondaryScreens.compactMap(\.displayID))
+
+        for (id, entry) in followCursorSensors where !validIDs.contains(id) {
+            entry.panel.orderOut(nil)
+            followCursorSensors.removeValue(forKey: id)
+        }
+
+        for screen in secondaryScreens {
+            guard let displayID = screen.displayID else { continue }
+            let metrics = NotchGeometry.metrics(for: screen)
+            let topOffset: CGFloat = metrics.hasPhysicalNotch ? 0 : NotchMetrics.fallbackTopMargin
+            let hitWidth = max(metrics.collapsedSize.width, 220)
+            let hitHeight = max(metrics.collapsedSize.height + 6, 36)
+            let frame = NSRect(
+                x: metrics.screenFrame.midX - hitWidth / 2,
+                y: metrics.screenFrame.maxY - topOffset - hitHeight,
+                width: hitWidth,
+                height: hitHeight + topOffset + 8
+            )
+
+            if let existing = followCursorSensors[displayID] {
+                if existing.panel.frame != frame {
+                    existing.panel.setFrame(frame, display: false)
+                }
+            } else {
+                let sensorView = NotchHoverSensorView()
+                let sPanel = NSPanel(
+                    contentRect: frame,
+                    styleMask: [.borderless, .nonactivatingPanel],
+                    backing: .buffered,
+                    defer: false
+                )
+                sPanel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+                sPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+                sPanel.isOpaque = false
+                sPanel.backgroundColor = .clear
+                sPanel.hasShadow = false
+                sPanel.hidesOnDeactivate = false
+                sPanel.isMovable = false
+                sPanel.ignoresMouseEvents = true
+                sPanel.contentView = sensorView
+
+                sensorView.onMouseEntered = { [weak self] in
+                    self?.moveToScreen(displayID, triggerHover: true)
+                }
+
+                sPanel.orderFrontRegardless()
+                followCursorSensors[displayID] = (panel: sPanel, view: sensorView)
+            }
+        }
+    }
+
+    private func removeFollowCursorSensors() {
+        for (_, entry) in followCursorSensors {
+            entry.panel.orderOut(nil)
+        }
+        followCursorSensors.removeAll()
+    }
+
+    private func moveToScreen(_ displayID: CGDirectDisplayID, triggerHover: Bool) {
+        guard fixedDisplayID == nil,
+              settings.displaySupportMode == .followCursor,
+              !isScreenLocked,
+              NSScreen.screen(for: displayID) != nil else { return }
+
+        if state.isExpanded {
+            state.collapse()
+        }
+        followCursorDisplayID = displayID
+        updateMetricsAndFrame()
+        syncFollowCursorSensors()
+        if triggerHover {
+            handleSensorMouseEntered()
+        }
+    }
+
     private func updateMetricsAndFrame() {
-        let screen = NSScreen.main ?? NSScreen.screens.first
+        let screen = targetScreen()
         let metrics = NotchGeometry.metrics(for: screen)
         if state.metrics != metrics {
             state.metrics = metrics
         }
         updateSensorFrame()
+        syncFollowCursorSensors()
         if isUsingCompactPanelFrame && !panelNeedsFullFrame {
             applyCompactPanelFrameIfStillIdle()
         } else {
@@ -524,7 +639,7 @@ final class NotchWindowController {
             return
         }
 
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else {
+        guard let screen = targetScreen() else {
             state.isHiddenForFullscreen = false
             return
         }
@@ -744,6 +859,39 @@ final class NotchWindowController {
             }
         }
         observers.append(becomeSessionObserver)
+
+        let powerOffObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleScreenLocked()
+            }
+        }
+        observers.append(powerOffObserver)
+
+        let willSleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleScreenLocked()
+            }
+        }
+        observers.append(willSleepObserver)
+
+        let didWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleScreenUnlocked()
+            }
+        }
+        observers.append(didWakeObserver)
     }
 
     private func handleScreenLocked() {
@@ -825,9 +973,10 @@ final class NotchWindowController {
 
             if expandedRect.contains(mouseLocation) {
                 state.isPreviewingAppearance = false
+                state.cancelMenuBarHold()
                 state.cancelScheduledCollapse()
-            } else if state.isPreviewingAppearance || state.isPreviewingGlow {
-                // Keep the 5-second settings preview open while the user moves the cursor inside Preferences.
+            } else if state.isMenuBarHoldActive || state.isPreviewingAppearance || state.isPreviewingGlow {
+                // Keep the 5-second menu bar open / settings preview active while the cursor is outside.
                 return
             } else if settings.closeTrigger.closesOnCursorExit {
                 state.scheduleHoverCollapse(delay: 0.3)

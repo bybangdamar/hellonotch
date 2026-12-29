@@ -109,6 +109,32 @@ private struct DeepOceanParallaxBackground: View, Animatable {
         return Color(nsColor: mixed)
     }
 
+    private struct WaterBubble {
+        let xFraction: CGFloat
+        let speed: Double
+        let phaseOffset: Double
+        let radius: CGFloat
+        let swayAmp: CGFloat
+        let swayFreq: Double
+        let alpha: Double
+    }
+
+    private static let bubbles: [WaterBubble] = [
+        .init(xFraction: 0.08, speed: 0.06, phaseOffset: 0.12, radius: 3.2, swayAmp: 4.5, swayFreq: 0.75, alpha: 0.28),
+        .init(xFraction: 0.16, speed: 0.05, phaseOffset: 0.64, radius: 2.0, swayAmp: 3.0, swayFreq: 0.95, alpha: 0.22),
+        .init(xFraction: 0.23, speed: 0.07, phaseOffset: 0.37, radius: 4.0, swayAmp: 5.5, swayFreq: 0.60, alpha: 0.26),
+        .init(xFraction: 0.31, speed: 0.055, phaseOffset: 0.85, radius: 2.4, swayAmp: 3.5, swayFreq: 0.85, alpha: 0.24),
+        .init(xFraction: 0.39, speed: 0.08, phaseOffset: 0.21, radius: 1.8, swayAmp: 2.8, swayFreq: 1.05, alpha: 0.20),
+        .init(xFraction: 0.46, speed: 0.06, phaseOffset: 0.52, radius: 3.6, swayAmp: 5.0, swayFreq: 0.70, alpha: 0.26),
+        .init(xFraction: 0.54, speed: 0.065, phaseOffset: 0.78, radius: 2.2, swayAmp: 3.8, swayFreq: 0.90, alpha: 0.22),
+        .init(xFraction: 0.61, speed: 0.045, phaseOffset: 0.09, radius: 4.2, swayAmp: 6.0, swayFreq: 0.55, alpha: 0.25),
+        .init(xFraction: 0.68, speed: 0.075, phaseOffset: 0.44, radius: 2.6, swayAmp: 4.0, swayFreq: 0.80, alpha: 0.24),
+        .init(xFraction: 0.75, speed: 0.05, phaseOffset: 0.91, radius: 1.9, swayAmp: 3.0, swayFreq: 1.10, alpha: 0.20),
+        .init(xFraction: 0.83, speed: 0.065, phaseOffset: 0.31, radius: 3.4, swayAmp: 4.8, swayFreq: 0.65, alpha: 0.27),
+        .init(xFraction: 0.90, speed: 0.05, phaseOffset: 0.69, radius: 2.3, swayAmp: 3.4, swayFreq: 0.90, alpha: 0.22),
+        .init(xFraction: 0.95, speed: 0.07, phaseOffset: 0.55, radius: 3.0, swayAmp: 3.8, swayFreq: 0.78, alpha: 0.25)
+    ]
+
     var body: some View {
         let clamped = max(0.0, min(1.0, progress))
         let animatedLevel = CGFloat(0.12 + clamped * 0.78)
@@ -120,14 +146,14 @@ private struct DeepOceanParallaxBackground: View, Animatable {
 
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let phaseBack = (t / 30.0) * 2.0 * .pi
-            let phaseMid = -(t / 24.0) * 2.0 * .pi + 1.4
-            let phaseFront = (t / 18.0) * 2.0 * .pi + 2.8
+            let phaseBack = (t / 20.0) * 2.0 * .pi
+            let phaseMid = -(t / 15.0) * 2.0 * .pi + 1.4
+            let phaseFront = (t / 10.0) * 2.0 * .pi + 2.8
 
             Canvas(rendersAsynchronously: false) { context, size in
                 let rect = CGRect(origin: .zero, size: size)
 
-                // Layer 1 (Back - 30s slow wave)
+                // Layer 1 (Back - 20s gentle wave)
                 let backPath = OceanWaveShape(
                     phase: phaseBack,
                     level: min(0.95, animatedLevel + 0.06),
@@ -136,7 +162,7 @@ private struct DeepOceanParallaxBackground: View, Animatable {
                 ).path(in: rect)
                 context.fill(backPath, with: .color(backWaveColor.opacity(0.92)))
 
-                // Layer 2 (Middle - 24s slow reverse wave)
+                // Layer 2 (Middle - 15s reverse wave)
                 let midPath = OceanWaveShape(
                     phase: phaseMid,
                     level: min(0.93, animatedLevel + 0.03),
@@ -145,7 +171,7 @@ private struct DeepOceanParallaxBackground: View, Animatable {
                 ).path(in: rect)
                 context.fill(midPath, with: .color(midWaveColor.opacity(0.92)))
 
-                // Layer 3 (Front - 18s slow wave blended into deep dark gradient at bottom)
+                // Layer 3 (Front - 10s wave blended into deep dark gradient at bottom)
                 let frontPath = OceanWaveShape(
                     phase: phaseFront,
                     level: animatedLevel,
@@ -164,6 +190,30 @@ private struct DeepOceanParallaxBackground: View, Animatable {
                         endPoint: CGPoint(x: 0, y: size.height)
                     )
                 )
+
+                // Layer 4: Subtle rising water bubbles clipped strictly inside the front wave body
+                var bubbleCtx = context
+                bubbleCtx.clip(to: frontPath)
+                let surfaceY = size.height * (1.0 - animatedLevel)
+                let travelHeight = max(24, size.height - surfaceY + 12)
+
+                for bubble in Self.bubbles {
+                    let progressY = (t * bubble.speed + bubble.phaseOffset).truncatingRemainder(dividingBy: 1.0)
+                    let y = (size.height + bubble.radius + 4) - CGFloat(progressY) * travelHeight
+                    let sway = sin(t * bubble.swayFreq + bubble.phaseOffset * 10.0) * bubble.swayAmp
+                    let x = bubble.xFraction * size.width + sway
+
+                    // Fade smoothly in at the bottom and gently pop out near the surface
+                    let edgeFade = min(progressY * 5.0, (1.0 - progressY) * 3.5, 1.0)
+                    let alpha = max(0.0, bubble.alpha * edgeFade)
+                    guard alpha > 0.01 else { continue }
+
+                    let d = bubble.radius * 2
+                    let bubbleRect = CGRect(x: x - bubble.radius, y: y - bubble.radius, width: d, height: d)
+                    let circle = Path(ellipseIn: bubbleRect)
+
+                    bubbleCtx.fill(circle, with: .color(.white.opacity(alpha * 0.45)))
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

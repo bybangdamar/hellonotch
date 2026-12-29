@@ -46,6 +46,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("glowAnimationStyle") var glowAnimationStyle: GlowAnimationStyle = .shimmer
 
     // MARK: - Behavior
+    @AppStorage("displaySupportMode") var displaySupportMode: DisplaySupportMode = .primaryDisplayOnly
     @AppStorage("openTrigger") var openTrigger: NotchOpenTrigger = .clickToExpand
     @AppStorage("closeTrigger") var closeTrigger: NotchCloseTrigger = .both
     @AppStorage("hoverDelay") var hoverDelay: Double = 0.2

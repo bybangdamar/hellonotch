@@ -163,6 +163,20 @@ struct GeneralPreferencesView: View {
                 }
             }
 
+            Section("Display") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("Display Mode", selection: $settings.displaySupportMode) {
+                        ForEach(DisplaySupportMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+
+                    Text(settings.displaySupportMode.descriptionText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section("Interaction") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {

@@ -29,7 +29,10 @@ final class NotchState: ObservableObject {
     /// so the backing `NSPanel` restores to full height before SwiftUI commits frame 0 of the expand animation.
     var onWillRequireFullPanel: (() -> Void)?
 
+    var isMenuBarHoldActive: Bool = false
+
     private var collapseWorkItem: DispatchWorkItem?
+    private var menuBarHoldWorkItem: DispatchWorkItem?
     private var hoverExpandWorkItem: DispatchWorkItem?
     private var peekShowWorkItem: DispatchWorkItem?
     private var peekHideWorkItem: DispatchWorkItem?
@@ -76,6 +79,7 @@ final class NotchState: ObservableObject {
 
     func collapse() {
         cancelScheduledCollapse()
+        cancelMenuBarHold()
         cancelScheduledHoverExpand()
         cancelScheduledPeek()
         isDragHovering = false
@@ -186,6 +190,31 @@ final class NotchState: ObservableObject {
         }
         collapseWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, delay), execute: workItem)
+    }
+
+    func beginMenuBarHold(duration: TimeInterval) {
+        cancelMenuBarHold()
+        cancelScheduledCollapse()
+        isMenuBarHoldActive = true
+
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.menuBarHoldWorkItem = nil
+                self.isMenuBarHoldActive = false
+                if self.isExpanded && !self.isPresentingModal && !self.isTeleprompterReading && !self.isDragHovering {
+                    self.collapse()
+                }
+            }
+        }
+        menuBarHoldWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, duration), execute: workItem)
+    }
+
+    func cancelMenuBarHold() {
+        menuBarHoldWorkItem?.cancel()
+        menuBarHoldWorkItem = nil
+        isMenuBarHoldActive = false
     }
 
     func cancelScheduledCollapse() {

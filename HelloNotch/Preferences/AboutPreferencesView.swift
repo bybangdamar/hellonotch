@@ -133,7 +133,7 @@ struct AboutPreferencesView: View {
 
                 HStack(spacing: 10) {
                     (
-                        Text("Say hi to ")
+                        Text("Get more useful apps at ")
                             .foregroundColor(.secondary)
                         + Text("@bybangdamar")
                             .foregroundColor(.primary)

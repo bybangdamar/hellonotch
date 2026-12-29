@@ -73,3 +73,21 @@ enum NotchGeometry {
         return NSRect(x: x, y: y, width: expandedSize.width, height: expandedSize.height)
     }
 }
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        guard let num = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
+            return nil
+        }
+        return num.uint32Value
+    }
+
+    static func screen(for displayID: CGDirectDisplayID) -> NSScreen? {
+        screens.first { $0.displayID == displayID }
+    }
+
+    static func screenContainingCursor() -> NSScreen? {
+        let loc = NSEvent.mouseLocation
+        return screens.first { $0.frame.contains(loc) } ?? screens.first
+    }
+}

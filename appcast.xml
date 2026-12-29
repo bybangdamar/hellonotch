@@ -6,25 +6,23 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.4</title>
+      <title>Version 1.0.5</title>
       <description><![CDATA[
         <ul>
-          <li>Unified Notch Style &amp; Liquid Glass rendering across minimized, preview, and full notch with deterministic behind-window translucency (Dark, Light, Auto) and smooth 20%–100% Glass Tint scaling.</li>
-          <li>Added visual thumbnail cards for Notch Style (Capsule, Micro, Classic) with zero-bounce continuous shape morphing and kept Capsule rounded when minimized.</li>
-          <li>Updated Notch Height slider to -4px through 0px (default 0px) with dedicated module-preview bar behavior and locked header icon positions when expanding.</li>
-          <li>Unified single-row height and top-edge alignment between minimized and preview module states, eliminating vertical shift and glitch transitions.</li>
-          <li>Reset 5-second preview timers smoothly when switching styles or settings without collapsing/reopening the notch, and fixed Preferences window focus behavior when reopened from the notch.</li>
-          <li>Redesigned Preferences sidebar with macOS Accent Line Indicator, added dedicated License tab, redesigned About page with Request a Feature link, and added custom notification sound (notif.mp3).</li>
-          <li>Restored Pomodoro naming in the Timers module UI and collapsed indicator.</li>
+          <li>Added Multi-Display Support in Preferences → General with All Displays, Follow Cursor (event-driven NSTrackingArea), and Primary Display Only modes.</li>
+          <li>Expanded Prayer Times offline Indonesian city database from 243 to 514 Kota/Kabupaten across 34 provinces.</li>
+          <li>Grouped the Preferences → Prayer Times city picker by province with pinned uppercase section headers (e.g. ACEH).</li>
+          <li>Enhanced Hydration with faster Deep Ocean Parallax wave speeds (10s/15s/20s) and 13 rising underwater bubbles.</li>
+          <li>Added a 5-second hold when clicking Open Hello Notch from the menu bar and updated the About page tagline.</li>
         </ul>
       ]]></description>
-      <pubDate>Mon, 28 Dec 2026 19:45:00 +0700</pubDate>
-      <sparkle:version>5</sparkle:version>
-      <sparkle:shortVersionString>1.0.4</sparkle:shortVersionString>
+      <pubDate>Tue, 29 Dec 2026 10:11:00 +0700</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>1.0.5</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.4/HelloNotch.zip"
-        sparkle:edSignature="KfQke+Vu01O3rUCYy8/H6RtBneLFGi3FGB1fFMycykbKzsRBovzOpWFdJXLHzdyQoORWY/ZrH8L1RdKTmxlYAg=="
-        length="6060266"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.5/HelloNotch.zip"
+        sparkle:edSignature="1FLp4nWt3YeH8pHEZLOyZiRHyZkYa5cR5RNYCUKByaD9sX067hiCRo5N2/Pdw5o08Gef3fq3bd5JmJ6DzmkJCg=="
+        length="6121853"
         type="application/octet-stream" />
     </item>
   </channel>

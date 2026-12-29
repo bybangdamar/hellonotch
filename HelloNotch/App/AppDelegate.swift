@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 
@@ -42,10 +43,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     private var notchWindowController: NotchWindowController?
+    private var secondaryNotchControllers: [CGDirectDisplayID: NotchWindowController] = [:]
     private var statusItem: NSStatusItem?
     private var preferencesWindow: NSWindow?
     private var preferencesCloseObserver: NSObjectProtocol?
     private var menuBarObserver: NSObjectProtocol?
+    private var screenParamsObserver: NSObjectProtocol?
+    private var displayModeCancellable: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -93,6 +97,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.notchWindowController = controller
         notchState.playHelloIntro()
         controller.show()
+        syncSecondaryDisplayControllers()
+
+        screenParamsObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.syncSecondaryDisplayControllers()
+            }
+        }
+
+        displayModeCancellable = settings.objectWillChange
+            .debounce(for: .milliseconds(80), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.syncSecondaryDisplayControllers()
+                }
+            }
 
         updateStatusBarVisibility()
         menuBarObserver = NotificationCenter.default.addObserver(
@@ -118,6 +141,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let preferencesCloseObserver {
             NotificationCenter.default.removeObserver(preferencesCloseObserver)
         }
+        if let screenParamsObserver {
+            NotificationCenter.default.removeObserver(screenParamsObserver)
+        }
+        displayModeCancellable?.cancel()
+        displayModeCancellable = nil
+        tearDownSecondaryDisplayControllers()
         mirrorCameraManager.forceStop()
         shelfStore.performQuitCleanup()
         clipboardStore.performQuitCleanup()
@@ -129,6 +158,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         batteryManager.stopMonitoring()
         caffeineManager.deactivate()
         notchWindowController?.tearDown()
+    }
+
+    private func syncSecondaryDisplayControllers() {
+        guard settings.displaySupportMode == .allDisplays else {
+            tearDownSecondaryDisplayControllers()
+            return
+        }
+
+        let primaryID = NSScreen.screens.first?.displayID
+        let secondaryScreens = NSScreen.screens.filter { screen in
+            guard let id = screen.displayID else { return false }
+            return id != primaryID
+        }
+        let desiredIDs = Set(secondaryScreens.compactMap(\.displayID))
+
+        for (id, controller) in secondaryNotchControllers where !desiredIDs.contains(id) {
+            controller.panel.orderOut(nil)
+            controller.tearDown()
+            secondaryNotchControllers.removeValue(forKey: id)
+        }
+
+        for screen in secondaryScreens {
+            guard let displayID = screen.displayID,
+                  secondaryNotchControllers[displayID] == nil else { continue }
+            let secondaryState = NotchState(metrics: NotchGeometry.metrics(for: screen))
+            secondaryState.activeModule = notchState.activeModule
+            let controller = NotchWindowController(
+                state: secondaryState,
+                settings: settings,
+                shelfStore: shelfStore,
+                clipboardStore: clipboardStore,
+                timersStore: timersStore,
+                mirrorCameraManager: mirrorCameraManager,
+                hydrationStore: hydrationStore,
+                teleprompterStore: teleprompterStore,
+                prayerTimesStore: prayerTimesStore,
+                batteryManager: batteryManager,
+                caffeineManager: caffeineManager,
+                onOpenMirrorPopOut: { [weak self] in
+                    self?.mirrorPopOutController.open()
+                },
+                onCloseMirrorPopOut: { [weak self] in
+                    self?.mirrorPopOutController.close()
+                },
+                onOpenTeleprompterPopOut: { [weak self] in
+                    self?.teleprompterPopOutController.open()
+                },
+                isTeleprompterPopOutOpen: { [weak self] in
+                    self?.teleprompterPopOutController.isOpen ?? false
+                },
+                onOpenPreferences: { [weak self] in
+                    self?.openPreferences()
+                },
+                fixedDisplayID: displayID
+            )
+            controller.show()
+            secondaryNotchControllers[displayID] = controller
+        }
+    }
+
+    private func tearDownSecondaryDisplayControllers() {
+        for (_, controller) in secondaryNotchControllers {
+            controller.panel.orderOut(nil)
+            controller.tearDown()
+        }
+        secondaryNotchControllers.removeAll()
     }
 
     private func updateStatusBarVisibility() {
@@ -194,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openHelloNotch() {
-        notchWindowController?.expandAndFocus()
+        notchWindowController?.expandAndFocus(holdDuration: 5.0)
     }
 
     @objc private func checkForUpdates() {
