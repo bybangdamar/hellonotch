@@ -1,27 +1,6 @@
 import Foundation
 import SwiftUI
 
-private struct AnimatedDurationText: View, Animatable {
-    var seconds: Double
-
-    var animatableData: Double {
-        get { seconds }
-        set { seconds = newValue }
-    }
-
-    var body: some View {
-        let total = max(0, Int(seconds.rounded()))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let secs = total % 60
-        if hours > 0 {
-            Text(String(format: "%02d:%02d:%02d", hours, minutes, secs))
-        } else {
-            Text(String(format: "%02d:%02d", minutes, secs))
-        }
-    }
-}
-
 struct TimersView: View {
     @ObservedObject var store: TimersStore
     @ObservedObject var settings: AppSettings
@@ -37,7 +16,6 @@ struct TimersView: View {
     @State private var selectedBreakPromptMinutes: Int?
     @State private var isEditingBreakPromptCustom = false
     @State private var breakPromptCustomText = "10"
-    @State private var revealProgress: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 8) {
@@ -56,23 +34,6 @@ struct TimersView: View {
         .onAppear {
             timerMinutesText = "\(store.customTimerMinutes)"
             timerSecondsText = String(format: "%02d", store.customTimerSeconds)
-            triggerRevealAnimation()
-        }
-        .onDisappear {
-            revealProgress = 0
-        }
-        .onChange(of: store.mode) { _, _ in
-            triggerRevealAnimation()
-        }
-        .onChange(of: store.isBreakMode) { _, _ in
-            triggerRevealAnimation()
-        }
-    }
-
-    private func triggerRevealAnimation() {
-        revealProgress = 0
-        withAnimation(.easeOut(duration: 0.45)) {
-            revealProgress = 1
         }
     }
 
@@ -433,12 +394,10 @@ struct TimersView: View {
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                     }
                 } else {
-                    let targetSeconds = store.isRunning ? store.remainingSeconds : store.remainingSeconds * Double(revealProgress)
-                    AnimatedDurationText(seconds: targetSeconds)
+                    Text(TimersStore.formatMMSS(store.remainingSeconds))
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
-                        .animation(store.isRunning ? nil : .easeOut(duration: 0.35), value: store.remainingSeconds)
                 }
             }
             .frame(height: 46, alignment: .center)
@@ -782,11 +741,10 @@ struct TimersView: View {
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                 } else {
-                    AnimatedDurationText(seconds: store.countdownRemaining * Double(revealProgress))
+                    Text(TimersStore.formatMMSS(store.countdownRemaining))
                         .font(.system(size: 36, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
-                        .animation(.easeOut(duration: 0.35), value: store.countdownRemaining)
                 }
             }
             .frame(height: 46, alignment: .center)

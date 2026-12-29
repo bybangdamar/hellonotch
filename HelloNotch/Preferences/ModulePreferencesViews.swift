@@ -79,6 +79,41 @@ struct DropzoneModulePreferencesView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+
+            Section("Scan to Send (Local Receive)") {
+                HStack {
+                    Text("Auto-Stop Timeout")
+                    Spacer()
+                    PreferencesSegmentedControl(
+                        options: AppSettings.receiveAutoStopPresets,
+                        selection: settings.receiveAutoStopMinutes,
+                        title: { "\($0) min" }
+                    ) { settings.receiveAutoStopMinutes = $0 }
+                }
+
+                HStack(spacing: 8) {
+                    Text("Save Location")
+                    Spacer()
+                    Text("~/Documents/Hello Notch")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Button("Open in Finder") {
+                        LocalReceiveStore.openSaveRootInFinder()
+                    }
+                    .controlSize(.small)
+                    .pointerOnHover()
+                }
+
+                Text("Files received over local Wi-Fi are automatically sorted into image, document, music, video, and other subfolders.")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Notification Alert when file arrives", isOn: $settings.receiveNotificationAlert)
+                    .pointerOnHover()
+                Toggle("Play Sound when file arrives", isOn: $settings.receiveNotificationSound)
+                    .pointerOnHover()
+            }
         }
         .formStyle(.grouped)
         .padding(.horizontal, 6)

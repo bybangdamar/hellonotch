@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let mirrorCameraManager = MirrorCameraManager()
 
     private(set) lazy var shelfStore = ShelfStore(settings: settings)
+    private(set) lazy var localReceiveStore = LocalReceiveStore(settings: settings)
     private(set) lazy var clipboardStore = ClipboardStore(settings: settings)
     private(set) lazy var timersStore = TimersStore(settings: settings)
     private(set) lazy var hydrationStore = HydrationStore(settings: settings)
@@ -75,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             state: notchState,
             settings: settings,
             shelfStore: shelfStore,
+            localReceiveStore: localReceiveStore,
             clipboardStore: clipboardStore,
             timersStore: timersStore,
             mirrorCameraManager: mirrorCameraManager,
@@ -163,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tearDownSecondaryDisplayControllers()
         mirrorCameraManager.forceStop()
         shelfStore.performQuitCleanup()
+        localReceiveStore.stopSession()
         clipboardStore.performQuitCleanup()
         clipboardStore.stopMonitoring()
         timersStore.stopTimer()
@@ -204,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 state: secondaryState,
                 settings: settings,
                 shelfStore: shelfStore,
+                localReceiveStore: localReceiveStore,
                 clipboardStore: clipboardStore,
                 timersStore: timersStore,
                 mirrorCameraManager: mirrorCameraManager,

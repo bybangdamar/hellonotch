@@ -9,6 +9,9 @@
       <title>Version 1.0.6</title>
       <description><![CDATA[
         <ul>
+          <li>Added Scan to Send (Local Wi-Fi Receive) inside Dropzone with clickable QR zoom window, self-contained mobile uploader with Hello Notch icon, and automatic subfolder sorting into ~/Documents/Hello Notch.</li>
+          <li>Removed Animatable number ++ counting animations in Timers and Hydration for lower CPU and memory usage.</li>
+          <li>Fixed Check for Updates activation and inline status feedback in About.</li>
           <li>Added Music &amp; Media Controller powered by bundled mediaremote-adapter (Apple Music, Spotify, Chrome, Safari, Arc, VLC) with zero new macOS permissions.</li>
           <li>Added Mini Notch live media indicator with album artwork thumbnail and equalizer wave bars.</li>
           <li>Added Full Notch 3-line layout with rotating vinyl disc (holds angle and full size on pause), interactive seek bar, and transport controls.</li>
@@ -18,13 +21,13 @@
           <li>Moved Music right after Hydration in default order and Preferences sidebar, moved License into About with an × close button, and removed duplicate Font Size slider from Preferences → Music.</li>
         </ul>
       ]]></description>
-      <pubDate>Tue, 29 Dec 2026 13:55:00 +0700</pubDate>
+      <pubDate>Tue, 29 Dec 2026 16:25:00 +0700</pubDate>
       <sparkle:version>7</sparkle:version>
       <sparkle:shortVersionString>1.0.6</sparkle:shortVersionString>
       <enclosure
         url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.6/HelloNotch.zip"
-        sparkle:edSignature="lN9rRIAMihVNd9QTcj0o6I4dicvDnfb2iJyBwifrmLoDaxylyXCtUeDCbwEZXzRgCUCdS1MEU4KrPPT4mLSSDg=="
-        length="7043521"
+        sparkle:edSignature="quD4MlG1BTJ0CgEo0nPqHSXpWzHpD6Yy/IF30qWfFWCuYdWR/E/yG8A5pJ9rzX7ZwZaWNiAxCzBxK+jQgtyVBg=="
+        length="7422171"
         type="application/octet-stream" />
     </item>
   </channel>

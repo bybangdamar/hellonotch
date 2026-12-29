@@ -18,14 +18,14 @@
 The navigation bar splits dynamically around your MacBook’s physical notch and supports **cross-side drag-and-drop reordering** (`Settings` pinned right).
 
 ### Left Side (Default — 5 Modules)
-- **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, compress staged files into a timestamped `.zip` archive with one click (`Zip`), press **`Space`** to preview with native **Quick Look** (`Esc` to close), configure per-module **Auto-Clean** (`Never`, `1h`, `24h`, `On Quit`), and hover to remove staged items.
+- **Dropzone (Shelf, AirDrop & Scan to Send)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, compress staged files into a timestamped `.zip` archive with one click (`Zip`), press **`Space`** to preview with native **Quick Look** (`Esc` to close), configure per-module **Auto-Clean** (`Never`, `1h`, `24h`, `On Quit`), hover to remove staged items, and receive files directly from your phone over local Wi-Fi using **Scan to Send** (`Receive` button, clickable QR zoom window, self-contained mobile uploader with real-time progress, and automatic folder sorting into `~/Documents/Hello Notch/{image,document,music,video,other}/`).
 - **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), automatic **multi-file splitting** (each copied file becomes its own entry, filtering out non-`Image`/`Doc` files like `.mp4`/`.mp3`), per-module **Auto-Clean** (always preserves pinned items), automatic **JSON Prettify** on copy, offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), **fade + blur** staggered entrance animation, and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
   - **Pomodoro** with Work/Break cycles, Work presets (`25m–60m` + custom `1–999m`), Break presets (`5m–20m` + custom), inline **Time to break** duration picker (`chair.lounge` orange accent), **Stop** control, auto-return to Work mode after Break ends, optional **Work Mode** schedule (`Start`/`End` hours + `Mon–Sun`), **Lunch Break** window (30m-step Start/End with live duration calculation), and **Eye Rest** reminders (centralized alerts & glow, auto-pause on Lunch Break / Break / sleep / lock, compact `Work` & `Eye Rest` header badges hidden during off-hours).
   - **Timer** countdown with millisecond display (shown after start) and custom `MMM:SS` input.
   - **Stopwatch** with low-CPU elapsed tracking, millisecond display (after start), scrollable laps, and compact one-click **Copy Laps** icon export.
 - **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**514 Kota/Kabupaten across 34 provinces** grouped under sticky province headers), manual coordinate fallback, full-width **smooth bell curve** (`sin²`) with 5 column-aligned prayer nodes, pulsing current-time marker (continues past Isha toward Fajr), inline prev→next progress bar, and live `HH:mm:ss` countdown. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
-- **Hydration** — **Deep Ocean Parallax** redesign with 3 animated wave layers (`10s`/`15s`/`20s`) and **13 rising underwater bubbles** dynamically tinted to the module's glow color, smooth spring water-level transitions, segmented glowing capsule progress bar, animated counting numbers, active hours, quick interval selector (`15m–120m`), and automatic pause once the daily goal is reached.
+- **Hydration** — **Deep Ocean Parallax** redesign with 3 animated wave layers (`10s`/`15s`/`20s`) and **13 rising underwater bubbles** dynamically tinted to the module's glow color, smooth spring water-level transitions, segmented glowing capsule progress bar, active hours, quick interval selector (`15m–120m`), and automatic pause once the daily goal is reached.
 
 ### Right Side (Default — 5 Modules + Settings)
 - **Music** — Universal media controller powered by bundled **`mediaremote-adapter`** (supports Apple Music, Spotify, YouTube / YouTube Music in Chrome, Safari, Arc, VLC, and more — **zero Automation or Accessibility permissions**). Features a compact **Mini Notch** indicator (album art + live equalizer bars), a clean 3-line **Full Notch** layout with a **rotating vinyl disc** (holds its exact angle and full size on pause), interactive seek bar, transport controls, optional **HD Artwork fallback** (iTunes Search `600×600`), and strictly **opt-in Synced Lyrics (LRCLIB)** with local `LyricsCache/` (`0700`/`0600`), inline preview, and **Fullscreen Sing Mode** (`40%` controls / `60%` auto-following lyrics, `With Lyrics / Without Lyrics` spring toggle, **Reload Lyrics** button, and capsule dropdowns for **Font Size**, **Sync**, and **Speed**).
@@ -56,6 +56,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Efficiency & Hardening**: Native `NSTrackingArea` zero-wakeup hover sensor, two-phase compact `NSPanel` backing store when idle, event-driven `DispatchWorkItem` scheduling (Hydration, Prayer Times, Eye Rest), on-demand `indonesia_cities.json` loading, `ImageIO` thumbnail downsampling (zero idle RAM cache), `0700` / `0600` owner-only local storage permissions, pasteboard size caps, BiDi/control-character URL filtering, and POSIX `"--"` + symlink guards for `/usr/bin/zip`.
 - **Permissions used**:
   - **Camera**: Strictly on-demand when you explicitly start Mirror.
+  - **Local Network**: Strictly on-demand when you explicitly start a **Scan to Send** session in Dropzone.
   - **Outgoing Network**: Used solely for optional GitHub Releases update checks via **Sparkle 2** (`2.11.1`, the only third-party dependency), plus strictly opt-in **Synced Lyrics (LRCLIB)** and **HD Artwork fallback (iTunes Search)** when explicitly enabled by the user.
   - **Location**: Not used / disabled.
   - **Accessibility**: Not used / not required.
@@ -71,16 +72,28 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 ## Installation (First Launch)
 
-Because Hello Notch is distributed with **ad-hoc signing** for free GitHub Releases:
+> **Why does macOS show a "Move to Trash" / "damaged" or "cannot be verified" warning?**  
+> Hello Notch is free and distributed via GitHub Releases with **ad-hoc signing** (without a paid Apple Developer ID notarization certificate). This is completely safe — macOS Gatekeeper just asks for one-time manual approval on first launch.
 
-1. Download the latest `.dmg` or `.zip` from [GitHub Releases (Latest)](https://github.com/bybangdamar/hellonotch/releases/latest).
-2. Drag **`Hello Notch.app`** into **`/Applications`**.
-3. If macOS displays a Gatekeeper warning on first launch:
-   - Open **System Settings → Privacy & Security → Open Anyway**, or
-   - Run the following command in Terminal:
-     ```bash
-     xattr -cr "/Applications/Hello Notch.app"
-     ```
+### Option A — Easiest (via System Settings)
+1. Download the latest `HelloNotch.dmg` from [GitHub Releases (Latest)](https://github.com/bybangdamar/hellonotch/releases/latest).
+2. Double-click **`HelloNotch.dmg`** and drag **`Hello Notch.app`** into the **`Applications`** folder.
+3. Open **`Hello Notch`** from your **`Applications`** folder.
+4. When macOS displays a warning popup (with **Done** / **Move to Trash** — **do NOT click Move to Trash**), click **Done**.
+5. Open **System Settings → Privacy & Security**, scroll down to the **Security** section, and click **Open Anyway** next to *"Hello Notch" was blocked*.
+6. Confirm by clicking **Open** (and enter your Mac password/Touch ID if prompted). You only need to do this once!
+
+### Option B — Quickest (via Terminal)
+If macOS keeps blocking the app or says it is *"damaged and can't be opened"*:
+1. Double-click **`HelloNotch.dmg`** and drag **`Hello Notch.app`** into **`Applications`**.
+2. Open **Terminal** (`Cmd + Space`, type `Terminal`, press `Enter`).
+3. Copy and paste this command, then press `Enter`:
+   ```bash
+   xattr -cr "/Applications/Hello Notch.app"
+   ```
+4. Launch **`Hello Notch`** from your **`Applications`** folder (or Spotlight).
+
+> **Tip**: If the `.dmg` file itself is blocked when you try to open it, run `xattr -cr ~/Downloads/HelloNotch.dmg` in Terminal, then double-click it again and drag **`Hello Notch.app`** to **`Applications`**.
 
 ---
 
@@ -106,8 +119,12 @@ The script builds Hello Notch in **Release** mode (`-Osize`, binary stripping, *
 
 ## Documentation
 
-- [Design Specification (`design.md`)](design.md)
-- [Product Requirements Document (`prd.md`)](prd.md)
+- [Design Specification (`DESIGN.md`)](DESIGN.md)
+- [Product Requirements Document (`PRD.md`)](PRD.md)
+- [Changelog (`CHANGELOG.md`)](CHANGELOG.md)
+- [Engineering Guide (`ENGINEERING.md`)](ENGINEERING.md)
+- [Security & Privacy (`SECURITY.md`)](SECURITY.md)
+- [Release & Packaging (`RELEASE.md`)](RELEASE.md)
 
 ---
 

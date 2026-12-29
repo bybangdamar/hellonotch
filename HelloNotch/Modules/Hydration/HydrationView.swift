@@ -1,41 +1,6 @@
 import Foundation
 import SwiftUI
 
-private struct AnimatedHydrationCountdownText: View, Animatable {
-    var seconds: Double
-
-    var animatableData: Double {
-        get { seconds }
-        set { seconds = newValue }
-    }
-
-    var body: some View {
-        let total = max(0, Int(ceil(seconds)))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let secs = total % 60
-        if hours > 0 {
-            Text(String(format: "%d:%02d:%02d", hours, minutes, secs))
-        } else {
-            Text(String(format: "%02d:%02d", minutes, secs))
-        }
-    }
-}
-
-private struct AnimatedCountText: View, Animatable {
-    var value: Double
-    var suffix: String = ""
-
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View {
-        Text("\(Int(value.rounded()))\(suffix)")
-    }
-}
-
 private struct OceanWaveShape: Shape {
     /// Horizontal phase in radians.
     var phase: Double
@@ -227,7 +192,6 @@ struct HydrationView: View {
     @ObservedObject var settings: AppSettings
 
     @State private var showIntervalPicker = false
-    @State private var revealProgress: CGFloat = 0
     @State private var animatedProgress: Double = 0
     private let intervalOptions = [15, 30, 45, 60, 90, 120]
 
@@ -279,7 +243,7 @@ struct HydrationView: View {
                     )
 
                     VStack(spacing: 8) {
-                        heroCard(countdown: countdown, remainingSeconds: remaining, isDue: false)
+                        heroCard(countdown: countdown, isDue: false)
                         dailyGoalBar
                     }
                     .padding(.horizontal, 10)
@@ -290,10 +254,8 @@ struct HydrationView: View {
             }
         }
         .onAppear {
-            revealProgress = 0
             animatedProgress = 0
             withAnimation(.easeOut(duration: 0.7)) {
-                revealProgress = 1
                 animatedProgress = store.progress
             }
         }
@@ -303,12 +265,11 @@ struct HydrationView: View {
             }
         }
         .onDisappear {
-            revealProgress = 0
             animatedProgress = 0
         }
     }
 
-    private func heroCard(countdown: String, remainingSeconds: Double, isDue: Bool) -> some View {
+    private func heroCard(countdown: String, isDue: Bool) -> some View {
         let useDarkInk = !settings.isDarkSurface && animatedProgress < 0.55
         let heroTextColor: Color = useDarkInk ? .black : .white
         let heroMutedColor: Color = useDarkInk ? .black.opacity(0.62) : .white.opacity(0.88)
@@ -329,7 +290,7 @@ struct HydrationView: View {
                     .shadow(color: heroShadowColor, radius: 6, y: 2)
                     .padding(.vertical, -2)
             } else {
-                AnimatedHydrationCountdownText(seconds: remainingSeconds * Double(revealProgress))
+                Text(countdown)
                     .font(.system(size: 42, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(heroTextColor)
@@ -442,7 +403,7 @@ struct HydrationView: View {
 
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         HStack(spacing: 1) {
-                            AnimatedCountText(value: Double(store.glassesCount) * Double(revealProgress))
+                            Text("\(store.glassesCount)")
                                 .font(.system(size: 12.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                             Text("/\(goal)")
@@ -450,7 +411,7 @@ struct HydrationView: View {
                                 .foregroundStyle(.white.opacity(0.55))
                         }
 
-                        AnimatedCountText(value: percentValue * Double(revealProgress), suffix: "%")
+                        Text("\(Int(percentValue.rounded()))%")
                             .font(.system(size: 11.5, weight: .bold, design: .rounded))
                             .foregroundStyle(oceanCyan)
                     }

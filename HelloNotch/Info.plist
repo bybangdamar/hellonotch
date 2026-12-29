@@ -8,5 +8,7 @@
 	<string>awaCdPsHgH7rax7kAlOjQerutWjqQk3R9l3KcXZjC80=</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Hello Notch uses your local Wi-Fi network only when you start a Scan to Send session to receive files from your nearby devices.</string>
 </dict>
 </plist>

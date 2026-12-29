@@ -6,6 +6,7 @@ struct NotchShellView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var settings: AppSettings
     @ObservedObject var shelfStore: ShelfStore
+    @ObservedObject var localReceiveStore: LocalReceiveStore
     let clipboardStore: ClipboardStore
     @ObservedObject var timersStore: TimersStore
     let mirrorCameraManager: MirrorCameraManager
@@ -242,6 +243,25 @@ struct NotchShellView: View {
             && (batteryManager.percentage >= settings.batteryFullAlertThreshold || batteryManager.percentage >= 100)
         let shouldShowBatteryCollapsed = batteryManager.isCharging || isBatteryLow || isBatteryFullOrLimit
 
+        if localReceiveStore.isSessionActive {
+            let valueText: String
+            if localReceiveStore.activeUploadCount > 0 {
+                valueText = "Receiving"
+            } else if localReceiveStore.sessionReceivedCount > 0 {
+                let noun = localReceiveStore.sessionReceivedCount == 1 ? "file" : "files"
+                valueText = "\(localReceiveStore.sessionReceivedCount) \(noun)"
+            } else {
+                valueText = "Live"
+            }
+            return CollapsedStatusInfo(
+                icon: "qrcode",
+                iconColor: readableAccent(for: .green, darkSurface: isDark),
+                label: "Receive",
+                value: valueText,
+                valueColor: primaryText
+            )
+        }
+
         if settings.enableBattery,
            settings.batteryShowCollapsedIndicator,
            shouldShowBatteryCollapsed {
@@ -292,7 +312,7 @@ struct NotchShellView: View {
     }
 
     private var isMusicCollapsedActive: Bool {
-        urgentCollapsedStatus == nil && musicStore.shouldShowCollapsedIndicator
+        urgentCollapsedStatus == nil && !localReceiveStore.isSessionActive && musicStore.shouldShowCollapsedIndicator
     }
 
     private var activeCollapsedStatus: CollapsedStatusInfo? {
@@ -581,6 +601,7 @@ struct NotchShellView: View {
             .animation(.easeInOut(duration: 0.25), value: hydrationStore.isReminderDue)
             .animation(.easeInOut(duration: 0.25), value: prayerTimesStore.isReminderGlowActive)
             .animation(.easeInOut(duration: 0.25), value: caffeineManager.isComplete)
+            .animation(.easeInOut(duration: 0.25), value: localReceiveStore.isSessionActive)
             .animation(.easeInOut(duration: 0.25), value: musicStore.shouldShowCollapsedIndicator)
             .onDrop(of: [.fileURL], isTargeted: $isShellDropTargeted) { providers in
                 handleShellDrop(providers: providers)
@@ -1099,7 +1120,14 @@ struct NotchShellView: View {
     }
 
     private func preferredCollapsedOpenModule() -> NotchModule? {
-        activeGlowModule() ?? (isMusicCollapsedActive ? .music : nil)
+        if let glow = activeGlowModule() {
+            return glow
+        }
+        if urgentCollapsedStatus == nil && localReceiveStore.isSessionActive {
+            localReceiveStore.isReceivePanelPresented = true
+            return .shelf
+        }
+        return isMusicCollapsedActive ? .music : nil
     }
 
     private func ensureActiveModuleEnabled() {
@@ -1349,6 +1377,9 @@ struct NotchShellView: View {
     }
 
     private func statusDotColor(for module: NotchModule) -> Color? {
+        if module == .shelf && localReceiveStore.isSessionActive {
+            return Color.green
+        }
         if module == .shelf && settings.shelfShowFileCountBadge && !shelfStore.items.isEmpty {
             return settings.accentColor.color
         }
@@ -1390,6 +1421,7 @@ struct NotchShellView: View {
             state: state,
             settings: settings,
             shelfStore: shelfStore,
+            localReceiveStore: localReceiveStore,
             clipboardStore: clipboardStore,
             timersStore: timersStore,
             mirrorCameraManager: mirrorCameraManager,
@@ -1570,6 +1602,7 @@ private struct ExpandedModuleContentView: View {
     let state: NotchState
     let settings: AppSettings
     let shelfStore: ShelfStore
+    let localReceiveStore: LocalReceiveStore
     let clipboardStore: ClipboardStore
     let timersStore: TimersStore
     let mirrorCameraManager: MirrorCameraManager
@@ -1596,6 +1629,7 @@ private struct ExpandedModuleContentView: View {
                 case .shelf:
                     DropzoneView(
                         shelfStore: shelfStore,
+                        localReceiveStore: localReceiveStore,
                         settings: settings,
                         notchState: state
                     )

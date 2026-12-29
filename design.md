@@ -99,7 +99,7 @@ Configurable per module:
 
 | Module | Layout & Key Visual Elements |
 | :--- | :--- |
-| **Dropzone** | Combined Shelf file staging & AirDrop drop zone. Reliable hover `NSTrackingArea` reveals the `×` remove button on staged tiles. No pulsing dot on minimized notch. |
+| **Dropzone** | Combined Shelf file staging, AirDrop drop zone, and **Scan to Send** (`Receive` button). Active Receive view has `Active · Expires in Xm` badge + `Stop` in the header, clickable QR code (`Copy Link` below, no raw URL; opens centered zoom window) on the left, and how-to + bordered **`Received Files`** list (horizontal empty state: icon left, title/description right) on the right. |
 | **Clipboard** | Local history with List/Grid toggle, category filters (`All`, `Text`, `Link`, `Image`, `Doc`), one-click copy, and retention limit pruning. |
 | **Timers** | Native segmented picker (`Pomodoro` \| `Timer` \| `Stopwatch`) with symmetrical 4-row layout: top presets/reset (plus compact borderless-icon `Work` & `Eye Rest` header badges during Work Mode, hidden off-hours), centered display (`.00` ms hidden until started on Timer/Stopwatch), state description, bottom action buttons (`Start` + `Pomodoro`/`Break`). Includes Eye Rest active banner (`Look 20 ft away`, countdown, `Done` / `Skip`). Custom inputs use matching `[ MMM ] : [ SS ]` boxes (`width: 78pt`, max 3-digit minutes). |
 | **Prayer Times** | Full-width header + smooth `sin²` bell curve with 5 column-aligned prayer dots, pulsing current-time marker (advancing past Isha toward Fajr), and inline prev→next progress bar. Colors follow `prayerGlowColor`. |
@@ -124,40 +124,9 @@ Configurable per module:
 
 ---
 
-## 6. DMG Installer Design
+## 6. Related Documentation
 
-The release disk image (`scripts/build_dmg.sh`) uses a clean light-theme macOS installer window built with Finder `.DS_Store` persistence:
-
-- **Window Geometry & Chrome**: `600×380` content area (`{240, 180, 840, 588}` bounds) with toolbar, status bar, sidebar, and path bar hidden (`ShowToolbar`, `ShowStatusBar`, `ShowSidebar`, `pathbar visible = false`).
-- **HiDPI Background (`.background/background.tiff`)**: Combined `1x` (`600×380`) and `2x` (`1200×760`) soft light gradient (`#F9FBFF → #EAEFF9`) with subtle centered glow, generated via Swift/AppKit and merged with `tiffutil -cathidpicheck` so `scrollPosition` stays `(0, 0)`.
-- **Header & Copy (100% English, Centered)**:
-  - Title: **`Install Hello Notch`**
-  - Subtitle: **`Drag Hello Notch onto Applications, or double-click to install`**
-- **Icons & Flow**: `Applications` alias at `{170, 210}` (left), bold blue arrow pointing left centered between icons, `Hello Notch.app` at `{430, 210}` (right) (`icon size = 124pt`, `text size = 13pt`, `shows item info = false`, `arrangeBy = none`).
-- **Custom Volume Icon**: Generated from `AppIcon.appiconset` via `iconutil` as `.VolumeIcon.icns`, applied after Finder closes the window with `xcrun SetFile -c icnC`, `-a V` (hidden helper files), and `-a C` (custom volume icon flag).
-- **Automated `.DS_Store` Verification**: Every build mounts writable without `-nobrowse`, commits layout via a retry loop on `make new Finder window`, and validates the binary `.DS_Store` records (`icvp`, `bwsp`, `Iloc`) before compressing to `ULFO` DMG.
-
----
-
-## 7. Architecture Overview
-
-```text
-Hello Notch/
-├── App/              # @main entry point, AppDelegate, status item, window lifecycle
-├── Core/             # NotchShellView, NotchShapesAndGlow, NotchWindowController, AppSettings,
-│                     # NotchState, NotchGeometry, NotchAlertBanner, NotchColorSystem,
-│                     # LiquidGlassSurface, NotificationSoundPlayer, UpdaterController (Sparkle 2)
-├── Models/           # NotchModule, AppPreferencesTypes, ShelfItem
-├── Modules/
-│   ├── AirDrop/      # Quick AirDrop sharing service & UI
-│   ├── Battery/      # Event-driven IOKit.ps monitor & bento UI
-│   ├── Clipboard/    # Local NSPasteboard history & migration
-│   ├── Hydration/    # Daily goal tracking & interval reminders
-│   ├── Mirror/       # On-demand AVCaptureSession preview & Pop Out
-│   ├── Music/        # mediaremote-adapter engine, vinyl disc UI, LRCLIB lyrics & Sing Mode
-│   ├── PrayerTimes/  # Offline astronomical calculator + indonesia_cities.json
-│   ├── Shelf/        # Drag-and-drop file staging with NSTrackingArea hover
-│   ├── Teleprompter/ # Auto/manual scroll script reader & Pop Out
-│   └── Timers/       # Pomodoro, Countdown Timer, Stopwatch
-└── Preferences/      # General, Menu Order (cross-side drag & drop), Module settings, License, About
-```
+- **DMG Installer Design & Release Process**: See [RELEASE.md](RELEASE.md)
+- **Architecture, Performance & Code Style**: See [ENGINEERING.md](ENGINEERING.md)
+- **Security & Privacy Invariants**: See [SECURITY.md](SECURITY.md)
+- **Product Requirements**: See [PRD.md](PRD.md)

@@ -336,14 +336,14 @@ if [[ -n "${SIGN_UPDATE_BIN}" ]]; then
   "${SIGN_UPDATE_BIN}" "${OUTPUT_ZIP}"
 fi
 
-# Verify version strings are in sync across README.md, prd.md, and appcast.xml
+# Verify version strings are in sync across README.md, PRD.md, and appcast.xml
 SYNC_OK=1
 if ! grep -q "version-${MARKETING_VERSION}-blue" "${PROJECT_DIR}/README.md"; then
   echo "WARNING: README.md version badge does not match ${MARKETING_VERSION}"
   SYNC_OK=0
 fi
-if ! grep -q "\`${MARKETING_VERSION}\` (build \`${BUILD_VERSION}\`)" "${PROJECT_DIR}/prd.md"; then
-  echo "WARNING: prd.md header version does not match ${MARKETING_VERSION} (build ${BUILD_VERSION})"
+if ! grep -q "\`${MARKETING_VERSION}\` (build \`${BUILD_VERSION}\`)" "${PROJECT_DIR}/PRD.md"; then
+  echo "WARNING: PRD.md header version does not match ${MARKETING_VERSION} (build ${BUILD_VERSION})"
   SYNC_OK=0
 fi
 if ! grep -q "<sparkle:shortVersionString>${MARKETING_VERSION}</sparkle:shortVersionString>" "${PROJECT_DIR}/appcast.xml" || ! grep -q "<sparkle:version>${BUILD_VERSION}</sparkle:version>" "${PROJECT_DIR}/appcast.xml"; then
@@ -351,5 +351,5 @@ if ! grep -q "<sparkle:shortVersionString>${MARKETING_VERSION}</sparkle:shortVer
   SYNC_OK=0
 fi
 if [[ "${SYNC_OK}" -eq 1 ]]; then
-  echo "Version sync check: OK (v${MARKETING_VERSION} build ${BUILD_VERSION} across Xcode, README.md, prd.md, appcast.xml)"
+  echo "Version sync check: OK (v${MARKETING_VERSION} build ${BUILD_VERSION} across Xcode, README.md, PRD.md, appcast.xml)"
 fi

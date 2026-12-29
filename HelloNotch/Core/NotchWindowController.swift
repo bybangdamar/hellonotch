@@ -44,6 +44,7 @@ final class NotchWindowController {
     private let state: NotchState
     private let settings: AppSettings
     private let shelfStore: ShelfStore
+    private let localReceiveStore: LocalReceiveStore
     private let clipboardStore: ClipboardStore
     private let timersStore: TimersStore
     private let mirrorCameraManager: MirrorCameraManager
@@ -78,6 +79,7 @@ final class NotchWindowController {
         state: NotchState,
         settings: AppSettings,
         shelfStore: ShelfStore,
+        localReceiveStore: LocalReceiveStore,
         clipboardStore: ClipboardStore,
         timersStore: TimersStore,
         mirrorCameraManager: MirrorCameraManager,
@@ -99,6 +101,7 @@ final class NotchWindowController {
         self.state = state
         self.settings = settings
         self.shelfStore = shelfStore
+        self.localReceiveStore = localReceiveStore
         self.clipboardStore = clipboardStore
         self.timersStore = timersStore
         self.mirrorCameraManager = mirrorCameraManager
@@ -281,6 +284,7 @@ final class NotchWindowController {
             state: state,
             settings: settings,
             shelfStore: shelfStore,
+            localReceiveStore: localReceiveStore,
             clipboardStore: clipboardStore,
             timersStore: timersStore,
             mirrorCameraManager: mirrorCameraManager,
@@ -1097,6 +1101,11 @@ final class NotchWindowController {
             ))
             || (settings.enableBattery && settings.batteryShowCollapsedIndicator && batteryManager.activeAlert != nil)
             || (settings.enableCaffeine && settings.caffeineShowCollapsedIndicator && caffeineManager.isComplete)
+
+        if !hasHigherPriorityCollapsedStatus && localReceiveStore.isSessionActive {
+            localReceiveStore.isReceivePanelPresented = true
+            return .shelf
+        }
 
         if !hasHigherPriorityCollapsedStatus && musicStore.shouldShowCollapsedIndicator {
             return .music

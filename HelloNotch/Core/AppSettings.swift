@@ -83,6 +83,12 @@ final class AppSettings: ObservableObject {
     // MARK: - AirDrop
     @AppStorage("airDropAllowFolders") var airDropAllowFolders: Bool = true
 
+    // MARK: - Scan to Send (Local Receive)
+    static let receiveAutoStopPresets: [Int] = [10, 15, 30]
+    @AppStorage("receiveAutoStopMinutes") var receiveAutoStopMinutes: Int = 15
+    @AppStorage("receiveNotificationAlert") var receiveNotificationAlert: Bool = true
+    @AppStorage("receiveNotificationSound") var receiveNotificationSound: Bool = true
+
     // MARK: - Clipboard
     @AppStorage("clipboardMaxLimit") var clipboardMaxLimit: Int = 30
     @AppStorage("clipboardViewMode") var clipboardViewMode: ClipboardViewMode = .list
