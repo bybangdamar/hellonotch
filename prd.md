@@ -1,7 +1,7 @@
 # Hello Notch — Product Requirements Document (PRD)
 
 - **Product Name**: Hello Notch
-- **Current Version**: `1.0.5` (build `6`)
+- **Current Version**: `1.0.6` (build `7`)
 - **Last Updated**: `2026-12-29`
 - **Bundle Identifier**: `id.hello.notch`
 - **Platform**: macOS `15.6+` (Apple Silicon `arm64` & Intel `x86_64`)
@@ -133,7 +133,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - Output artifacts:
   - `~/Desktop/HelloNotch.dmg` & `~/Desktop/HelloNotch.dmg.sha256` (styled `ULFO` image with `Hello Notch.app` → `Applications`)
   - `~/Desktop/HelloNotch.zip` & `~/Desktop/HelloNotch.zip.sha256` (Sparkle 2 archive)
-- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.5/HelloNotch.zip` (signed with Sparkle's `sign_update`).
+- Sparkle feed: `appcast.xml` pointing to `https://github.com/bybangdamar/hellonotch/releases/download/v1.0.6/HelloNotch.zip` (signed with Sparkle's `sign_update`).
 
 ---
 

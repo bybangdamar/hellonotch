@@ -6,23 +6,25 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.5</title>
+      <title>Version 1.0.6</title>
       <description><![CDATA[
         <ul>
-          <li>Added Multi-Display Support in Preferences → General with All Displays, Follow Cursor (event-driven NSTrackingArea), and Primary Display Only modes.</li>
-          <li>Expanded Prayer Times offline Indonesian city database from 243 to 514 Kota/Kabupaten across 34 provinces.</li>
-          <li>Grouped the Preferences → Prayer Times city picker by province with pinned uppercase section headers (e.g. ACEH).</li>
-          <li>Enhanced Hydration with faster Deep Ocean Parallax wave speeds (10s/15s/20s) and 13 rising underwater bubbles.</li>
-          <li>Added a 5-second hold when clicking Open Hello Notch from the menu bar and updated the About page tagline.</li>
+          <li>Added Music &amp; Media Controller powered by bundled mediaremote-adapter (Apple Music, Spotify, Chrome, Safari, Arc, VLC) with zero new macOS permissions.</li>
+          <li>Added Mini Notch live media indicator with album artwork thumbnail and equalizer wave bars.</li>
+          <li>Added Full Notch 3-line layout with rotating vinyl disc (holds angle and full size on pause), interactive seek bar, and transport controls.</li>
+          <li>Added opt-in Synced Lyrics via LRCLIB with local LyricsCache (0700/0600), inline preview, and Fullscreen Sing Mode (40% controls / 60% auto-following lyrics, With/Without Lyrics toggle).</li>
+          <li>Added clean capsule dropdowns in Fullscreen Lyrics for Font Size (5 presets), Sync (-1.25s to +1.25s), and Speed (0.75× to 1.25×), plus a Reload Lyrics button.</li>
+          <li>Added opt-in HD Artwork fallback (iTunes Search 600×600) for low-resolution browser thumbnails.</li>
+          <li>Moved Music right after Hydration in default order and Preferences sidebar, moved License into About with an × close button, and removed duplicate Font Size slider from Preferences → Music.</li>
         </ul>
       ]]></description>
-      <pubDate>Tue, 29 Dec 2026 10:11:00 +0700</pubDate>
-      <sparkle:version>6</sparkle:version>
-      <sparkle:shortVersionString>1.0.5</sparkle:shortVersionString>
+      <pubDate>Tue, 29 Dec 2026 13:55:00 +0700</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>1.0.6</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.5/HelloNotch.zip"
-        sparkle:edSignature="1FLp4nWt3YeH8pHEZLOyZiRHyZkYa5cR5RNYCUKByaD9sX067hiCRo5N2/Pdw5o08Gef3fq3bd5JmJ6DzmkJCg=="
-        length="6121853"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.6/HelloNotch.zip"
+        sparkle:edSignature="lN9rRIAMihVNd9QTcj0o6I4dicvDnfb2iJyBwifrmLoDaxylyXCtUeDCbwEZXzRgCUCdS1MEU4KrPPT4mLSSDg=="
+        length="7043521"
         type="application/octet-stream" />
     </item>
   </channel>
