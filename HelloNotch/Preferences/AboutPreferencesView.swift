@@ -47,17 +47,40 @@ struct AboutPreferencesView: View {
                     Text("Version \(shortVersion) (\(buildVersion))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    if let status = updaterController.lastStatusMessage {
+                        HStack(spacing: 4) {
+                            Image(systemName: updaterController.lastStatusIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text(status)
+                                .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .foregroundStyle(updaterController.lastStatusIsError ? Color.orange : Color(red: 0.25, green: 0.78, blue: 0.58))
+                        .padding(.top, 1)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
                 }
+                .animation(.easeOut(duration: 0.18), value: updaterController.lastStatusMessage)
 
                 Spacer()
 
                 Button {
                     updaterController.checkForUpdates()
                 } label: {
-                    Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                    HStack(spacing: 6) {
+                        if updaterController.isCheckingForUpdates {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .colorInvert()
+                                .brightness(1.0)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        Text(updaterController.isCheckingForUpdates ? "Checking..." : "Check for Updates")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                 }
                 .buttonStyle(HoverCapsuleButtonStyle(
                     normalBackground: macOSPrimaryBlue,
@@ -65,7 +88,7 @@ struct AboutPreferencesView: View {
                     normalForeground: .white,
                     hoverForeground: .white
                 ))
-                .disabled(!updaterController.canCheckForUpdates)
+                .disabled(updaterController.isCheckingForUpdates)
                 .help("Check GitHub Releases for a newer version of Hello Notch")
             }
 

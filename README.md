@@ -7,15 +7,17 @@
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
-![Hello Notch — 9 Modular Tools for Your MacBook's Notch](assets/hellonotch-banner.jpg)
+[![Download Latest Release](https://img.shields.io/badge/Download-Latest%20Release-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/bybangdamar/hellonotch/releases/latest)
+
+![Hello Notch — 10 Modular Tools for Your MacBook's Notch](assets/hellonotch-banner.jpg)
 
 ---
 
-## Features (9 Modular Tools)
+## Features (10 Modular Tools)
 
 The navigation bar splits dynamically around your MacBook’s physical notch and supports **cross-side drag-and-drop reordering** (`Settings` pinned right).
 
-### Left Side (Default)
+### Left Side (Default — 5 Modules)
 - **Dropzone (Shelf & AirDrop)** — Stage files via drag-and-drop (Copy/Move), share instantly via AirDrop, compress staged files into a timestamped `.zip` archive with one click (`Zip`), press **`Space`** to preview with native **Quick Look** (`Esc` to close), configure per-module **Auto-Clean** (`Never`, `1h`, `24h`, `On Quit`), and hover to remove staged items.
 - **Clipboard** — Local clipboard history with category filters (`All`, `Text`, `Link`, `Image`, `Doc`), List/Grid views, configurable retention limits (`10–50` items), automatic **multi-file splitting** (each copied file becomes its own entry, filtering out non-`Image`/`Doc` files like `.mp4`/`.mp3`), per-module **Auto-Clean** (always preserves pinned items), automatic **JSON Prettify** on copy, offline on-device **Apple Vision OCR & QR/Barcode scanner** (`OCR` button on image rows — auto-detects QR/barcodes before falling back to text OCR, categorizing URLs as `Link`), **fade + blur** staggered entrance animation, and **Clear All** that preserves pinned items.
 - **Timers** — Three symmetrical modes in one module:
@@ -25,7 +27,8 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Prayer Times** — **100% offline** astronomical calculation (no GPS/Location permission) supporting **Kemenag RI**, **MWL**, **ISNA**, and **Umm al-Qura**, with a searchable bundled Indonesian city picker (**514 Kota/Kabupaten across 34 provinces** grouped under sticky province headers), manual coordinate fallback, full-width **smooth bell curve** (`sin²`) with 5 column-aligned prayer nodes, pulsing current-time marker (continues past Isha toward Fajr), inline prev→next progress bar, and live `HH:mm:ss` countdown. Collapsed notch display can be limited to **`10m`**, **`30m`**, or **`60m`** before the next prayer.
 - **Hydration** — **Deep Ocean Parallax** redesign with 3 animated wave layers (`10s`/`15s`/`20s`) and **13 rising underwater bubbles** dynamically tinted to the module's glow color, smooth spring water-level transitions, segmented glowing capsule progress bar, animated counting numbers, active hours, quick interval selector (`15m–120m`), and automatic pause once the daily goal is reached.
 
-### Right Side (Default)
+### Right Side (Default — 5 Modules + Settings)
+- **Music** — Universal media controller powered by bundled **`mediaremote-adapter`** (supports Apple Music, Spotify, YouTube / YouTube Music in Chrome, Safari, Arc, VLC, and more — **zero Automation or Accessibility permissions**). Features a compact **Mini Notch** indicator (album art + live equalizer bars), a clean 3-line **Full Notch** layout with a **rotating vinyl disc** (holds its exact angle and full size on pause), interactive seek bar, transport controls, optional **HD Artwork fallback** (iTunes Search `600×600`), and strictly **opt-in Synced Lyrics (LRCLIB)** with local `LyricsCache/` (`0700`/`0600`), inline preview, and **Fullscreen Sing Mode** (`40%` controls / `60%` auto-following lyrics, `With Lyrics / Without Lyrics` spring toggle, **Reload Lyrics** button, and capsule dropdowns for **Font Size**, **Sync**, and **Speed**).
 - **Teleprompter** — Multi-script manager (local JSON persistence, pin/unpin, inline add/edit, `Clear Unpinned`) with 10 standard **WPM** steps (`80–240 WPM`), 10 **Font Size** levels (`12–36 pt`), manual `↑`/`↓` keyboard nudging, `Space` play/pause, centered eye-line highlight, and a floating always-on-top **Pop Out** window with synced controls and saving.
 - **Mirror** — Strictly **on-demand** smooth camera preview (never auto-starts) with camera selector dropdown, horizontal flip, one-click **photo capture** (`camera.fill`) with **Scale Bounce + Flash** animation that copies to clipboard and auto-saves PNG to `~/Pictures/Hello Notch/`, floating **Pop Out** window, and a dedicated **Camera Required** permission prompt.
 - **Caffeine** — Native `IOKit.pwr_mgt` Keep Awake utility (zero extra permissions) with quick duration presets (`15m`, `30m`, `1h`, `2h`, custom `1–999m`), **Auto-disable on low battery** referencing the Battery module's Low Battery threshold, live collapsed countdown, and completion alert.
@@ -38,8 +41,8 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height. Clicking an active glow reminder opens its module directly; otherwise, reopening restores your **last active tab**.
 - **Multi-Display Support**: Choose **Display Mode** in *Preferences → General* — **`All Displays`**, **`Follow Cursor`** (event-driven `NSTrackingArea`), or **`Primary Display Only`** — plus a **5-second hold** when clicking *Open Hello Notch* from the menu bar and auto-hide on Lock Screen, Sleep, and Shutdown.
 - **Appearance & Motion**: Choose from 3 **Notch Styles** (**`Capsule`** floating pill, **`Micro`** 6px fillet, **`Classic`** MacBook concave ears) with visual thumbnail cards, **`Dark` / `Light` / `Auto`** themes, independent **`Liquid Glass`** toggle with 5-step **`Glass Tint`** (`20%–100%`) applied consistently across minimized, preview, and full notch, 5-step **`Notch Height`** slider (`-4px` to `0px`, previewing the single-row module bar only), **Hello Intro** with adaptive light/dark ink and pulsing glow followed by a 3-second menu preview peek, 5 open animation presets, and smooth morphing/counting animations across modules.
-- **Background-Only Mode (`Show in Notch Bar`)**: Keep **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** running in the background while hiding their icons from the notch bar (with smooth 5-second glow highlight hide/show animations and live **Menu Order** preview).
-- **Preferences Redesign**: Modern **Accent Line Indicator** sidebar, dedicated **License** tab under `SYSTEM`, redesigned **About** page with **Request a Feature** GitHub link and custom social icons, and standard macOS window stacking when reopening Preferences from the notch.
+- **Background-Only Mode (`Show in Notch Bar`)**: Keep **Music**, **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** running in the background while hiding their icons from the notch bar (with smooth 5-second glow highlight hide/show animations and live **Menu Order** preview).
+- **Preferences Redesign**: Modern **Accent Line Indicator** sidebar, **License** moved inside **About** as a sheet (with `×` close button), refreshed **About** page with inline update status (**Checking...**, **You're up to date**, **Update available**), **Request a Feature** GitHub link, and custom social icons, plus standard macOS window stacking when reopening Preferences from the notch.
 - **Custom Menu Bar Icon & Window Centering**: Uses the custom `MenuBarIcon` template (`assets/menubar.svg`), and Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always open centered on the active screen.
 - **Global Glow Animation & Auto-Dismiss**: Choose from 5 global glow animation styles (**`Pulse / Breathe`**, **`Orbit / Border Sweep`** with asymmetric rotating outer glow & contour stroke, **`Dual Ripple`**, **`Edge Wave / Shimmer`** sweeping right-to-left, and **`Static Glow`**) with a **5-second live preview** when changed in *Preferences → General*, **11 glow color presets** (including **`Tosca`**, **`Light`**, and **`Dark`**), and a unified global **Maximum Glow Time** (`1m–30m`).
 - **Native macOS UX & Permissions Hub**: Unified `Permissions` tab, compact inline module permission cards, pointer cursor across Preferences controls, native segmented pickers, and native macOS `.alert` confirmation dialogs.
@@ -53,7 +56,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 - **Efficiency & Hardening**: Native `NSTrackingArea` zero-wakeup hover sensor, two-phase compact `NSPanel` backing store when idle, event-driven `DispatchWorkItem` scheduling (Hydration, Prayer Times, Eye Rest), on-demand `indonesia_cities.json` loading, `ImageIO` thumbnail downsampling (zero idle RAM cache), `0700` / `0600` owner-only local storage permissions, pasteboard size caps, BiDi/control-character URL filtering, and POSIX `"--"` + symlink guards for `/usr/bin/zip`.
 - **Permissions used**:
   - **Camera**: Strictly on-demand when you explicitly start Mirror.
-  - **Outgoing Network**: Used solely for optional GitHub Releases update checks via **Sparkle 2** (`2.11.1`, the only third-party dependency).
+  - **Outgoing Network**: Used solely for optional GitHub Releases update checks via **Sparkle 2** (`2.11.1`, the only third-party dependency), plus strictly opt-in **Synced Lyrics (LRCLIB)** and **HD Artwork fallback (iTunes Search)** when explicitly enabled by the user.
   - **Location**: Not used / disabled.
   - **Accessibility**: Not used / not required.
 
@@ -70,7 +73,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 Because Hello Notch is distributed with **ad-hoc signing** for free GitHub Releases:
 
-1. Download the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/bybangdamar/hellonotch/releases).
+1. Download the latest `.dmg` or `.zip` from [GitHub Releases (Latest)](https://github.com/bybangdamar/hellonotch/releases/latest).
 2. Drag **`Hello Notch.app`** into **`/Applications`**.
 3. If macOS displays a Gatekeeper warning on first launch:
    - Open **System Settings → Privacy & Security → Open Anyway**, or

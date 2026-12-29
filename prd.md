@@ -47,7 +47,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-1.1**: Expand/collapse via hover (configurable delay & `Cursor Outside to Close`), click outside (`Click Outside to Close`), or optional swipe gesture (default OFF).
 - **FR-1.2**: Split navigation bar aligned around the physical notch cutout with default order:
   - **Left (5)**: `Dropzone`, `Clipboard`, `Timers`, `Prayer Times`, `Hydration`
-  - **Right (4 + pinned Settings)**: `Teleprompter`, `Mirror`, `Caffeine`, `Battery`, `Settings`
+  - **Right (5 + pinned Settings)**: `Music`, `Teleprompter`, `Mirror`, `Caffeine`, `Battery`, `Settings`
 - **FR-1.3**: Cross-side drag-and-drop reordering in **Preferences → Menu Order** (max 5 items per side; `Settings` pinned right).
 - **FR-1.4**: Reset active tab to `defaultModule` (`Dropzone` by default) upon collapsing.
 - **FR-1.5**: Compact collapsed indicator showing **icon only on the left** and **detail value on the right** with dynamic auto-width matching real physical notch height.
@@ -55,7 +55,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-1.7**: Background-only mode (`Show in Notch Bar`) for **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** so alerts/reminders/history keep running while hidden from the notch bar.
 - **FR-1.8**: Clicking **Open Hello Notch** from the menu bar opens the notch and holds it open for **5 seconds** even when the cursor is outside (hands off immediately on hover-in). Auto-hides upward on Lock Screen, Sleep, and Shutdown (`willPowerOffNotification`).
 
-### 4.2 Module Requirements (9 Total Modules)
+### 4.2 Module Requirements (10 Total Modules)
 
 #### 1. Dropzone (Shelf & AirDrop)
 - **FR-2.1**: Always-enabled module for dragging and staging local files (Copy or Move mode).
@@ -86,25 +86,32 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-2.18**: Countdown pauses automatically when daily goal is reached (`DAILY GOAL REACHED`).
 - **FR-2.19**: Reminder alert banner with quick `+ Drink` action, split Alert/Sound toggles, and glow color preset synced to the Daily Goal bar and `+1` button.
 
-#### 6. Teleprompter
-- **FR-2.20**: Multi-script manager persisted locally as JSON (`teleprompter_scripts.json`) with pin/unpin, inline add/edit, and `Clear Unpinned` confirmation.
-- **FR-2.21**: Dual scroll modes: Auto-Scroll (runs timer only when playing) and manual keyboard nudge (`↑` / `↓`), plus `Space` Play/Pause shortcut.
-- **FR-2.22**: Scroll speed slider, font size (`A-` / `A+`), subtle eye-line highlight, and floating always-on-top Pop Out window.
+#### 6. Music
+- **FR-2.20**: Universal media controller powered by bundled `MediaRemoteAdapter.framework` (`arm64` + `x86_64`) and `mediaremote-adapter.pl` with zero Automation or Accessibility permissions.
+- **FR-2.21**: Event-driven streaming JSON updates (`stream --micros`), local playback time interpolation (`MusicPlaybackClock`), off-main-thread `ImageIO` thumbnail downsampling (`64px` mini / `640px` full) with SHA-256 hash deduplication, and strict child-process cleanup on disable/sleep/quit.
+- **FR-2.22**: Collapsed Mini Notch indicator (rounded artwork thumbnail + 30fps equalizer bars while playing), Full Notch 3-line layout with rotating vinyl disc (holds current angle and full size on pause), interactive seek bar, and transport controls using global `musicGlowColor`.
+- **FR-2.23**: Strictly opt-in **Synced Lyrics** via LRCLIB (`musicLyricsEnabled = false` default) with cache-first local `LyricsCache/` (`0700`/`0600`, 3-day negative TTL, `TrackMetadataNormalizer` unified SHA-256 key), inline preview, and **Fullscreen Sing Mode** (`40%` controls / `60%` auto-following read-only lyrics, `With Lyrics / Without Lyrics` spring toggle, **Reload Lyrics** button, and capsule dropdowns for Font Size, Sync `-1.25s..+1.25s`, and Speed `0.75×..1.25×`). Releases `NSHostingView` from RAM on close.
+- **FR-2.24**: Strictly opt-in **HD Artwork Fallback** (`musicHDArtworkEnabled = false` default) using iTunes Search `600×600` artwork cached in memory (`NSCache`, max 12 items / 6 MB).
 
-#### 7. Mirror
-- **FR-2.23**: Strictly on-demand camera preview (never auto-starts when opening the tab; automatically stops when leaving Mirror or collapsing).
-- **FR-2.24**: Horizontal flip toggle and floating always-on-top Pop Out window.
+#### 7. Teleprompter
+- **FR-2.25**: Multi-script manager persisted locally as JSON (`teleprompter_scripts.json`) with pin/unpin, inline add/edit, and `Clear Unpinned` confirmation.
+- **FR-2.26**: Dual scroll modes: Auto-Scroll (runs timer only when playing) and manual keyboard nudge (`↑` / `↓`), plus `Space` Play/Pause shortcut.
+- **FR-2.27**: Scroll speed slider, font size (`A-` / `A+`), subtle eye-line highlight, and floating always-on-top Pop Out window.
 
-#### 8. Caffeine
-- **FR-2.25**: Native `IOKit.pwr_mgt` Keep Awake utility (zero extra permissions) with quick presets (`15m`, `30m`, `1h`, `2h`, custom `1–999m`), default `30m` duration aligned with Timers row 2, live collapsed countdown, and completion alert.
-- **FR-2.26**: Optional **Auto-disable on low battery** referencing `batteryLowAlertThreshold` from the Battery module.
+#### 8. Mirror
+- **FR-2.28**: Strictly on-demand camera preview (never auto-starts when opening the tab; automatically stops when leaving Mirror or collapsing).
+- **FR-2.29**: Horizontal flip toggle and floating always-on-top Pop Out window.
 
-#### 9. Battery
-- **FR-2.27**: Read-only, event-driven battery monitor using `IOKit.ps` (`IOPSNotificationCreateRunLoopSource`) and `AppleSmartBattery` secondary metrics (Cycle Count, Power Draw W, Health fallback, Temperature) — focused solely on the Mac's built-in battery.
-- **FR-2.28**: Time remaining estimates dynamically scaled to the user's configured `Full Charge` and `Low Battery` alert thresholds (with `mAh / mA` fallback to avoid stalling on `Calculating...`).
-- **FR-2.29**: Bento UI with 24-segment radial ring, full-width smooth bezier `POWER DRAW` **Line Gradient Chart** (`Peak` • `Avg`), `CYCLES`, and `POWER` cards.
-- **FR-2.30**: Edge-triggered smart alerts with 3% hysteresis debounce for Low Battery and Charge Limit / Full Charge, using split Alert/Sound toggles and configurable glow presets.
-- **FR-2.31**: Global Battery color rule: **`< 5%` → Red**, **`<= Low Threshold` → Low Glow Color**, **`> Low Threshold` → Full Glow Color**.
+#### 9. Caffeine
+- **FR-2.30**: Native `IOKit.pwr_mgt` Keep Awake utility (zero extra permissions) with quick presets (`15m`, `30m`, `1h`, `2h`, custom `1–999m`), default `30m` duration aligned with Timers row 2, live collapsed countdown, and completion alert.
+- **FR-2.31**: Optional **Auto-disable on low battery** referencing `batteryLowAlertThreshold` from the Battery module.
+
+#### 10. Battery
+- **FR-2.32**: Read-only, event-driven battery monitor using `IOKit.ps` (`IOPSNotificationCreateRunLoopSource`) and `AppleSmartBattery` secondary metrics (Cycle Count, Power Draw W, Health fallback, Temperature) — focused solely on the Mac's built-in battery.
+- **FR-2.33**: Time remaining estimates dynamically scaled to the user's configured `Full Charge` and `Low Battery` alert thresholds (with `mAh / mA` fallback to avoid stalling on `Calculating...`).
+- **FR-2.34**: Bento UI with 24-segment radial ring, full-width smooth bezier `POWER DRAW` **Line Gradient Chart** (`Peak` • `Avg`), `CYCLES`, and `POWER` cards.
+- **FR-2.35**: Edge-triggered smart alerts with 3% hysteresis debounce for Low Battery and Charge Limit / Full Charge, using split Alert/Sound toggles and configurable glow presets.
+- **FR-2.36**: Global Battery color rule: **`< 5%` → Red**, **`<= Low Threshold` → Low Glow Color**, **`> Low Threshold` → Full Glow Color**.
 
 ### 4.3 Updates & Preferences
 - **FR-3.1**: Sparkle 2 (`SPUStandardUpdaterController`) auto-update checks against `appcast.xml` on GitHub (`bybangdamar/hellonotch`) with EdDSA signature verification (`SUPublicEDKey`).
@@ -171,6 +178,12 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **Preferences, About & License Redesign**: Accent Line Indicator sidebar, dedicated `License` tab under `SYSTEM`, refreshed `About` view with **Request a Feature** GitHub link & updated social copy (`Enjoying Hello Notch? Get more useful apps at @bybangdamar`), and normal-level front-bringing when reopening Preferences from the notch.
 - **Custom Notification Sound & Lifecycle**: Added lazy-cached `notif.mp3` chime (`NotificationSoundPlayer`), 5-second auto-hold when clicking *Open Hello Notch* from the menu bar, auto-hide on shutdown/sleep (`willPowerOffNotification` / `willSleepNotification`), and restored **Pomodoro** naming in Timers.
 - **Hydration Polish**: Faster parallax wave speeds (`10s`/`15s`/`20s`) and **13 rising underwater bubbles** clipped inside the front wave `Canvas`.
+
+### v1.0.6 Release Updates
+- **Music & Media Controller**: Added `.music` right after `.hydration` by default using bundled `mediaremote-adapter` (zero new macOS permissions), Mini Notch indicator (artwork + equalizer bars), 3-line Full Notch layout with rotating vinyl disc (holds angle & size on pause), interactive seek bar, and global `musicGlowColor` styling.
+- **Opt-in Synced Lyrics & Fullscreen Sing Mode**: Added `LyricsService` (LRCLIB, `TrackMetadataNormalizer`, unified SHA-256 key, `LyricsCache/` `0700`/`0600`), inline lyrics preview, `With Lyrics / Without Lyrics` spring toggle, 40/60 split layout, Reload Lyrics button, and capsule dropdowns for Font Size (5 presets), Sync (`-1.25s..+1.25s`), and Speed (`0.75×..1.25×`).
+- **HD Artwork Fallback**: Added opt-in iTunes Search `600×600` artwork fallback (`musicHDArtworkEnabled = false` default, `NSCache` capped at 12 items / 6 MB).
+- **Preferences & Updater Polish**: Moved **License** into **About** as a modal sheet with `×` close button, removed duplicate Font Size slider from Preferences → Music, and fixed **Check for Updates** in `.accessory` mode (activates app, lowers notch panel during modal, tracks `isCheckingForUpdates`, and shows inline `You're up to date` / `Update available` / error status).
 
 ### Architecture & Security Re-Engineering
 - **Work Mode, Lunch Break & Eye Rest (Focus)**: Added scheduled **Work Mode** (`Start`/`End` hours + `Mon–Sun`), **Lunch Break** (5-option 30m-step Start/End with live duration calculation), and **Eye Rest** reminders with sleep/lock/wake safety reset, centralized `Alerts & Display` / `Glow Effects` settings, compact `Work` & `Eye Rest` header badges (hidden during off-hours), and collapsible Preferences sections with smooth disclosure animations.

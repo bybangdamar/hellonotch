@@ -31,9 +31,9 @@ Hello Notch transforms the MacBook camera notch into a native, calm, and high-ut
 On MacBooks with a physical notch, the navigation bar splits symmetrically around the hardware cutout:
 - **Left Wing (default 5)**: `Dropzone`, `Clipboard`, `Timers`, `Prayer Times`, `Hydration`
 - **Center**: Physical notch clearance
-- **Right Wing (default 4 + pinned Settings)**: `Teleprompter`, `Mirror`, `Caffeine`, `Battery`, `Settings`
+- **Right Wing (default 5 + pinned Settings)**: `Music`, `Teleprompter`, `Mirror`, `Caffeine`, `Battery`, `Settings`
 
-Users can drag and drop modules freely across Left and Right sides in **Preferences → Menu Order** (maximum 5 modules per side, `Settings` pinned on the right). Modules supporting background-only mode (**Prayer Times**, **Hydration**, **Battery**, **Clipboard**) show a `"Hidden"` badge when `Show in Notch Bar` is turned off.
+Users can drag and drop modules freely across Left and Right sides in **Preferences → Menu Order** (maximum 5 modules per side, `Settings` pinned on the right). Modules supporting background-only mode (**Music**, **Prayer Times**, **Hydration**, **Battery**, **Clipboard**) show a `"Hidden"` badge when `Show in Notch Bar` is turned off.
 
 ### 2.3 Collapsed State (Minimized Indicator)
 Auto-sized dynamically using `NSString.size(withAttributes:)` with compact bounds:
@@ -104,6 +104,7 @@ Configurable per module:
 | **Timers** | Native segmented picker (`Pomodoro` \| `Timer` \| `Stopwatch`) with symmetrical 4-row layout: top presets/reset (plus compact borderless-icon `Work` & `Eye Rest` header badges during Work Mode, hidden off-hours), centered display (`.00` ms hidden until started on Timer/Stopwatch), state description, bottom action buttons (`Start` + `Pomodoro`/`Break`). Includes Eye Rest active banner (`Look 20 ft away`, countdown, `Done` / `Skip`). Custom inputs use matching `[ MMM ] : [ SS ]` boxes (`width: 78pt`, max 3-digit minutes). |
 | **Prayer Times** | Full-width header + smooth `sin²` bell curve with 5 column-aligned prayer dots, pulsing current-time marker (advancing past Isha toward Fajr), and inline prev→next progress bar. Colors follow `prayerGlowColor`. |
 | **Hydration** | **Deep Ocean Parallax** 3-layer wave canvas (`10s`/`15s`/`20s`, synchronous `Canvas` at 30fps) with **13 rising underwater bubbles** clipped strictly inside the front wave body, spring-animated water level, segmented glowing capsule progress bar, adaptive hero ink, and hover/press button styles synced to `hydrationGlowColor`. |
+| **Music** | 3-line bento layout: Line 1 source app pill (left) & Lyrics / Reload / Fullscreen buttons (right); Line 2 rotating vinyl disc (`82pt`, holds angle & full size on pause), track title, artist, and live seek bar; Line 3 centered transport controls tinted via `musicGlowColor`. Mini Notch shows rounded `18×18pt` artwork + equalizer bars. **Fullscreen Sing Mode** uses a `40%` control / `60%` read-only auto-following lyrics split with a `With Lyrics / Without Lyrics` spring toggle and clean capsule dropdowns for **Font Size**, **Sync**, and **Speed**. |
 | **Teleprompter** | Multi-script manager persisted locally (`teleprompter_scripts.json`), pin/unpin, subtle eye-line highlight, Play/Pause (`Space`), reading lock (prevents accidental collapse while reading), manual nudge (`↑`/`↓`), WPM & font size controls, and centered floating always-on-top Pop Out window. |
 | **Mirror** | On-demand camera preview (never auto-starts on tab switch), horizontal flip, one-click photo capture with Scale Bounce + Flash animation, and centered floating always-on-top Pop Out window. |
 | **Caffeine** | Native `IOKit.pwr_mgt` Keep Awake utility aligned to Timers row 2 (empty row 1 spacer), quick presets (`15m`, `30m`, `1h`, `2h`, custom), default `30m`, and optional auto-disable on low battery. |
@@ -114,12 +115,11 @@ Configurable per module:
 ## 5. Preferences System
 
 - Standard normal-level window (`window.level = .normal`) always centered on `screen.visibleFrame` — never forced always-on-top. Reopening Settings from the notch brings the existing Preferences window cleanly to the front at `.normal` level (`NSApp.activate()`, `orderFrontRegardless()`, `makeKey()`), and other apps stack naturally over it when focused.
-- Sidebar uses the macOS **Accent Line Indicator** (`#0A84FF` bar) with monochrome outline SF Symbols grouped under `CORE` (`General`, `Menu Order`), `MODULES` (all **9 modules** matching default notch order), and `SYSTEM` (`Permissions`, `License`, `About`).
+- Sidebar uses the macOS **Accent Line Indicator** (`#0A84FF` bar) with monochrome outline SF Symbols grouped under `CORE` (`General`, `Menu Order`), `MODULES` (all **10 modules** matching default notch order, with **Music** right after **Hydration**), and `SYSTEM` (`Permissions`, `About`).
 - **General** organized into 6 clear sections: `Startup`, `Appearance`, `Glow Effects`, `Display` (`All Displays` / `Follow Cursor` / `Primary Display Only`), `Interaction`, and `Animation`.
 - Module Preferences follow a consistent hierarchy: `Module` → core controls → `Alerts & Display` → `Glow Effects`, with subtle `spring(response: 0.28, dampingFraction: 0.90)` disclosure animations when toggling features (including `Work Mode`, `Lunch Break`, and `Eye Rest` in **Timers**, where disabling `Work Mode` also hides `Lunch Break`).
 - **Launch at Login** uses the unified `PermissionCardView(kind: .loginItems)` card (moves to a compact row once granted).
-- **License View**: Dedicated tab under `SYSTEM` listing Sparkle 2 (MIT License, expandable fade-only text), Indonesia Cities Dataset, and Apple System Frameworks.
-- **About View**: Horizontal header with version/build & blue Sparkle **Check for Updates**, offline privacy badge, grouped links (`Report a Bug`, `Request a Feature`, `Source Code on GitHub`), social bar (`Enjoying Hello Notch? Get more useful apps at @bybangdamar` → custom white SVG icons for TikTok, Instagram, YouTube), and bottom-right `Quit App` button.
+- **About & License View**: Horizontal header with version/build, inline update status (`Checking...` / `You're up to date` / `Update available` / error), & blue Sparkle **Check for Updates** button (activates app & lowers notch panel cleanly), offline privacy badge, grouped links (`Report a Bug`, `Request a Feature`, `Source Code on GitHub`), social bar (`Get more useful apps at @bybangdamar` → custom white SVG icons for TikTok, Instagram, YouTube), **License** row opening a modal sheet (with `×` close button) listing Sparkle 2 (MIT), Indonesia Cities Dataset, and Apple System Frameworks, and bottom-right `Quit App` button.
 - Native macOS `.alert` dialogs (with `.destructive` and `.cancel` roles) for all destructive confirmations (`Quit Hello Notch`, `Clear Clipboard History`, `Reduce Clipboard History Limit`, `Clear Teleprompter Script`).
 
 ---
@@ -154,6 +154,7 @@ Hello Notch/
 │   ├── Clipboard/    # Local NSPasteboard history & migration
 │   ├── Hydration/    # Daily goal tracking & interval reminders
 │   ├── Mirror/       # On-demand AVCaptureSession preview & Pop Out
+│   ├── Music/        # mediaremote-adapter engine, vinyl disc UI, LRCLIB lyrics & Sing Mode
 │   ├── PrayerTimes/  # Offline astronomical calculator + indonesia_cities.json
 │   ├── Shelf/        # Drag-and-drop file staging with NSTrackingArea hover
 │   ├── Teleprompter/ # Auto/manual scroll script reader & Pop Out
