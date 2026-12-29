@@ -10,6 +10,7 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
     case hydration
     case battery
     case caffeine
+    case music
 
     var id: String { rawValue }
 
@@ -33,6 +34,8 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
             return "Battery"
         case .caffeine:
             return "Caffeine"
+        case .music:
+            return "Music"
         }
     }
 
@@ -56,10 +59,12 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
             return "battery.100percent"
         case .caffeine:
             return "cup.and.saucer.fill"
+        case .music:
+            return "music.note"
         }
     }
 
     static var defaultOrder: [NotchModule] {
-        [.shelf, .clipboard, .timers, .prayerTimes, .hydration, .teleprompter, .mirror, .caffeine, .battery]
+        [.shelf, .clipboard, .timers, .prayerTimes, .hydration, .music, .teleprompter, .mirror, .caffeine, .battery]
     }
 }

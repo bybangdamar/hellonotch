@@ -6,6 +6,7 @@ import SwiftUI
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     static let clipboardLimitPresets: [Int] = [10, 20, 30, 40, 50]
+    static let musicLyricsCacheLimitPresets: [Int] = [50, 100, 200, 500]
 
     // MARK: - General / Startup
     @AppStorage("defaultModule") var defaultModule: NotchModule = .shelf
@@ -66,6 +67,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("enablePrayerTimes") var enablePrayerTimes: Bool = true
     @AppStorage("enableBattery") var enableBattery: Bool = true
     @AppStorage("enableCaffeine") var enableCaffeine: Bool = true
+    @AppStorage("musicModuleEnabled") var musicModuleEnabled: Bool = true
 
     // MARK: - Module Order
     @AppStorage("moduleOrderRaw") var moduleOrderRaw: String = NotchModule.defaultOrder.map(\.rawValue).joined(separator: ",")
@@ -151,6 +153,19 @@ final class AppSettings: ObservableObject {
     @AppStorage("caffeineShowNotchGlow") var caffeineShowNotchGlow: Bool = true
     @AppStorage("caffeineGlowColor") var caffeineGlowColor: GlowColorPreset = .orange
     @AppStorage("caffeineAutoDisableOnLowBattery") var caffeineAutoDisableOnLowBattery: Bool = true
+
+    // MARK: - Music
+    @AppStorage("musicShowInNotchBar") var musicShowInNotchBar: Bool = true
+    @AppStorage("musicShowInCollapsedNotch") var musicShowInCollapsedNotch: Bool = true
+    @AppStorage("musicAutoHideWhenPaused") var musicAutoHideWhenPaused: Bool = true
+    @AppStorage("musicUseAlbumAccent") var musicUseAlbumAccent: Bool = true
+    @AppStorage("musicHDArtworkEnabled") var musicHDArtworkEnabled: Bool = false
+    @AppStorage("musicGlowColor") var musicGlowColor: GlowColorPreset = .purple
+    @AppStorage("musicLyricsEnabled") var musicLyricsEnabled: Bool = false
+    @AppStorage("musicShowInlineLyrics") var musicShowInlineLyrics: Bool = true
+    @AppStorage("musicFullscreenShowLyrics") var musicFullscreenShowLyrics: Bool = true
+    @AppStorage("musicLyricsFontSize") var musicLyricsFontSize: Double = 34.0
+    @AppStorage("musicLyricsCacheLimit") var musicLyricsCacheLimit: Int = 100
 
     // MARK: - Mirror
     @AppStorage("mirrorHorizontalFlip") var mirrorHorizontalFlip: Bool = true
@@ -246,10 +261,18 @@ final class AppSettings: ObservableObject {
         } else {
             // Ensure at least one enabled module stays visible in the notch bar.
             let remainingVisible = enabledModules.filter { $0 != module && !current.contains($0) }
-            guard !remainingVisible.isEmpty else { return }
+            guard !remainingVisible.isEmpty else {
+                if module == .music {
+                    musicShowInNotchBar = true
+                }
+                return
+            }
             current.insert(module)
         }
         hiddenBarModulesRaw = current.map(\.rawValue).sorted().joined(separator: ",")
+        if module == .music {
+            musicShowInNotchBar = !current.contains(.music)
+        }
     }
 
     var visibleBarModules: [NotchModule] {
@@ -284,6 +307,8 @@ final class AppSettings: ObservableObject {
             return enableBattery
         case .caffeine:
             return enableCaffeine
+        case .music:
+            return musicModuleEnabled
         }
     }
 
@@ -307,6 +332,8 @@ final class AppSettings: ObservableObject {
             enableBattery = enabled
         case .caffeine:
             enableCaffeine = enabled
+        case .music:
+            musicModuleEnabled = enabled
         }
     }
 
@@ -322,6 +349,16 @@ final class AppSettings: ObservableObject {
             } else if rawSkin == "darkSolid" {
                 defaults.set(SkinMode.dark.rawValue, forKey: "skinMode")
             }
+        }
+
+        // Keep `musicShowInNotchBar` in sync with `hiddenBarModulesRaw`.
+        let initialHidden = hiddenBarModules
+        if !musicShowInNotchBar && !initialHidden.contains(.music) {
+            var updated = initialHidden
+            updated.insert(.music)
+            hiddenBarModulesRaw = updated.map(\.rawValue).sorted().joined(separator: ",")
+        } else if initialHidden.contains(.music) && musicShowInNotchBar {
+            musicShowInNotchBar = false
         }
 
         systemIsDarkAppearance = Self.detectSystemIsDark()

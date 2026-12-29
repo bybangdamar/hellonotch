@@ -6,6 +6,7 @@ struct AboutPreferencesView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var updaterController: UpdaterController
     @Environment(\.colorScheme) private var colorScheme
+    @State private var showLicenseSheet = false
 
     private var effectiveIsDark: Bool {
         switch settings.skinMode {
@@ -163,6 +164,34 @@ struct AboutPreferencesView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
+
+                Divider()
+                    .opacity(0.45)
+
+                Button {
+                    showLicenseSheet = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, alignment: .center)
+
+                        Text("License")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary.opacity(0.75))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AboutListRowButtonStyle())
             }
             .liquidGlassCard(
                 cornerRadius: 16,
@@ -208,6 +237,41 @@ struct AboutPreferencesView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showLicenseSheet) {
+            VStack(spacing: 0) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("License")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("Open-source licenses and third-party software notices")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        showLicenseSheet = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.primary.opacity(0.75))
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(HoverCircleIconButtonStyle(
+                        normalBackground: Color.primary.opacity(0.08),
+                        hoverBackground: Color.primary.opacity(0.18)
+                    ))
+                    .keyboardShortcut(.cancelAction)
+                    .help("Close")
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+
+                Divider()
+
+                LicensePreferencesView(settings: settings)
+            }
+            .frame(width: 540, height: 500)
+        }
     }
 
     private var cardBackground: some View {

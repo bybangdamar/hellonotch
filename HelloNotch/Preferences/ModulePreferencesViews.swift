@@ -1544,3 +1544,148 @@ struct CaffeineModulePreferencesView: View {
         .animation(preferencesDisclosureAnimation, value: settings.caffeineShowNotchGlow)
     }
 }
+
+struct MusicModulePreferencesView: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var store: MusicStore
+
+    private var statusColor: Color {
+        switch store.adapterStatus {
+        case .ready:
+            return .green
+        case .unavailable:
+            return .orange
+        case .idle, .checking:
+            return .secondary
+        }
+    }
+
+    private var statusLabel: String {
+        switch store.adapterStatus {
+        case .ready:
+            return "Ready"
+        case .unavailable:
+            return "Unavailable on this macOS version"
+        case .idle, .checking:
+            return "Checking…"
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section("Module") {
+                Toggle("Enable Music", isOn: $settings.musicModuleEnabled)
+                    .pointerOnHover()
+
+                if settings.musicModuleEnabled {
+                    showInNotchBarToggle(for: .music, settings: settings)
+                }
+            }
+
+            if settings.musicModuleEnabled {
+                Section("Display") {
+                    Toggle("Show in Collapsed Notch", isOn: $settings.musicShowInCollapsedNotch)
+                        .pointerOnHover()
+                    Toggle("Auto-hide Collapsed Indicator When Paused", isOn: $settings.musicAutoHideWhenPaused)
+                        .disabled(!settings.musicShowInCollapsedNotch)
+                        .pointerOnHover()
+
+                    moduleHintText("Shows album artwork and an equalizer visualizer in the collapsed notch, automatically hiding 15 seconds after playback pauses.")
+                }
+
+                Section("Appearance & Glow") {
+                    Toggle("Match Album Artwork Color", isOn: $settings.musicUseAlbumAccent)
+                        .pointerOnHover()
+                    glowColorPicker("Glow Color", selection: $settings.musicGlowColor)
+
+                    moduleHintText("Used when Match Album Artwork Color is off or when the active media provides no artwork.")
+
+                    Toggle("Fetch HD Artwork Fallback (iTunes)", isOn: $settings.musicHDArtworkEnabled)
+                        .pointerOnHover()
+                    moduleHintText("When enabled, fetches 600×600 cover art from iTunes Search only if the player sends low-res (< 400px) or missing artwork while Music or Fullscreen is open.")
+                }
+
+                Section("Synced Lyrics") {
+                    Toggle("Enable Online Synced Lyrics", isOn: $settings.musicLyricsEnabled)
+                        .pointerOnHover()
+                    moduleHintText("Opt-in only. Queries lrclib.net by track title, artist, and duration only while Inline Lyrics or Fullscreen Lyrics is open, and caches results locally for offline reuse.")
+
+                    if settings.musicLyricsEnabled {
+                        Toggle("Show Inline Lyrics in Notch", isOn: $settings.musicShowInlineLyrics)
+                            .pointerOnHover()
+
+                        HStack {
+                            Text("Max Cached Tracks")
+                            Spacer()
+                            PreferencesSegmentedControl(
+                                options: AppSettings.musicLyricsCacheLimitPresets,
+                                selection: settings.musicLyricsCacheLimit,
+                                title: { "\($0)" }
+                            ) { newLimit in
+                                settings.musicLyricsCacheLimit = newLimit
+                                store.pruneLyricsCache(to: newLimit)
+                            }
+                        }
+                    }
+
+                    if settings.musicLyricsEnabled || store.cachedLyricsCount > 0 {
+                        moduleHintText("Currently caching \(store.cachedLyricsCount) track\(store.cachedLyricsCount == 1 ? "" : "s") locally.")
+
+                        HStack {
+                            Text("Clear saved lyrics cache")
+                            Spacer()
+                            Button {
+                                let count = store.cachedLyricsCount
+                                DispatchQueue.main.async {
+                                    NotchNativeAlert.confirm(
+                                        title: "Clear Lyrics Cache?",
+                                        message: "Permanently removes all \(count) cached lyrics file\(count == 1 ? "" : "s"). This action cannot be undone.",
+                                        confirmTitle: "Clear Cache"
+                                    ) {
+                                        store.clearLyricsCache()
+                                    }
+                                }
+                            } label: {
+                                Text("Clear Lyrics Cache")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
+                            }
+                            .buttonStyle(HoverCapsuleButtonStyle(
+                                normalBackground: store.cachedLyricsCount == 0 ? Color.secondary.opacity(0.08) : Color.red.opacity(0.14),
+                                hoverBackground: Color.red.opacity(0.85),
+                                normalForeground: store.cachedLyricsCount == 0 ? .secondary : .red,
+                                hoverForeground: .white
+                            ))
+                            .disabled(store.cachedLyricsCount == 0)
+                            .help("Permanently remove all locally cached lyrics files")
+                        }
+                    }
+                }
+
+                Section("Status") {
+                    HStack {
+                        Text("Media Engine")
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 7, height: 7)
+                            Text(statusLabel)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    moduleHintText("Works offline with Apple Music, Spotify, Chrome, Safari, Arc, VLC, and other Now Playing apps without Automation or Accessibility permissions.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.horizontal, 6)
+        .animation(preferencesDisclosureAnimation, value: settings.musicModuleEnabled)
+        .animation(preferencesDisclosureAnimation, value: settings.musicShowInCollapsedNotch)
+        .animation(preferencesDisclosureAnimation, value: settings.musicUseAlbumAccent)
+        .animation(preferencesDisclosureAnimation, value: settings.musicLyricsEnabled)
+    }
+}

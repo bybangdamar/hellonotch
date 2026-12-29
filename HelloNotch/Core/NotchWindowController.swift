@@ -52,10 +52,12 @@ final class NotchWindowController {
     private let prayerTimesStore: PrayerTimesStore
     private let batteryManager: BatteryManager
     private let caffeineManager: CaffeineManager
+    private let musicStore: MusicStore
     private let onOpenMirrorPopOut: () -> Void
     private let onCloseMirrorPopOut: () -> Void
     private let onOpenTeleprompterPopOut: () -> Void
     private let isTeleprompterPopOutOpen: () -> Bool
+    private let onOpenFullscreenLyrics: () -> Void
     private let onOpenPreferences: () -> Void
 
     private let fixedDisplayID: CGDirectDisplayID?
@@ -84,10 +86,12 @@ final class NotchWindowController {
         prayerTimesStore: PrayerTimesStore,
         batteryManager: BatteryManager,
         caffeineManager: CaffeineManager,
+        musicStore: MusicStore,
         onOpenMirrorPopOut: @escaping () -> Void,
         onCloseMirrorPopOut: @escaping () -> Void,
         onOpenTeleprompterPopOut: @escaping () -> Void,
         isTeleprompterPopOutOpen: @escaping () -> Bool,
+        onOpenFullscreenLyrics: @escaping () -> Void,
         onOpenPreferences: @escaping () -> Void,
         fixedDisplayID: CGDirectDisplayID? = nil
     ) {
@@ -103,10 +107,12 @@ final class NotchWindowController {
         self.prayerTimesStore = prayerTimesStore
         self.batteryManager = batteryManager
         self.caffeineManager = caffeineManager
+        self.musicStore = musicStore
         self.onOpenMirrorPopOut = onOpenMirrorPopOut
         self.onCloseMirrorPopOut = onCloseMirrorPopOut
         self.onOpenTeleprompterPopOut = onOpenTeleprompterPopOut
         self.isTeleprompterPopOutOpen = isTeleprompterPopOutOpen
+        self.onOpenFullscreenLyrics = onOpenFullscreenLyrics
         self.onOpenPreferences = onOpenPreferences
 
         let initialFrame = NotchGeometry.panelFrame(
@@ -283,10 +289,12 @@ final class NotchWindowController {
             prayerTimesStore: prayerTimesStore,
             batteryManager: batteryManager,
             caffeineManager: caffeineManager,
+            musicStore: musicStore,
             onOpenMirrorPopOut: onOpenMirrorPopOut,
             onCloseMirrorPopOut: onCloseMirrorPopOut,
             onOpenTeleprompterPopOut: onOpenTeleprompterPopOut,
             isTeleprompterPopOutOpen: isTeleprompterPopOutOpen,
+            onOpenFullscreenLyrics: onOpenFullscreenLyrics,
             onOpenPreferences: onOpenPreferences
         )
 
@@ -1073,6 +1081,30 @@ final class NotchWindowController {
         return nil
     }
 
+    private func preferredCollapsedClickModule() -> NotchModule? {
+        if let glowModule = activeGlowModule() {
+            return glowModule
+        }
+
+        let hasHigherPriorityCollapsedStatus =
+            (settings.enableTimers && timersStore.isEyeRestDue)
+            || (settings.enableTimers && settings.timersShowCollapsedCountdown && (
+                timersStore.isBreakPromptDue
+                || timersStore.isCountdownComplete
+                || timersStore.isRunning
+                || timersStore.isCountdownRunning
+                || timersStore.isStopwatchRunning
+            ))
+            || (settings.enableBattery && settings.batteryShowCollapsedIndicator && batteryManager.activeAlert != nil)
+            || (settings.enableCaffeine && settings.caffeineShowCollapsedIndicator && caffeineManager.isComplete)
+
+        if !hasHigherPriorityCollapsedStatus && musicStore.shouldShowCollapsedIndicator {
+            return .music
+        }
+
+        return nil
+    }
+
     private func handleMouseDownOutsideCheck(localEvent: NSEvent? = nil) {
         guard !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
 
@@ -1111,7 +1143,7 @@ final class NotchWindowController {
                 ensureFullPanelFrame()
                 state.cancelScheduledPeek()
                 state.isPeeking = false
-                state.expand(module: activeGlowModule())
+                state.expand(module: preferredCollapsedClickModule())
                 panel.ignoresMouseEvents = false
                 if panel.canBecomeKey && !panel.isKeyWindow {
                     panel.makeKey()
@@ -1193,6 +1225,11 @@ final class NotchWindowController {
             default:
                 return false
             }
+        }
+
+        if state.activeModule == .music && event.keyCode == 49 { // Spacebar
+            musicStore.togglePlayPause()
+            return true
         }
 
         guard state.activeModule == .shelf else { return false }

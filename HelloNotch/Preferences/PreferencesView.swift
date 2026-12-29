@@ -14,12 +14,13 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
     case mirror
     case battery
     case caffeine
+    case music
     case permissions
     case license
     case about
 
     static let moduleSections: [PreferencesSection] = [
-        .dropzone, .clipboard, .timers, .prayerTimes, .hydration, .teleprompter, .mirror, .caffeine, .battery
+        .dropzone, .clipboard, .timers, .prayerTimes, .hydration, .music, .teleprompter, .mirror, .caffeine, .battery
     ]
 
     var id: String { rawValue }
@@ -48,6 +49,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "Battery"
         case .caffeine:
             return "Caffeine"
+        case .music:
+            return "Music"
         case .permissions:
             return "Permissions"
         case .license:
@@ -81,6 +84,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "battery.100percent"
         case .caffeine:
             return "cup.and.saucer"
+        case .music:
+            return "music.note"
         case .permissions:
             return "shield"
         case .license:
@@ -114,6 +119,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "battery.100percent"
         case .caffeine:
             return "cup.and.saucer.fill"
+        case .music:
+            return "music.note"
         case .permissions:
             return "lock.shield.fill"
         case .license:
@@ -147,6 +154,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return "Real-time battery monitor, metrics, and smart charge alerts"
         case .caffeine:
             return "Keep your Mac awake with native power assertions"
+        case .music:
+            return "Now playing indicator, playback controls, and artwork accent"
         case .permissions:
             return "Review and grant macOS permissions used by Hello Notch"
         case .license:
@@ -180,6 +189,8 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
             return .yellow
         case .caffeine:
             return .orange
+        case .music:
+            return .purple
         case .permissions:
             return .blue
         case .license:
@@ -195,6 +206,7 @@ struct PreferencesView: View {
     @ObservedObject var clipboardStore: ClipboardStore
     @ObservedObject var teleprompterStore: TeleprompterStore
     @ObservedObject var prayerTimesStore: PrayerTimesStore
+    @ObservedObject var musicStore: MusicStore
     @ObservedObject var updaterController: UpdaterController
     @State private var selectedSection: PreferencesSection = .general
     @Namespace private var sidebarNamespace
@@ -267,15 +279,6 @@ struct PreferencesView: View {
                 }
 
                 SidebarRowButton(
-                    section: .license,
-                    isSelected: selectedSection == .license,
-                    isDisabledModule: false,
-                    namespace: sidebarNamespace
-                ) {
-                    select(.license)
-                }
-
-                SidebarRowButton(
                     section: .about,
                     isSelected: selectedSection == .about,
                     isDisabledModule: false,
@@ -330,6 +333,8 @@ struct PreferencesView: View {
                     BatteryModulePreferencesView(settings: settings)
                 case .caffeine:
                     CaffeineModulePreferencesView(settings: settings)
+                case .music:
+                    MusicModulePreferencesView(settings: settings, store: musicStore)
                 case .permissions:
                     PermissionsPreferencesView()
                 case .license:
@@ -370,6 +375,8 @@ struct PreferencesView: View {
             return !settings.enableBattery
         case .caffeine:
             return !settings.enableCaffeine
+        case .music:
+            return !settings.musicModuleEnabled
         default:
             return false
         }

@@ -29,6 +29,8 @@ APP_PATH="${DERIVED_DATA}/Build/Products/Release/Hello Notch.app"
 BINARY_PATH="${APP_PATH}/Contents/MacOS/Hello Notch"
 echo "Verifying Universal binary architectures..."
 lipo -info "${BINARY_PATH}"
+ADAPTER_FRAMEWORK_BIN="${APP_PATH}/Contents/Frameworks/MediaRemoteAdapter.framework/MediaRemoteAdapter"
+lipo -info "${ADAPTER_FRAMEWORK_BIN}"
 echo "Verifying app code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 

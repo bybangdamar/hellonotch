@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var prayerTimesStore = PrayerTimesStore(settings: settings)
     private(set) lazy var batteryManager = BatteryManager(settings: settings)
     private(set) lazy var caffeineManager = CaffeineManager(settings: settings)
+    private(set) lazy var musicStore = MusicStore(settings: settings)
     private(set) lazy var updaterController = UpdaterController()
     private(set) lazy var mirrorPopOutController = MirrorPopOutWindowController(
         cameraManager: mirrorCameraManager,
@@ -39,6 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private(set) lazy var teleprompterPopOutController = TeleprompterPopOutWindowController(
         store: teleprompterStore,
+        settings: settings
+    )
+    private(set) lazy var fullscreenLyricsController = FullscreenLyricsWindowController(
+        store: musicStore,
         settings: settings
     )
 
@@ -78,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prayerTimesStore: prayerTimesStore,
             batteryManager: batteryManager,
             caffeineManager: caffeineManager,
+            musicStore: musicStore,
             onOpenMirrorPopOut: { [weak self] in
                 self?.mirrorPopOutController.open()
             },
@@ -89,6 +95,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             isTeleprompterPopOutOpen: { [weak self] in
                 self?.teleprompterPopOutController.isOpen ?? false
+            },
+            onOpenFullscreenLyrics: { [weak self] in
+                self?.notchState.collapse()
+                self?.fullscreenLyricsController.open()
             },
             onOpenPreferences: { [weak self] in
                 self?.openPreferences()
@@ -113,7 +123,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .debounce(for: .milliseconds(80), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.syncSecondaryDisplayControllers()
+                    guard let self else { return }
+                    self.syncSecondaryDisplayControllers()
+                    if !self.settings.musicModuleEnabled && self.fullscreenLyricsController.isOpen {
+                        self.fullscreenLyricsController.close()
+                    }
                 }
             }
 
@@ -157,6 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         prayerTimesStore.stopMonitoring()
         batteryManager.stopMonitoring()
         caffeineManager.deactivate()
+        fullscreenLyricsController.close()
+        musicStore.stopAll()
         notchWindowController?.tearDown()
     }
 
@@ -196,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 prayerTimesStore: prayerTimesStore,
                 batteryManager: batteryManager,
                 caffeineManager: caffeineManager,
+                musicStore: musicStore,
                 onOpenMirrorPopOut: { [weak self] in
                     self?.mirrorPopOutController.open()
                 },
@@ -207,6 +224,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 isTeleprompterPopOutOpen: { [weak self] in
                     self?.teleprompterPopOutController.isOpen ?? false
+                },
+                onOpenFullscreenLyrics: { [weak self] in
+                    self?.notchState.collapse()
+                    self?.fullscreenLyricsController.open()
                 },
                 onOpenPreferences: { [weak self] in
                     self?.openPreferences()
@@ -317,6 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             clipboardStore: clipboardStore,
             teleprompterStore: teleprompterStore,
             prayerTimesStore: prayerTimesStore,
+            musicStore: musicStore,
             updaterController: updaterController
         )
         let hostingController = NSHostingController(rootView: view)

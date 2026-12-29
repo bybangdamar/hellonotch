@@ -34,7 +34,10 @@
           ],
         },
       ],
-    }, {
+    },
+    { "path": "Vendor/MediaRemoteAdapter/MediaRemoteAdapter.framework", "type": "wrapper.framework", "target-membership": [ { "build-phase": "HelloNotch/copy/Embed Frameworks", "code-sign-on-copy": true, "header-preservation": "remove-on-copy" } ] },
+    { "path": "Vendor/MediaRemoteAdapter/MediaRemoteAdapterTestClient", "type": "compiled.mach-o.executable", "target-membership": [ { "build-phase": "HelloNotch/copy/Embed Helpers", "code-sign-on-copy": true } ] },
+    {
       "kind": "group",
       "name": "Products",
       "children": [
@@ -52,6 +55,15 @@
         "compile-sources",
         "frameworks",
         "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Frameworks",
+          "bundle-base-path": "frameworks-directory",
+        }, {
+          "kind": "copy",
+          "name": "Embed Helpers",
+          "bundle-base-path": "executables-directory",
+        },
       ],
       "package-product-members": [
         {

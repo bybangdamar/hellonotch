@@ -11,6 +11,7 @@ struct HelloNotchApp: App {
                 clipboardStore: appDelegate.clipboardStore,
                 teleprompterStore: appDelegate.teleprompterStore,
                 prayerTimesStore: appDelegate.prayerTimesStore,
+                musicStore: appDelegate.musicStore,
                 updaterController: appDelegate.updaterController
             )
         }

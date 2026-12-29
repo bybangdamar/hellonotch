@@ -6,6 +6,7 @@ struct LicensePreferencesView: View {
     @ObservedObject var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @State private var showSparkleLicenseText = false
+    @State private var showMediaAdapterLicenseText = false
 
     private var effectiveIsDark: Bool {
         switch settings.skinMode {
@@ -27,6 +28,20 @@ struct LicensePreferencesView: View {
     The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+    """
+
+    private let mediaRemoteAdapterBSDText = """
+    Copyright (c) 2025 Jonas van den Berg
+
+    Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+    3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     """
 
     var body: some View {
@@ -84,6 +99,70 @@ struct LicensePreferencesView: View {
                                 .transition(.opacity)
                         }
                     }
+                )
+
+                // mediaremote-adapter Card
+                licenseCard(
+                    title: "mediaremote-adapter",
+                    badge: "BSD 3-Clause",
+                    version: "v0.1.0",
+                    description: "Lightweight Now Playing adapter enabling Music playback controls on macOS 15.4+ without Automation or Accessibility permissions.",
+                    linkLabel: "github.com/ungive/mediaremote-adapter",
+                    linkURLString: "https://github.com/ungive/mediaremote-adapter",
+                    trailingAction: {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                showMediaAdapterLicenseText.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(showMediaAdapterLicenseText ? "Hide License Text" : "View License Text")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Image(systemName: showMediaAdapterLicenseText ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.primary.opacity(0.88))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hovering in
+                            if hovering {
+                                NSCursor.pointingHand.push()
+                            } else {
+                                NSCursor.pop()
+                            }
+                        }
+                    },
+                    expandedContent: {
+                        if showMediaAdapterLicenseText {
+                            Text(mediaRemoteAdapterBSDText)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .lineSpacing(2.5)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.primary.opacity(0.04))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                                        )
+                                )
+                                .transition(.opacity)
+                        }
+                    }
+                )
+
+                // LRCLIB Card
+                licenseCard(
+                    title: "LRCLIB",
+                    badge: "Opt-in Lyrics API",
+                    version: nil,
+                    description: "Community-powered synced lyrics database queried only when online lyrics are enabled by the user. Results are cached locally for offline reuse with zero telemetry.",
+                    linkLabel: "lrclib.net",
+                    linkURLString: "https://lrclib.net"
                 )
 
                 // Prayer Schedule Data Card
