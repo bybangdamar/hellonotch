@@ -282,6 +282,7 @@ struct PreferencesView: View {
                     section: .about,
                     isSelected: selectedSection == .about,
                     isDisabledModule: false,
+                    showBadgeDot: updaterController.hasAvailableUpdate,
                     namespace: sidebarNamespace
                 ) {
                     select(.about)
@@ -387,6 +388,7 @@ private struct SidebarRowButton: View {
     let section: PreferencesSection
     let isSelected: Bool
     let isDisabledModule: Bool
+    var showBadgeDot: Bool = false
     let namespace: Namespace.ID
     let action: () -> Void
 
@@ -440,6 +442,10 @@ private struct SidebarRowButton: View {
                     Text("Off")
                         .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(isSelected ? activeTint.opacity(0.85) : .secondary.opacity(0.75))
+                } else if showBadgeDot {
+                    Circle()
+                        .fill(macOSPrimaryBlue)
+                        .frame(width: 6, height: 6)
                 }
             }
             .foregroundStyle(foregroundColor)

@@ -16,6 +16,7 @@ struct NotchShellView: View {
     @ObservedObject var batteryManager: BatteryManager
     @ObservedObject var caffeineManager: CaffeineManager
     @ObservedObject var musicStore: MusicStore
+    @ObservedObject var updaterController: UpdaterController
     let onOpenMirrorPopOut: () -> Void
     let onCloseMirrorPopOut: () -> Void
     let onOpenTeleprompterPopOut: () -> Void
@@ -36,6 +37,8 @@ struct NotchShellView: View {
     @State private var glowAutoDismissTask: Task<Void, Never>?
     @State private var appearancePreviewTask: Task<Void, Never>?
     @State private var heightPeekPreviewTask: Task<Void, Never>?
+    @State private var lastTimerRunningAt: Date = .distantPast
+    @State private var lastMusicActivatedAt: Date = .distantPast
 
     private var effectiveLeftCount: Int {
         settings.leftSideModules(from: settings.orderedModules)
@@ -85,16 +88,27 @@ struct NotchShellView: View {
         let value: String
         let valueColor: Color
 
+        private static let measurementFont: NSFont = {
+            let base = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+            let rounded = base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor
+            let monospaced = rounded.addingAttributes([
+                .featureSettings: [[
+                    NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
+                    NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector
+                ]]
+            ])
+            return NSFont(descriptor: monospaced, size: 10.5) ?? base
+        }()
+
         static func measureWidth(_ text: String) -> CGFloat {
-            let font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
-            let attrs: [NSAttributedString.Key: Any] = [.font: font]
+            let attrs: [NSAttributedString.Key: Any] = [.font: measurementFont]
             return ceil((text as NSString).size(withAttributes: attrs).width)
         }
 
         func dynamicWingWidth(showShelf: Bool) -> CGFloat {
             let shelfExtra: CGFloat = showShelf ? 18 : 0
             let leftNeeded = shelfExtra + 16 + 14
-            let rightNeeded = Self.measureWidth(value) + 18
+            let rightNeeded = Self.measureWidth(value) + 20
             return max(leftNeeded, rightNeeded, 32)
         }
 
@@ -102,7 +116,7 @@ struct NotchShellView: View {
             let shelfExtra: CGFloat = showShelf ? 16 : 0
             let leftNeeded = shelfExtra + 14
             let rightNeeded = Self.measureWidth(value)
-            return max(68, leftNeeded + 8 + rightNeeded + 18)
+            return max(68, leftNeeded + 8 + rightNeeded + 22)
         }
     }
 
@@ -156,33 +170,6 @@ struct NotchShellView: View {
                     iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
                     label: "Timer",
                     value: "Time's Up",
-                    valueColor: primaryText
-                )
-            }
-            if timersStore.isRunning {
-                return CollapsedStatusInfo(
-                    icon: timersStore.isBreakMode ? "chair.lounge.fill" : "timer",
-                    iconColor: timersStore.isBreakMode ? readableAccent(for: .orange, darkSurface: isDark) : collapsedIconColor(settings.timersPomodoroGlowColor),
-                    label: timersStore.isBreakMode ? "Break" : "Pomodoro",
-                    value: timersStore.formattedRemaining,
-                    valueColor: primaryText
-                )
-            }
-            if timersStore.isCountdownRunning {
-                return CollapsedStatusInfo(
-                    icon: "timer",
-                    iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
-                    label: "Timer",
-                    value: timersStore.formattedCountdownRemaining,
-                    valueColor: primaryText
-                )
-            }
-            if timersStore.isStopwatchRunning {
-                return CollapsedStatusInfo(
-                    icon: "stopwatch.fill",
-                    iconColor: collapsedIconColor(settings.timersStopwatchGlowColor),
-                    label: "Stopwatch",
-                    value: TimersStore.formatMMSS(timersStore.stopwatchElapsed),
                     valueColor: primaryText
                 )
             }
@@ -247,9 +234,8 @@ struct NotchShellView: View {
             let valueText: String
             if localReceiveStore.activeUploadCount > 0 {
                 valueText = "Receiving"
-            } else if localReceiveStore.sessionReceivedCount > 0 {
-                let noun = localReceiveStore.sessionReceivedCount == 1 ? "file" : "files"
-                valueText = "\(localReceiveStore.sessionReceivedCount) \(noun)"
+            } else if localReceiveStore.inactivityDeadline != nil {
+                valueText = formattedReceiveTimeLeft(at: .now)
             } else {
                 valueText = "Live"
             }
@@ -311,24 +297,131 @@ struct NotchShellView: View {
         return nil
     }
 
+    private var runningTimerCollapsedStatus: CollapsedStatusInfo? {
+        guard settings.enableTimers && settings.timersShowCollapsedCountdown else { return nil }
+        let isDark = settings.isDarkSurface
+        let primaryText = isDark ? Color.white.opacity(0.95) : Color.black.opacity(0.88)
+        func collapsedIconColor(_ preset: GlowColorPreset) -> Color {
+            preset.palette(darkSurface: isDark).accent
+        }
+
+        if timersStore.isRunning {
+            return CollapsedStatusInfo(
+                icon: timersStore.isBreakMode ? "chair.lounge.fill" : "timer",
+                iconColor: timersStore.isBreakMode ? readableAccent(for: .orange, darkSurface: isDark) : collapsedIconColor(settings.timersPomodoroGlowColor),
+                label: timersStore.isBreakMode ? "Break" : "Pomodoro",
+                value: timersStore.formattedRemaining,
+                valueColor: primaryText
+            )
+        }
+        if timersStore.isCountdownRunning {
+            return CollapsedStatusInfo(
+                icon: "timer",
+                iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
+                label: "Timer",
+                value: timersStore.formattedCountdownRemaining,
+                valueColor: primaryText
+            )
+        }
+        if timersStore.isStopwatchRunning {
+            return CollapsedStatusInfo(
+                icon: "stopwatch.fill",
+                iconColor: collapsedIconColor(settings.timersStopwatchGlowColor),
+                label: "Stopwatch",
+                value: TimersStore.formatMMSS(timersStore.stopwatchElapsed),
+                valueColor: primaryText
+            )
+        }
+        return nil
+    }
+
     private var isMusicCollapsedActive: Bool {
-        urgentCollapsedStatus == nil && !localReceiveStore.isSessionActive && musicStore.shouldShowCollapsedIndicator
+        guard urgentCollapsedStatus == nil,
+              !localReceiveStore.isSessionActive,
+              musicStore.shouldShowCollapsedIndicator else {
+            return false
+        }
+        if runningTimerCollapsedStatus != nil {
+            return lastMusicActivatedAt > lastTimerRunningAt
+        }
+        return true
     }
 
     private var activeCollapsedStatus: CollapsedStatusInfo? {
         if let urgent = urgentCollapsedStatus {
             return urgent
         }
+        if localReceiveStore.isSessionActive {
+            return idleCollapsedStatus
+        }
         if isMusicCollapsedActive {
             return nil
         }
-        return idleCollapsedStatus
+        if let runningTimer = runningTimerCollapsedStatus {
+            return runningTimer
+        }
+        if let idle = idleCollapsedStatus {
+            return idle
+        }
+        if isUpdateCollapsedActive, let version = updaterController.availableUpdateVersion {
+            let isDark = settings.isDarkSurface
+            let primaryText = isDark ? Color.white.opacity(0.95) : Color.black.opacity(0.88)
+            return CollapsedStatusInfo(
+                icon: Self.updateBannerIconToken,
+                iconColor: settings.updateGlowColor.palette(darkSurface: isDark).accent,
+                label: "Update",
+                value: "Update · v\(version)",
+                valueColor: primaryText
+            )
+        }
+        return nil
+    }
+
+    private static let updateBannerIconToken = "app.hellonotch.update"
+
+    private var isUpdateCollapsedActive: Bool {
+        let showShelf = !shelfStore.items.isEmpty && settings.shelfShowFileCountBadge
+        return urgentCollapsedStatus == nil
+            && !localReceiveStore.isSessionActive
+            && !isMusicCollapsedActive
+            && runningTimerCollapsedStatus == nil
+            && idleCollapsedStatus == nil
+            && !showShelf
+            && updaterController.shouldShowMiniNotchUpdate
+    }
+
+    private var isMusicCollapsedLyricsActive: Bool {
+        guard isMusicCollapsedActive,
+              settings.musicLyricsEnabled,
+              settings.musicShowInlineLyrics,
+              case .synced(let lines) = musicStore.lyricsState,
+              !lines.isEmpty else {
+            return false
+        }
+        return true
+    }
+
+    private func formattedMusicTimeLeft(at date: Date) -> String? {
+        guard let track = musicStore.currentTrack, track.duration > 0 else { return nil }
+        let remaining = max(0, track.duration - track.interpolatedElapsedTime(at: date))
+        let total = Int(remaining.rounded(.down))
+        return String(format: "-%d:%02d", total / 60, total % 60)
+    }
+
+    /// Deterministic widest-possible time-left string for `track.duration` so `collapsedDisplaySize`
+    /// never uses `Date.now` during layout and never clips mid-countdown.
+    private var musicTimeLeftWidthTemplate: String? {
+        guard let track = musicStore.currentTrack, track.duration > 0 else { return nil }
+        let maxMinutes = max(0, Int(track.duration.rounded(.up)) / 60)
+        return String(format: "-%d:00", maxMinutes)
     }
 
     private var collapsedDisplaySize: CGSize {
         var width = state.metrics.collapsedSize.width
+        var height = compactBarHeight
         let showShelf = !shelfStore.items.isEmpty && settings.shelfShowFileCountBadge
         let musicActive = isMusicCollapsedActive
+        let musicLyricsActive = isMusicCollapsedLyricsActive
         let status = activeCollapsedStatus
 
         if musicActive || status != nil || showShelf {
@@ -337,8 +430,13 @@ struct NotchShellView: View {
                 if musicActive {
                     let shelfExtra: CGFloat = showShelf ? 18 : 0
                     let leftNeeded = shelfExtra + 18 + 14
-                    let rightNeeded: CGFloat = 16 + 18
-                    wingWidth = max(leftNeeded, rightNeeded, 34)
+                    let rightNeeded: CGFloat
+                    if let template = musicTimeLeftWidthTemplate {
+                        rightNeeded = CollapsedStatusInfo.measureWidth(template) + 20
+                    } else {
+                        rightNeeded = 16 + 18
+                    }
+                    wingWidth = max(leftNeeded, rightNeeded, 36)
                 } else if let status {
                     wingWidth = status.dynamicWingWidth(showShelf: showShelf)
                 } else {
@@ -349,7 +447,13 @@ struct NotchShellView: View {
             } else {
                 if musicActive {
                     let shelfExtra: CGFloat = showShelf ? 16 : 0
-                    width = max(68, shelfExtra + 18 + 8 + 16 + 20)
+                    let rightWidth: CGFloat
+                    if let template = musicTimeLeftWidthTemplate {
+                        rightWidth = CollapsedStatusInfo.measureWidth(template)
+                    } else {
+                        rightWidth = 16
+                    }
+                    width = max(68, shelfExtra + 18 + 8 + rightWidth + 22)
                 } else if let status {
                     width = status.dynamicPillWidth(showShelf: showShelf)
                 } else {
@@ -357,7 +461,11 @@ struct NotchShellView: View {
                 }
             }
         }
-        return CGSize(width: width, height: compactBarHeight)
+        if musicLyricsActive {
+            width = max(width, state.metrics.hasPhysicalNotch ? 280 : 250)
+            height = compactBarHeight + 30
+        }
+        return CGSize(width: width, height: height)
     }
 
     private var peekSize: CGSize {
@@ -490,7 +598,8 @@ struct NotchShellView: View {
         )
 
         VStack(spacing: 0) {
-            attachLifecycleObservers(
+            attachCollapsedPriorityObservers(
+                to: attachLifecycleObservers(
                 to: ZStack(alignment: .top) {
                 notchBackground(shape: shape)
                 if state.isExpanded || state.isPeeking {
@@ -498,7 +607,13 @@ struct NotchShellView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                state.expand(module: preferredCollapsedOpenModule())
+                                if isUpdateCollapsedActive {
+                                    state.isShowingUpdateView = true
+                                    state.expand()
+                                } else {
+                                    state.isShowingUpdateView = false
+                                    state.expand(module: preferredCollapsedOpenModule())
+                                }
                             }
                     }
 
@@ -603,6 +718,7 @@ struct NotchShellView: View {
             .animation(.easeInOut(duration: 0.25), value: caffeineManager.isComplete)
             .animation(.easeInOut(duration: 0.25), value: localReceiveStore.isSessionActive)
             .animation(.easeInOut(duration: 0.25), value: musicStore.shouldShowCollapsedIndicator)
+            .animation(.easeInOut(duration: 0.25), value: updaterController.shouldShowMiniNotchUpdate)
             .onDrop(of: [.fileURL], isTargeted: $isShellDropTargeted) { providers in
                 handleShellDrop(providers: providers)
             }
@@ -618,9 +734,16 @@ struct NotchShellView: View {
             }
             .onAppear {
                 state.collapsedHitSize = collapsedDisplaySize
+                if timersStore.isAnyTimerRunning {
+                    lastTimerRunningAt = .now
+                }
+                if musicStore.shouldShowCollapsedIndicator {
+                    lastMusicActivatedAt = .now
+                }
                 updateGlowPulseState()
                 syncMusicLifecycle()
             }
+            )
             )
 
             Spacer(minLength: 0)
@@ -734,6 +857,32 @@ struct NotchShellView: View {
             .onDisappear {
                 musicStore.setMusicTabVisible(false, sourceID: ObjectIdentifier(state))
                 cancelGlowTasks()
+            }
+    }
+
+    private func attachCollapsedPriorityObservers<Content: View>(to content: Content) -> some View {
+        content
+            .onChange(of: timersStore.isRunning) { _, running in
+                if running { lastTimerRunningAt = .now }
+            }
+            .onChange(of: timersStore.isCountdownRunning) { _, running in
+                if running { lastTimerRunningAt = .now }
+            }
+            .onChange(of: timersStore.isStopwatchRunning) { _, running in
+                if running { lastTimerRunningAt = .now }
+            }
+            .onChange(of: musicStore.shouldShowCollapsedIndicator) { _, active in
+                if active { lastMusicActivatedAt = .now }
+            }
+            .onChange(of: musicStore.currentTrack?.isPlaying ?? false) { _, playing in
+                if playing && musicStore.shouldShowCollapsedIndicator {
+                    lastMusicActivatedAt = .now
+                }
+            }
+            .onChange(of: prayerTimesStore.isReminderGlowActive) { wasActive, isActive in
+                if !wasActive && isActive && settings.enablePrayerTimes {
+                    musicStore.pauseIfPlaying()
+                }
             }
     }
 
@@ -1102,12 +1251,16 @@ struct NotchShellView: View {
         state.isPlayingHelloIntro
     }
 
+    private var isUpdateGlowActive: Bool {
+        isUpdateCollapsedActive && settings.showNotchShadowGlow && !state.isExpanded && !state.isPeeking
+    }
+
     private var isModuleAlertGlowActive: Bool {
         isHydrationGlowActive || isPrayerGlowActive || isTimersGlowActive || isBatteryGlowActive || isCaffeineGlowActive
     }
 
     private var isAnyGlowActive: Bool {
-        isHelloGlowActive || state.isPreviewingGlow || isModuleAlertGlowActive
+        isHelloGlowActive || state.isPreviewingGlow || isModuleAlertGlowActive || isUpdateGlowActive
     }
 
     private func activeGlowModule() -> NotchModule? {
@@ -1207,23 +1360,20 @@ struct NotchShellView: View {
         if isHydrationGlowActive {
             return settings.hydrationGlowColor.color
         }
+        if isPrayerGlowActive {
+            return settings.prayerGlowColor.color
+        }
         if isTimersGlowActive {
             if timersStore.isEyeRestDue {
                 return settings.eyeRestGlowColor.color
             }
-            if timersStore.isCountdownComplete {
-                return settings.timersCountdownGlowColor.color
-            }
             if timersStore.isBreakPromptDue {
                 return .orange
             }
+            if timersStore.isCountdownComplete {
+                return settings.timersCountdownGlowColor.color
+            }
             return settings.timersPomodoroGlowColor.color
-        }
-        if isPrayerGlowActive {
-            return settings.prayerGlowColor.color
-        }
-        if isCaffeineGlowActive {
-            return settings.caffeineGlowColor.color
         }
         if isBatteryGlowActive {
             switch batteryManager.activeAlert {
@@ -1234,6 +1384,12 @@ struct NotchShellView: View {
             case .none:
                 break
             }
+        }
+        if isCaffeineGlowActive {
+            return settings.caffeineGlowColor.color
+        }
+        if isUpdateGlowActive {
+            return settings.updateGlowColor.color
         }
         return settings.accentColor.color
     }
@@ -1250,6 +1406,7 @@ struct NotchShellView: View {
     private var collapsedContent: some View {
         let showShelf = !shelfStore.items.isEmpty && settings.shelfShowFileCountBadge
         let musicActive = isMusicCollapsedActive
+        let musicLyricsActive = isMusicCollapsedLyricsActive
         let status = activeCollapsedStatus
         let isSingleLeftIcon = (showShelf && status == nil && !musicActive) || (!showShelf && (status != nil || musicActive))
         let isDark = settings.isDarkSurface
@@ -1257,11 +1414,50 @@ struct NotchShellView: View {
         let accentIconColor = readableAccent(for: settings.accentColor.color, darkSurface: isDark)
         let musicPalette = settings.musicGlowColor.palette(darkSurface: isDark)
 
-        return Group {
-            if state.metrics.hasPhysicalNotch && (musicActive || status != nil || showShelf) {
-                HStack(spacing: 0) {
-                    // Left wing: icon(s) or mini album artwork
-                    HStack(spacing: 5) {
+        return VStack(spacing: 0) {
+            Group {
+                if state.metrics.hasPhysicalNotch && (musicActive || status != nil || showShelf) {
+                    HStack(spacing: 0) {
+                        // Left wing: icon(s) or mini album artwork
+                        HStack(spacing: 5) {
+                            if showShelf {
+                                Image(systemName: "tray.and.arrow.down.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(accentIconColor)
+                            }
+                            if musicActive {
+                                collapsedMusicArtwork(palette: musicPalette)
+                            } else if let status {
+                                collapsedStatusLeadingIcon(status: status)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: isSingleLeftIcon ? .center : .trailing)
+                        .padding(.horizontal, isSingleLeftIcon ? 6 : 8)
+
+                        // Center physical notch clearance
+                        Spacer()
+                            .frame(width: state.metrics.collapsedSize.width)
+
+                        // Right wing: time left (music), timer / time / status detail
+                        HStack(spacing: 4) {
+                            if musicActive {
+                                collapsedMusicTrailingView(primaryText: primaryText, tint: musicPalette.accent)
+                            } else if let status {
+                                collapsedStatusTrailingText(status: status, primaryText: primaryText)
+                            } else if showShelf {
+                                Text("\(shelfStore.items.count)")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(primaryText)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: musicActive ? .leading : .leading)
+                        .padding(.leading, 8)
+                        .padding(.trailing, 6)
+                    }
+                } else {
+                    HStack(spacing: 6) {
                         if showShelf {
                             Image(systemName: "tray.and.arrow.down.fill")
                                 .font(.system(size: 10, weight: .semibold))
@@ -1269,111 +1465,185 @@ struct NotchShellView: View {
                         }
                         if musicActive {
                             collapsedMusicArtwork(palette: musicPalette)
+                            Spacer(minLength: 4)
+                            collapsedMusicTrailingView(primaryText: primaryText, tint: musicPalette.accent)
                         } else if let status {
-                            Image(systemName: status.icon)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(status.iconColor)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: isSingleLeftIcon ? .center : .trailing)
-                    .padding(.horizontal, isSingleLeftIcon ? 6 : 8)
-
-                    // Center physical notch clearance
-                    Spacer()
-                        .frame(width: state.metrics.collapsedSize.width)
-
-                    // Right wing: equalizer bars, timer / time / status detail
-                    HStack(spacing: 4) {
-                        if musicActive {
-                            MusicEqualizerBarsView(
-                                isPlaying: musicStore.currentTrack?.isPlaying == true,
-                                tint: musicPalette.accent
-                            )
-                        } else if let status {
-                            if status.icon == "cup.and.saucer.fill" && caffeineManager.isActive {
-                                TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                                    Text(caffeineManager.formattedCountdown(at: context.date))
-                                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(primaryText)
-                                        .lineLimit(1)
-                                }
-                            } else {
-                                Text(status.value)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(status.valueColor)
-                                    .lineLimit(1)
-                            }
-                        } else if showShelf {
-                            Text("\(shelfStore.items.count)")
-                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
+                            collapsedStatusLeadingIcon(status: status)
+                            Spacer(minLength: 4)
+                            collapsedStatusTrailingText(status: status, primaryText: primaryText)
+                        } else if !showShelf && !state.metrics.hasPhysicalNotch {
+                            Image(systemName: "sparkle")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(accentIconColor)
+                            Text("Hello Notch")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundStyle(primaryText)
-                                .lineLimit(1)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: musicActive ? .center : .leading)
-                    .padding(.leading, musicActive ? 6 : 8)
-                    .padding(.trailing, 6)
+                    .padding(.horizontal, 10)
                 }
-            } else {
-                HStack(spacing: 6) {
-                    if showShelf {
-                        Image(systemName: "tray.and.arrow.down.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(accentIconColor)
-                    }
-                    if musicActive {
-                        collapsedMusicArtwork(palette: musicPalette)
-                        Spacer(minLength: 4)
-                        MusicEqualizerBarsView(
-                            isPlaying: musicStore.currentTrack?.isPlaying == true,
-                            tint: musicPalette.accent
-                        )
-                    } else if let status {
-                        Image(systemName: status.icon)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(status.iconColor)
-                        Spacer(minLength: 4)
-                        Text(status.value)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(status.valueColor)
-                            .lineLimit(1)
-                    } else if !showShelf && !state.metrics.hasPhysicalNotch {
-                        Image(systemName: "sparkle")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(accentIconColor)
-                        Text("Hello Notch")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(primaryText)
-                    }
-                }
-                .padding(.horizontal, 10)
+            }
+            .frame(height: compactBarHeight)
+
+            if musicLyricsActive {
+                collapsedMusicLyricsStrip(isDark: isDark, primaryText: primaryText)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder
-    private func collapsedMusicArtwork(palette: NotchAccentPalette) -> some View {
-        if let miniArt = musicStore.miniArtwork {
-            Image(nsImage: miniArt)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: 18, height: 18)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(palette.accent.opacity(0.22))
-                Image(systemName: "music.note")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.accent)
+    private func collapsedMusicTrailingView(primaryText: Color, tint: Color) -> some View {
+        let activelyTicking = (musicStore.currentTrack?.isPlaying == true) && !musicStore.isDisplayInactive && !state.isHiddenForFullscreen
+        if musicStore.currentTrack?.duration ?? 0 > 0 {
+            if activelyTicking {
+                TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                    Text(formattedMusicTimeLeft(at: context.date) ?? "-0:00")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            } else {
+                Text(formattedMusicTimeLeft(at: .now) ?? "-0:00")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .frame(width: 18, height: 18)
+        } else {
+            MusicEqualizerBarsView(
+                isPlaying: activelyTicking,
+                tint: tint
+            )
         }
+    }
+
+    @ViewBuilder
+    private func collapsedMusicLyricsStrip(isDark: Bool, primaryText: Color) -> some View {
+        if case .synced(let lines) = musicStore.lyricsState, !lines.isEmpty {
+            let activelyTicking = (musicStore.currentTrack?.isPlaying == true) && !musicStore.isDisplayInactive && !state.isHiddenForFullscreen
+            if activelyTicking {
+                TimelineView(.periodic(from: .now, by: 0.4)) { context in
+                    collapsedMusicLyricsPairView(lines: lines, at: context.date, isDark: isDark, primaryText: primaryText)
+                }
+            } else {
+                collapsedMusicLyricsPairView(lines: lines, at: .now, isDark: isDark, primaryText: primaryText)
+            }
+        }
+    }
+
+    private func collapsedMusicLyricsPairView(lines: [LyricLine], at date: Date, isDark: Bool, primaryText: Color) -> some View {
+        let elapsed = musicStore.currentTrack?.interpolatedElapsedTime(at: date) ?? 0
+        let effectiveTime = max(0, (elapsed * musicStore.lyricSpeedMultiplier) + musicStore.lyricTimeOffset)
+        let activeIdx = LRCParser.activeLineIndex(in: lines, at: effectiveTime)
+        let pair = MusicStore.syncedLyricPair(in: lines, activeIndex: activeIdx)
+
+        return VStack(spacing: 1) {
+            Text(pair.active)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .id("mini-active-\(activeIdx ?? -1)")
+                .transition(
+                    .asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                        removal: .move(edge: .top).combined(with: .opacity)
+                    )
+                )
+            if let nextText = pair.next {
+                Text(nextText)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(isDark ? Color.white.opacity(0.55) : Color.black.opacity(0.50))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .id("mini-next-\(activeIdx ?? -1)")
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .bottom).combined(with: .opacity),
+                            removal: .move(edge: .top).combined(with: .opacity)
+                        )
+                    )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .clipped()
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: activeIdx)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 5)
+    }
+
+    private func formattedReceiveTimeLeft(at date: Date) -> String {
+        guard let deadline = localReceiveStore.inactivityDeadline else { return "Live" }
+        let remaining = max(0, deadline.timeIntervalSince(date))
+        let totalSeconds = Int(remaining.rounded(.down))
+        return String(format: "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+
+    @ViewBuilder
+    private func collapsedStatusTrailingText(status: CollapsedStatusInfo, primaryText: Color) -> some View {
+        if status.icon == "cup.and.saucer.fill" && caffeineManager.isActive {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                Text(caffeineManager.formattedCountdown(at: context.date))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        } else if status.icon == "qrcode"
+                    && localReceiveStore.isSessionActive
+                    && localReceiveStore.activeUploadCount == 0
+                    && localReceiveStore.inactivityDeadline != nil {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                Text(formattedReceiveTimeLeft(at: context.date))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(status.valueColor)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        } else {
+            Text(status.value)
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(status.valueColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    @ViewBuilder
+    private func collapsedStatusLeadingIcon(status: CollapsedStatusInfo) -> some View {
+        if status.icon == Self.updateBannerIconToken {
+            Image("MenuBarIcon")
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 14, height: 10)
+                .foregroundStyle(status.iconColor)
+        } else {
+            Image(systemName: status.icon)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(status.iconColor)
+        }
+    }
+
+    private func collapsedMusicArtwork(palette: NotchAccentPalette) -> some View {
+        let ambientColor = (settings.musicUseAlbumAccent ? musicStore.albumAccentColor : nil) ?? palette.ambient
+        let activelySpinning = (musicStore.currentTrack?.isPlaying == true) && !musicStore.isDisplayInactive && !state.isHiddenForFullscreen
+        return MusicVinylDiscView(
+            artwork: musicStore.miniArtwork ?? musicStore.fullArtwork,
+            isPlaying: activelySpinning,
+            size: 18,
+            accentColor: palette.accent,
+            ambientColor: ambientColor,
+            isDarkSurface: settings.isDarkSurface,
+            showShadow: false
+        )
     }
 
     private func statusDotColor(for module: NotchModule) -> Color? {
@@ -1414,28 +1684,52 @@ struct NotchShellView: View {
         return nil
     }
 
+    @ViewBuilder
     private var expandedModuleBody: some View {
-        ExpandedModuleContentView(
-            activeModule: state.activeModule,
-            hasEnabledModules: !enabledModules.isEmpty,
-            state: state,
-            settings: settings,
-            shelfStore: shelfStore,
-            localReceiveStore: localReceiveStore,
-            clipboardStore: clipboardStore,
-            timersStore: timersStore,
-            mirrorCameraManager: mirrorCameraManager,
-            hydrationStore: hydrationStore,
-            teleprompterStore: teleprompterStore,
-            prayerTimesStore: prayerTimesStore,
-            batteryManager: batteryManager,
-            caffeineManager: caffeineManager,
-            musicStore: musicStore,
-            onOpenMirrorPopOut: onOpenMirrorPopOut,
-            onCloseMirrorPopOut: onCloseMirrorPopOut,
-            onOpenTeleprompterPopOut: onOpenTeleprompterPopOut,
-            onOpenFullscreenLyrics: onOpenFullscreenLyrics
-        )
+        if state.isShowingUpdateView,
+           updaterController.hasAvailableUpdate,
+           let version = updaterController.availableUpdateVersion {
+            NotchUpdateExpandedView(
+                version: version,
+                notes: updaterController.availableUpdateNotes,
+                accentColor: readableAccent(for: settings.updateGlowColor.color, darkSurface: settings.isDarkSurface),
+                onUpdateNow: {
+                    updaterController.installAvailableUpdate()
+                },
+                onLater: {
+                    updaterController.dismissMiniNotchUpdate()
+                    state.isShowingUpdateView = false
+                    state.collapse()
+                },
+                onSkip: {
+                    updaterController.skipCurrentUpdate()
+                    state.isShowingUpdateView = false
+                    state.collapse()
+                }
+            )
+        } else {
+            ExpandedModuleContentView(
+                activeModule: state.activeModule,
+                hasEnabledModules: !enabledModules.isEmpty,
+                state: state,
+                settings: settings,
+                shelfStore: shelfStore,
+                localReceiveStore: localReceiveStore,
+                clipboardStore: clipboardStore,
+                timersStore: timersStore,
+                mirrorCameraManager: mirrorCameraManager,
+                hydrationStore: hydrationStore,
+                teleprompterStore: teleprompterStore,
+                prayerTimesStore: prayerTimesStore,
+                batteryManager: batteryManager,
+                caffeineManager: caffeineManager,
+                musicStore: musicStore,
+                onOpenMirrorPopOut: onOpenMirrorPopOut,
+                onCloseMirrorPopOut: onCloseMirrorPopOut,
+                onOpenTeleprompterPopOut: onOpenTeleprompterPopOut,
+                onOpenFullscreenLyrics: onOpenFullscreenLyrics
+            )
+        }
     }
 
     private var navigationBar: some View {
@@ -1497,9 +1791,17 @@ struct NotchShellView: View {
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(.primary.opacity(0.82))
                                 .frame(width: 24, height: 24)
+                                .overlay(alignment: .topTrailing) {
+                                    if updaterController.hasAvailableUpdate {
+                                        Circle()
+                                            .fill(readableAccent(for: settings.accentColor.color, darkSurface: settings.isDarkSurface))
+                                            .frame(width: 6, height: 6)
+                                            .offset(x: -2, y: 2)
+                                    }
+                                }
                         }
                         .buttonStyle(HoverCircleIconButtonStyle())
-                        .help("Open Preferences")
+                        .help(updaterController.hasAvailableUpdate ? "Open Preferences (Update Available)" : "Open Preferences")
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -1521,16 +1823,24 @@ struct NotchShellView: View {
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.82))
                             .frame(width: 24, height: 24)
+                            .overlay(alignment: .topTrailing) {
+                                if updaterController.hasAvailableUpdate {
+                                    Circle()
+                                        .fill(readableAccent(for: settings.accentColor.color, darkSurface: settings.isDarkSurface))
+                                        .frame(width: 6, height: 6)
+                                        .offset(x: -2, y: 2)
+                                }
+                            }
                     }
                     .buttonStyle(HoverCircleIconButtonStyle())
-                    .help("Open Preferences")
+                    .help(updaterController.hasAvailableUpdate ? "Open Preferences (Update Available)" : "Open Preferences")
                 }
             }
         }
     }
 
     private func moduleNavButton(for module: NotchModule, compact: Bool) -> some View {
-        let isActive = state.isExpanded && state.activeModule == module
+        let isActive = state.isExpanded && !state.isShowingUpdateView && state.activeModule == module
         let isHighlighted = highlightedBarModule == module
         let isAnimatingOut = isHidingTempModule && tempVisibleBarModule == module
         let isAnimatingIn = isEnteringShowingModule && showingBarModule == module
@@ -1541,6 +1851,7 @@ struct NotchShellView: View {
         return Button {
             if state.isExpanded {
                 withAnimation(.easeInOut(duration: 0.16)) {
+                    state.isShowingUpdateView = false
                     state.activeModule = module
                 }
             } else {
@@ -1684,6 +1995,43 @@ private struct ExpandedModuleContentView: View {
                     )
                 }
             }
+        }
+    }
+}
+
+private struct NotchUpdateExpandedView: View {
+    let version: String
+    let notes: String?
+    let accentColor: Color
+    let onUpdateNow: () -> Void
+    let onLater: () -> Void
+    let onSkip: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            NotchCompletionView(
+                icon: "arrow.down.circle",
+                iconNSImage: AppIconHelper.image,
+                tint: accentColor,
+                title: "Update Available",
+                subtitlePrefix: "Hello Notch ",
+                subtitleHighlight: "v\(version)",
+                subtitleSuffix: " is ready to install.",
+                primaryTitle: "Update Now",
+                dismissTitle: "Later",
+                primaryAction: onUpdateNow,
+                dismissAction: onLater
+            )
+
+            Button(action: onSkip) {
+                Text("Skip This Version")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .pointerOnHover()
+            .padding(.top, 8)
+            .padding(.trailing, 14)
         }
     }
 }

@@ -21,16 +21,6 @@ struct LocalReceiveArrivalBanner: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            Text(item.category.rawValue)
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundStyle(successGreen)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(
-                    Capsule()
-                        .fill(successGreen.opacity(0.14))
-                )
-
             Spacer(minLength: 4)
 
             Button(action: onReveal) {
@@ -268,7 +258,7 @@ struct LocalReceiveView: View {
                             .foregroundStyle(.primary.opacity(0.92))
                             .lineLimit(1)
 
-                        Text("Point your phone camera at the QR code on the same Wi-Fi to upload files directly here.")
+                        Text("Scan the QR code on the same Wi-Fi to upload files directly here.")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.primary.opacity(0.55))
                             .lineLimit(2)
@@ -384,13 +374,6 @@ struct LocalReceiveView: View {
                     .truncationMode(.middle)
 
                 Spacer(minLength: 4)
-
-                Text(item.category.rawValue)
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(activeGreen)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1.5)
-                    .background(Capsule().fill(activeGreen.opacity(0.14)))
 
                 Text(formattedByteSize(item.byteSize))
                     .font(.system(size: 10, design: .rounded))
@@ -586,7 +569,7 @@ private struct ReceiveQRCodeZoomView: View {
             }
             .frame(width: 256, height: 256)
 
-            Text("Point your phone camera at the QR code on the same Wi-Fi to upload files directly here.")
+            Text("Scan the QR code on the same Wi-Fi to upload files directly here.")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 
@@ -9,45 +10,84 @@ private final class FullscreenLyricsPanel: NSPanel {
 
 private final class FullscreenLyricsSourceToken {}
 
+@MainActor
+private final class FullscreenLyricsTransitionModel: ObservableObject {
+    @Published var progress: CGFloat = 0.0
+    @Published var sourceRect: CGRect = CGRect(x: 420, y: 0, width: 600, height: 220)
+    @Published var sourceCornerRadius: CGFloat = 22.0
+    @Published var contentOpacity: Double = 0.0
+}
+
 final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
     private var window: FullscreenLyricsPanel?
     private var keyMonitor: Any?
     private var screenObserver: NSObjectProtocol?
+    private var closeFinishWorkItem: DispatchWorkItem?
+    private var isClosing = false
+    private let transition = FullscreenLyricsTransitionModel()
     private let sourceToken = FullscreenLyricsSourceToken()
     private let store: MusicStore
     private let settings: AppSettings
+    private let onDidCoverNotch: (() -> Void)?
+    private let onWillRevealFullNotch: (() -> Void)?
 
     var isOpen: Bool {
         window != nil
     }
 
-    init(store: MusicStore, settings: AppSettings) {
+    init(
+        store: MusicStore,
+        settings: AppSettings,
+        onDidCoverNotch: (() -> Void)? = nil,
+        onWillRevealFullNotch: (() -> Void)? = nil
+    ) {
         self.store = store
         self.settings = settings
+        self.onDidCoverNotch = onDidCoverNotch
+        self.onWillRevealFullNotch = onWillRevealFullNotch
         super.init()
     }
 
     deinit {
+        closeFinishWorkItem?.cancel()
         removeMonitors()
     }
 
-    func open() {
-        let targetScreen = NSScreen.main ?? NSScreen.screens.first
+    func open(fromScreenRect sourceScreenRect: NSRect? = nil, onScreen preferredScreen: NSScreen? = nil) {
+        closeFinishWorkItem?.cancel()
+        closeFinishWorkItem = nil
+        isClosing = false
+
+        let targetScreen = preferredScreen ?? NSScreen.main ?? NSScreen.screens.first
         let targetFrame = targetScreen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let localSourceRect = Self.computeLocalSourceRect(
+            from: sourceScreenRect,
+            in: targetFrame
+        )
+        transition.sourceRect = localSourceRect
+        transition.sourceCornerRadius = 22.0
 
         if let existing = window {
             existing.setFrame(targetFrame, display: true)
             store.setFullscreenLyricsVisible(true, sourceID: ObjectIdentifier(sourceToken))
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
+            withAnimation(.spring(response: 0.46, dampingFraction: 0.88)) {
+                transition.progress = 1.0
+                transition.contentOpacity = 1.0
+            }
             return
         }
+
+        transition.progress = 0.0
+        transition.contentOpacity = 0.0
 
         let contentView = FullscreenLyricsView(
             store: store,
             settings: settings,
+            transition: transition,
             onClose: { [weak self] in
-                self?.close()
+                self?.close(reopenFullNotch: true)
             }
         )
 
@@ -59,14 +99,14 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
         )
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.backgroundColor = .black
-        panel.isOpaque = true
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.isReleasedWhenClosed = false
         panel.delegate = self
-        panel.alphaValue = 0
+        panel.alphaValue = 1.0
         panel.contentView = NSHostingView(rootView: contentView)
 
         self.window = panel
@@ -75,18 +115,75 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.20
-            panel.animator().alphaValue = 1.0
+
+        // Start expanding from the exact notch frame on the next runloop tick so frame 0 renders at progress == 0.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window != nil, !self.isClosing else { return }
+            withAnimation(.spring(response: 0.48, dampingFraction: 0.88)) {
+                self.transition.progress = 1.0
+                self.transition.contentOpacity = 1.0
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                guard let self, self.window != nil, !self.isClosing else { return }
+                self.onDidCoverNotch?()
+            }
         }
     }
 
-    func close() {
-        guard let win = window else { return }
-        win.close()
+    func close(reopenFullNotch: Bool = false) {
+        guard let win = window, !isClosing else { return }
+        closeFinishWorkItem?.cancel()
+        closeFinishWorkItem = nil
+
+        if !reopenFullNotch {
+            win.close()
+            return
+        }
+
+        isClosing = true
+        // Expand the real Full Notch underneath BEFORE shrinking the fullscreen portal back into it.
+        onWillRevealFullNotch?()
+
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.90)) {
+            transition.progress = 0.0
+        }
+        withAnimation(.easeOut(duration: 0.22)) {
+            transition.contentOpacity = 0.0
+        }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.closeFinishWorkItem = nil
+                self.isClosing = false
+                self.window?.close()
+            }
+        }
+        closeFinishWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36, execute: workItem)
+    }
+
+    private static func computeLocalSourceRect(from screenRect: NSRect?, in screenFrame: NSRect) -> CGRect {
+        guard let screenRect, screenRect.width > 0, screenRect.height > 0 else {
+            let fallbackW = min(560, screenFrame.width * 0.4)
+            let fallbackH: CGFloat = 210
+            return CGRect(
+                x: (screenFrame.width - fallbackW) / 2,
+                y: 0,
+                width: fallbackW,
+                height: fallbackH
+            )
+        }
+        // Convert AppKit bottom-up screen rect to SwiftUI top-down coordinates inside targetScreen.frame.
+        let localX = screenRect.minX - screenFrame.minX
+        let localY = max(0, screenFrame.maxY - screenRect.maxY)
+        return CGRect(x: localX, y: localY, width: screenRect.width, height: screenRect.height)
     }
 
     func windowWillClose(_ notification: Notification) {
+        closeFinishWorkItem?.cancel()
+        closeFinishWorkItem = nil
+        isClosing = false
         removeMonitors()
         store.setFullscreenLyricsVisible(false, sourceID: ObjectIdentifier(sourceToken))
         if let win = window {
@@ -106,7 +203,7 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
             if event.keyCode == 53 { // Escape
-                self.close()
+                self.close(reopenFullNotch: true)
                 return nil
             }
             if event.keyCode == 49 { // Spacebar
@@ -114,11 +211,15 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
                 return nil
             }
             if event.keyCode == 123 { // Left arrow -> -5s
-                self.store.seek(to: max(0, self.store.interpolatedElapsedTime - 5))
+                if let track = self.store.currentTrack, track.duration > 0 {
+                    self.store.seek(to: max(0, track.interpolatedElapsedTime() - 5))
+                }
                 return nil
             }
             if event.keyCode == 124 { // Right arrow -> +5s
-                self.store.seek(to: self.store.interpolatedElapsedTime + 5)
+                if let track = self.store.currentTrack, track.duration > 0 {
+                    self.store.seek(to: min(track.duration, track.interpolatedElapsedTime() + 5))
+                }
                 return nil
             }
             if flags == .command {
@@ -164,12 +265,13 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
 private struct FullscreenLyricsView: View {
     @ObservedObject var store: MusicStore
     @ObservedObject var settings: AppSettings
+    @ObservedObject var transition: FullscreenLyricsTransitionModel
     let onClose: () -> Void
 
     @State private var isLoadingPulse = false
 
     private var isPlaying: Bool {
-        store.currentTrack?.isPlaying == true
+        store.currentTrack?.isPlaying == true && !store.isDisplayInactive
     }
 
     private var showLyrics: Bool {
@@ -202,12 +304,19 @@ private struct FullscreenLyricsView: View {
             let artworkSize: CGFloat = showLyrics ? 260 : 320
             let sourceApp = MediaSourceAppResolver.shared.resolve(for: store.currentTrack?.bundleIdentifier)
 
+            let p = max(0, min(1, transition.progress))
+            let src = transition.sourceRect
+            let currentW = src.width + (geo.size.width - src.width) * p
+            let currentH = src.height + (geo.size.height - src.height) * p
+            let currentX = src.midX + (geo.size.width * 0.5 - src.midX) * p
+            let currentY = src.midY + (geo.size.height * 0.5 - src.midY) * p
+            let currentCorner = transition.sourceCornerRadius * (1.0 - p)
+            let innerScale = 0.88 + 0.12 * p
+
             ZStack {
                 SingModeBackdropView(colors: backdropColors, isPlaying: isPlaying)
-                    .ignoresSafeArea()
 
                 Color.black.opacity(0.36)
-                    .ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     // Top bar
@@ -245,30 +354,21 @@ private struct FullscreenLyricsView: View {
 
                         // Lyric Sync Offset (-1.25s .. +1.25s, step 0.25s) & Speed (0.75× .. 1.25×, step 0.05×) dropdowns
                         if showLyrics, case .synced = store.lyricsState {
-                            let syncOptions: [TimeInterval] = [-1.25, -1.00, -0.75, -0.50, -0.25, 0.00, 0.25, 0.50, 0.75, 1.00, 1.25]
-                            let speedOptions: [Double] = [0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25]
-                            let formatSync: (TimeInterval) -> String = { value in
-                                abs(value) < 0.001 ? "0.00s" : String(format: "%+.2fs", value)
-                            }
-                            let formatSpeed: (Double) -> String = { value in
-                                String(format: "%.2f×", value)
-                            }
-
                             Menu {
-                                ForEach(syncOptions, id: \.self) { option in
+                                ForEach(MusicStore.syncOptions, id: \.self) { option in
                                     Button {
                                         store.adjustLyricOffset(by: option - store.lyricTimeOffset)
                                     } label: {
                                         if abs(option - store.lyricTimeOffset) < 0.001 {
-                                            Label(formatSync(option), systemImage: "checkmark")
+                                            Label(MusicStore.formatSync(option), systemImage: "checkmark")
                                         } else {
-                                            Text(formatSync(option))
+                                            Text(MusicStore.formatSync(option))
                                         }
                                     }
                                 }
                             } label: {
                                 HStack(spacing: 5) {
-                                    Text("Sync: \(formatSync(store.lyricTimeOffset))")
+                                    Text("Sync: \(MusicStore.formatSync(store.lyricTimeOffset))")
                                         .monospacedDigit()
                                         .foregroundStyle(.white.opacity(abs(store.lyricTimeOffset) > 0.001 ? 0.96 : 0.92))
                                     Image(systemName: "chevron.down")
@@ -296,20 +396,20 @@ private struct FullscreenLyricsView: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.94)))
 
                             Menu {
-                                ForEach(speedOptions, id: \.self) { option in
+                                ForEach(MusicStore.speedOptions, id: \.self) { option in
                                     Button {
                                         store.adjustLyricSpeed(by: option - store.lyricSpeedMultiplier)
                                     } label: {
                                         if abs(option - store.lyricSpeedMultiplier) < 0.001 {
-                                            Label(formatSpeed(option), systemImage: "checkmark")
+                                            Label(MusicStore.formatSpeed(option), systemImage: "checkmark")
                                         } else {
-                                            Text(formatSpeed(option))
+                                            Text(MusicStore.formatSpeed(option))
                                         }
                                     }
                                 }
                             } label: {
                                 HStack(spacing: 5) {
-                                    Text("Speed: \(formatSpeed(store.lyricSpeedMultiplier))")
+                                    Text("Speed: \(MusicStore.formatSpeed(store.lyricSpeedMultiplier))")
                                         .monospacedDigit()
                                         .foregroundStyle(.white.opacity(abs(store.lyricSpeedMultiplier - 1.0) > 0.001 ? 0.96 : 0.92))
                                     Image(systemName: "chevron.down")
@@ -464,7 +564,7 @@ private struct FullscreenLyricsView: View {
                             VStack(spacing: 22) {
                                 MusicVinylDiscView(
                                     artwork: store.fullArtwork,
-                                    isPlaying: track.isPlaying,
+                                    isPlaying: isPlaying,
                                     size: artworkSize,
                                     accentColor: glowPalette.accent,
                                     ambientColor: glowPalette.ambient,
@@ -572,8 +672,16 @@ private struct FullscreenLyricsView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                .opacity(transition.contentOpacity)
+                .scaleEffect(innerScale, anchor: .top)
             }
+            .frame(width: max(1, currentW), height: max(1, currentH))
+            .background(Color.black)
+            .clipShape(RoundedRectangle(cornerRadius: currentCorner, style: .continuous))
+            .shadow(color: Color.black.opacity(0.38 * (1.0 - p)), radius: 24 * (1.0 - p), y: 10 * (1.0 - p))
+            .position(x: currentX, y: currentY)
         }
+        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
     }
 

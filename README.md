@@ -3,7 +3,7 @@
 **Hello Notch** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.0.6-blue)
+![Version](https://img.shields.io/badge/version-1.0.7-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
@@ -87,7 +87,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 If macOS keeps blocking the app or says it is *"damaged and can't be opened"*:
 1. Double-click **`HelloNotch.dmg`** and drag **`Hello Notch.app`** into **`Applications`**.
 2. Open **Terminal** (`Cmd + Space`, type `Terminal`, press `Enter`).
-3. Copy and paste this command, then press `Enter`:
+3. Copy and paste this command in **Terminal**, then press `Enter`:
    ```bash
    xattr -cr "/Applications/Hello Notch.app"
    ```

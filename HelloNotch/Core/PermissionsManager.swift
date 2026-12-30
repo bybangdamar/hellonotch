@@ -159,6 +159,10 @@ final class PermissionsManager: ObservableObject {
         openURL("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
     }
 
+    func openLocalNetworkSettings() {
+        openURL("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")
+    }
+
     func openNotificationsSettings() {
         openURL("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
     }

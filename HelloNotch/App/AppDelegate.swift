@@ -8,7 +8,7 @@ extension Notification.Name {
     static let notchMenuOrderPreviewChanged = Notification.Name("notchMenuOrderPreviewChanged")
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static var allowExplicitQuit = false
 
     static func requestExplicitQuit() {
@@ -45,7 +45,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private(set) lazy var fullscreenLyricsController = FullscreenLyricsWindowController(
         store: musicStore,
-        settings: settings
+        settings: settings,
+        onDidCoverNotch: { [weak self] in
+            self?.notchState.collapse()
+        },
+        onWillRevealFullNotch: { [weak self] in
+            guard let self, self.settings.musicModuleEnabled else { return }
+            self.notchWindowController?.expandAndFocus(module: .music, holdDuration: 5.0)
+        }
     )
 
     private var notchWindowController: NotchWindowController?
@@ -86,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             batteryManager: batteryManager,
             caffeineManager: caffeineManager,
             musicStore: musicStore,
+            updaterController: updaterController,
             onOpenMirrorPopOut: { [weak self] in
                 self?.mirrorPopOutController.open()
             },
@@ -99,8 +107,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.teleprompterPopOutController.isOpen ?? false
             },
             onOpenFullscreenLyrics: { [weak self] in
-                self?.notchState.collapse()
-                self?.fullscreenLyricsController.open()
+                guard let self else { return }
+                let sourceRect = self.notchWindowController?.currentExpandedScreenRect()
+                let sourceScreen = self.notchWindowController?.panel.screen
+                self.fullscreenLyricsController.open(fromScreenRect: sourceRect, onScreen: sourceScreen)
             },
             onOpenPreferences: { [weak self] in
                 self?.openPreferences()
@@ -217,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 batteryManager: batteryManager,
                 caffeineManager: caffeineManager,
                 musicStore: musicStore,
+                updaterController: updaterController,
                 onOpenMirrorPopOut: { [weak self] in
                     self?.mirrorPopOutController.open()
                 },
@@ -230,8 +241,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.teleprompterPopOutController.isOpen ?? false
                 },
                 onOpenFullscreenLyrics: { [weak self] in
-                    self?.notchState.collapse()
-                    self?.fullscreenLyricsController.open()
+                    guard let self else { return }
+                    let sourceRect = self.notchWindowController?.currentExpandedScreenRect()
+                    let sourceScreen = self.notchWindowController?.panel.screen
+                    self.fullscreenLyricsController.open(fromScreenRect: sourceRect, onScreen: sourceScreen)
                 },
                 onOpenPreferences: { [weak self] in
                     self?.openPreferences()
@@ -274,6 +287,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
+        menu.delegate = self
+        rebuildStatusMenu(menu)
+        item.menu = menu
+        self.statusItem = item
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildStatusMenu(menu)
+    }
+
+    private func rebuildStatusMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if updaterController.hasAvailableUpdate, let version = updaterController.availableUpdateVersion {
+            let updateItem = NSMenuItem(
+                title: "Update Available (v\(version))…",
+                action: #selector(installAvailableUpdate),
+                keyEquivalent: ""
+            )
+            updateItem.target = self
+            menu.addItem(updateItem)
+            menu.addItem(.separator())
+        }
 
         let openItem = NSMenuItem(
             title: "Open Hello Notch",
@@ -291,13 +327,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferencesItem.target = self
         menu.addItem(preferencesItem)
 
-        let updatesItem = NSMenuItem(
-            title: "Check for Updates...",
-            action: #selector(checkForUpdates),
-            keyEquivalent: ""
-        )
-        updatesItem.target = self
-        menu.addItem(updatesItem)
+        if !updaterController.hasAvailableUpdate {
+            let updatesItem = NSMenuItem(
+                title: "Check for Updates...",
+                action: #selector(checkForUpdates),
+                keyEquivalent: ""
+            )
+            updatesItem.target = self
+            menu.addItem(updatesItem)
+        }
 
         menu.addItem(.separator())
 
@@ -308,9 +346,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         quitItem.target = self
         menu.addItem(quitItem)
-
-        item.menu = menu
-        self.statusItem = item
     }
 
     @objc private func openHelloNotch() {
@@ -319,6 +354,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func checkForUpdates() {
         updaterController.checkForUpdates()
+    }
+
+    @objc private func installAvailableUpdate() {
+        updaterController.installAvailableUpdate()
     }
 
     @objc private func openPreferences() {

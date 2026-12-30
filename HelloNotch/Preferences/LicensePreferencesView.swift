@@ -155,6 +155,16 @@ struct LicensePreferencesView: View {
                     }
                 )
 
+                // Playwrite South Africa Font Card
+                licenseCard(
+                    title: "Playwrite South Africa",
+                    badge: "SIL OFL 1.1",
+                    version: nil,
+                    description: "Copyright 2023 The Playwrite Project Authors. Used for the cursive \"hello\" intro wordmark under the SIL Open Font License, Version 1.1.",
+                    linkLabel: "fonts.google.com/specimen/Playwrite+ZA",
+                    linkURLString: "https://fonts.google.com/specimen/Playwrite+ZA"
+                )
+
                 // LRCLIB Card
                 licenseCard(
                     title: "LRCLIB",

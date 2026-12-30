@@ -90,13 +90,14 @@ struct DropzoneView: View {
                 Spacer()
 
                 if localReceiveStore.isSessionActive {
-                    TimelineView(.periodic(from: .now, by: 15.0)) { context in
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
                         HStack(spacing: 5) {
                             Circle()
                                 .fill(activeGreen)
                                 .frame(width: 6, height: 6)
                             Text(receiveStatusText(at: context.date))
                                 .font(.system(size: 10.5, weight: .semibold))
+                                .monospacedDigit()
                                 .foregroundStyle(activeGreen)
                                 .lineLimit(1)
                         }
@@ -288,7 +289,9 @@ struct DropzoneView: View {
             return "Active"
         }
         let remaining = max(0, deadline.timeIntervalSince(date))
-        let minutes = max(1, Int(ceil(remaining / 60.0)))
-        return "Active · Expires in \(minutes)m"
+        let totalSeconds = Int(remaining.rounded(.down))
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        return String(format: "Active · %02d:%02d", minutes, seconds)
     }
 }

@@ -124,8 +124,13 @@ final class ClipboardStore: ObservableObject {
             if !item.filePaths.isEmpty {
                 let urls = item.filePaths.map { URL(fileURLWithPath: $0) as NSURL }
                 pasteboard.writeObjects(urls)
-            } else if let image = thumbnailImage(for: item) {
-                pasteboard.writeObjects([image])
+            } else if let fileName = item.imageFileName {
+                let url = imagesDirectory.appendingPathComponent(fileName)
+                if fileManager.fileExists(atPath: url.path) {
+                    // Write the full-resolution file URL directly so macOS reads from disk
+                    // without decoding or copying the full Retina bitmap into RAM.
+                    pasteboard.writeObjects([url as NSURL])
+                }
             }
         }
 
@@ -145,8 +150,18 @@ final class ClipboardStore: ObservableObject {
     func extractTextFromImage(_ item: ClipboardItem) {
         guard settings.clipboardOCREnabled,
               item.category == .image,
-              ocrProcessingItemID == nil,
-              let image = thumbnailImage(for: item) else { return }
+              ocrProcessingItemID == nil else { return }
+        // Load full-resolution image transiently from disk for accurate OCR (not cached in RAM).
+        let ocrImage: NSImage?
+        if let fileName = item.imageFileName {
+            let url = imagesDirectory.appendingPathComponent(fileName)
+            ocrImage = NSImage(contentsOf: url)
+        } else if let firstPath = item.filePaths.first {
+            ocrImage = NSImage(contentsOfFile: firstPath)
+        } else {
+            ocrImage = nil
+        }
+        guard let image = ocrImage else { return }
 
         ocrProcessingItemID = item.id
         ClipboardOCRService.extractContent(from: image) { [weak self] result in
@@ -330,8 +345,20 @@ final class ClipboardStore: ObservableObject {
             return cached
         }
         let url = imagesDirectory.appendingPathComponent(fileName)
-        guard let image = NSImage(contentsOf: url) else { return nil }
-        let estimatedCost = max(1, Int(image.size.width * image.size.height * 4))
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: false,
+            kCGImageSourceThumbnailMaxPixelSize: 480
+        ]
+        guard let thumbCG = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let image = NSImage(cgImage: thumbCG, size: NSSize(width: thumbCG.width, height: thumbCG.height))
+        let estimatedCost = max(1, Int(thumbCG.width * thumbCG.height * 4))
         imageCache.setObject(image, forKey: cacheKey, cost: estimatedCost)
         return image
     }
@@ -454,10 +481,12 @@ final class ClipboardStore: ObservableObject {
             return
         }
 
-        // 2. Image (downsampled directly via ImageIO without decoding full Retina bitmap into RAM)
-        if let imageData = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff),
+        // 2. Image (stored losslessly on disk without decoding full Retina bitmap into RAM)
+        let pngData = pasteboard.data(forType: .png)
+        let tiffData = pngData == nil ? pasteboard.data(forType: .tiff) : nil
+        if let imageData = pngData ?? tiffData,
            imageData.count <= maxRawImagePasteboardBytes,
-           let saved = saveCompressedThumbnail(fromImageData: imageData) {
+           let saved = saveOriginalImage(fromImageData: imageData, isPNG: pngData != nil) {
             let label = saved.pixelWidth > 0 && saved.pixelHeight > 0
                 ? "Image (\(saved.pixelWidth)×\(saved.pixelHeight))"
                 : "Image"
@@ -684,7 +713,7 @@ final class ClipboardStore: ObservableObject {
         cleanupOrphanImageFiles()
     }
 
-    /// Removes any `.jpg` thumbnail files in `ClipboardImages/` no longer referenced by `items`.
+    /// Removes any image files in `ClipboardImages/` no longer referenced by `items`.
     private func cleanupOrphanImageFiles() {
         let referenced = Set(items.compactMap(\.imageFileName))
         let dir = imagesDirectory
@@ -706,7 +735,7 @@ final class ClipboardStore: ObservableObject {
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: historyURL.path)
     }
 
-    private func saveCompressedThumbnail(fromImageData data: Data) -> (fileName: String, pixelWidth: Int, pixelHeight: Int)? {
+    private func saveOriginalImage(fromImageData data: Data, isPNG: Bool) -> (fileName: String, pixelWidth: Int, pixelHeight: Int)? {
         ensureDirectoriesExist()
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
@@ -719,29 +748,20 @@ final class ClipboardStore: ObservableObject {
             pixelHeight = props[kCGImagePropertyPixelHeight] as? Int ?? 0
         }
 
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: false,
-            kCGImageSourceThumbnailMaxPixelSize: 480
-        ]
-        guard let thumbCG = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmmss"
+        let baseName = "HelloNotch \(formatter.string(from: Date()))"
+        let ext = isPNG ? "png" : "tiff"
+        var fileName = "\(baseName).\(ext)"
+        var destination = imagesDirectory.appendingPathComponent(fileName)
+        if fileManager.fileExists(atPath: destination.path) {
+            fileName = "\(baseName) \(UUID().uuidString.prefix(4)).\(ext)"
+            destination = imagesDirectory.appendingPathComponent(fileName)
         }
-        if pixelWidth == 0 || pixelHeight == 0 {
-            pixelWidth = thumbCG.width
-            pixelHeight = thumbCG.height
-        }
-
-        let bitmap = NSBitmapImageRep(cgImage: thumbCG)
-        guard let jpegData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.72]) else {
-            return nil
-        }
-
-        let fileName = "\(UUID().uuidString).jpg"
-        let destination = imagesDirectory.appendingPathComponent(fileName)
         do {
-            try jpegData.write(to: destination, options: [.atomic])
+            // Write original bytes straight to disk with zero re-encoding or downsampling.
+            try data.write(to: destination, options: [.atomic])
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
             return (fileName, pixelWidth, pixelHeight)
         } catch {

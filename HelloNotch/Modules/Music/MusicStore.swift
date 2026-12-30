@@ -24,6 +24,35 @@ final class MusicStore: ObservableObject {
     @Published private(set) var cachedLyricsCount: Int = 0
     @Published private(set) var lyricTimeOffset: TimeInterval = 0.0
     @Published private(set) var lyricSpeedMultiplier: Double = 1.0
+    @Published private(set) var isDisplayInactive: Bool = false
+
+    static let syncOptions: [TimeInterval] = [-1.25, -1.00, -0.75, -0.50, -0.25, 0.00, 0.25, 0.50, 0.75, 1.00, 1.25]
+    static let speedOptions: [Double] = [0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25]
+
+    static func formatSync(_ value: TimeInterval) -> String {
+        abs(value) < 0.001 ? "0.00s" : String(format: "%+.2fs", value)
+    }
+
+    static func formatSpeed(_ value: Double) -> String {
+        String(format: "%.2f×", value)
+    }
+
+    static func syncedLyricPair(in lines: [LyricLine], activeIndex: Int?) -> (active: String, next: String?) {
+        let activeText: String = {
+            guard let activeIndex, lines.indices.contains(activeIndex) else { return "♪" }
+            let text = lines[activeIndex].text
+            return text.isEmpty ? "♪" : text
+        }()
+        let nextText: String? = {
+            let startIdx = (activeIndex ?? -1) + 1
+            guard startIdx < lines.count else { return nil }
+            for idx in startIdx..<lines.count where !lines[idx].text.isEmpty {
+                return lines[idx].text
+            }
+            return nil
+        }()
+        return (activeText, nextText)
+    }
 
     let playbackClock = MusicPlaybackClock()
 
@@ -46,14 +75,19 @@ final class MusicStore: ObservableObject {
     private var pausedHideWorkItem: DispatchWorkItem?
     private var lyricsFetchTask: Task<Void, Never>?
     private var hdArtworkFetchTask: Task<Void, Never>?
+    private var rawStreamArtworkMaxDimension: Int = 0
     private var artworkSourceMaxDimension: Int = 0
     private var hdArtworkResolvedKey: String?
+    private var lastTrackIdentityKey: String?
     private var activeLyricsCacheKey: String?
     private var resolvedLyricsCacheKey: String?
     private var syncSaveWorkItem: DispatchWorkItem?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
     private var settingsCancellable: AnyCancellable?
     private var isSystemSleeping = false
+    private var isScreenSleeping = false
+    private var isScreenLocked = false
     private var isEngineRunning = false
 
     private let pausedAutoHideDelay: TimeInterval = 15.0
@@ -66,12 +100,16 @@ final class MusicStore: ObservableObject {
         !visibleSourceIDs.isEmpty && settings.musicLyricsEnabled && settings.musicShowInlineLyrics
     }
 
+    var isMiniNotchLyricsVisible: Bool {
+        shouldShowCollapsedIndicator && settings.musicLyricsEnabled && settings.musicShowInlineLyrics
+    }
+
     var isFullscreenLyricsVisibleAndEnabled: Bool {
         isFullscreenLyricsOpen && settings.musicLyricsEnabled && settings.musicFullscreenShowLyrics
     }
 
     var isAnyLyricsPresentationActive: Bool {
-        settings.musicModuleEnabled && (isInlineLyricsVisible || isFullscreenLyricsVisibleAndEnabled)
+        settings.musicModuleEnabled && (isInlineLyricsVisible || isMiniNotchLyricsVisible || isFullscreenLyricsVisibleAndEnabled)
     }
 
     var shouldShowCollapsedIndicator: Bool {
@@ -115,6 +153,60 @@ final class MusicStore: ObservableObject {
                 }
             }
         )
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.screensDidSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isScreenSleeping = true
+                    self.refreshDisplayActivityState()
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.screensDidWakeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isScreenSleeping = false
+                    self.refreshDisplayActivityState()
+                }
+            }
+        )
+
+        let distCenter = DistributedNotificationCenter.default()
+        distributedObservers.append(
+            distCenter.addObserver(
+                forName: Notification.Name("com.apple.screenIsLocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isScreenLocked = true
+                    self.refreshDisplayActivityState()
+                }
+            }
+        )
+        distributedObservers.append(
+            distCenter.addObserver(
+                forName: Notification.Name("com.apple.screenIsUnlocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isScreenLocked = false
+                    self.refreshDisplayActivityState()
+                }
+            }
+        )
 
         settingsCancellable = settings.objectWillChange
             .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
@@ -140,6 +232,10 @@ final class MusicStore: ObservableObject {
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers {
             wsCenter.removeObserver(observer)
+        }
+        let distCenter = DistributedNotificationCenter.default()
+        for observer in distributedObservers {
+            distCenter.removeObserver(observer)
         }
         service.stop()
     }
@@ -169,6 +265,11 @@ final class MusicStore: ObservableObject {
         syncUITickTimer()
 
         service.execute(.togglePlayPause)
+    }
+
+    func pauseIfPlaying() {
+        guard settings.musicModuleEnabled, currentTrack?.isPlaying == true else { return }
+        togglePlayPause()
     }
 
     func nextTrack() {
@@ -383,6 +484,8 @@ final class MusicStore: ObservableObject {
         hdArtworkFetchTask = nil
         hdArtworkFetcher.clearCache()
         hdArtworkResolvedKey = nil
+        lastTrackIdentityKey = nil
+        rawStreamArtworkMaxDimension = 0
         artworkSourceMaxDimension = 0
         activeLyricsCacheKey = nil
         resolvedLyricsCacheKey = nil
@@ -410,6 +513,10 @@ final class MusicStore: ObservableObject {
             return
         }
 
+        let trackIdentityKey = "\(track.bundleIdentifier ?? "")|\(track.title)|\(track.artist)"
+        let trackIdentityChanged = (trackIdentityKey != lastTrackIdentityKey)
+        lastTrackIdentityKey = trackIdentityKey
+
         currentTrack = track
         playbackClock.elapsedTime = track.interpolatedElapsedTime()
 
@@ -421,7 +528,23 @@ final class MusicStore: ObservableObject {
             miniArtwork = event.processedArtwork?.miniImage
             albumAccentColor = event.processedArtwork?.dominantAccent
             albumBackdropColors = event.processedArtwork?.backdropColors ?? []
-            artworkSourceMaxDimension = event.processedArtwork?.originalMaxDimension ?? 0
+            let rawDim = event.processedArtwork?.originalMaxDimension ?? 0
+            rawStreamArtworkMaxDimension = rawDim
+            artworkSourceMaxDimension = rawDim
+        } else if trackIdentityChanged {
+            // Track changed via diff without a new artwork payload: drop any previous track's
+            // HD iTunes override so we don't keep showing Track A's HD cover on Track B.
+            let hadHDOverride = (hdArtworkResolvedKey != nil)
+            hdArtworkFetchTask?.cancel()
+            hdArtworkFetchTask = nil
+            hdArtworkResolvedKey = nil
+            artworkSourceMaxDimension = rawStreamArtworkMaxDimension
+            if hadHDOverride && rawStreamArtworkMaxDimension == 0 {
+                fullArtwork = nil
+                miniArtwork = nil
+                albumAccentColor = nil
+                albumBackdropColors = []
+            }
         }
 
         syncPausedAutoHideState()
@@ -432,7 +555,7 @@ final class MusicStore: ObservableObject {
     }
 
     private func syncHDArtworkFallback() {
-        let anySurfaceVisible = !visibleSourceIDs.isEmpty || !fullscreenLyricsSourceIDs.isEmpty
+        let anySurfaceVisible = !visibleSourceIDs.isEmpty || !fullscreenLyricsSourceIDs.isEmpty || shouldShowCollapsedIndicator
         guard settings.musicModuleEnabled,
               settings.musicHDArtworkEnabled,
               anySurfaceVisible,
@@ -501,6 +624,8 @@ final class MusicStore: ObservableObject {
         hdArtworkFetchTask?.cancel()
         hdArtworkFetchTask = nil
         hdArtworkResolvedKey = nil
+        lastTrackIdentityKey = nil
+        rawStreamArtworkMaxDimension = 0
         artworkSourceMaxDimension = 0
         activeLyricsCacheKey = nil
         resolvedLyricsCacheKey = nil
@@ -630,7 +755,7 @@ final class MusicStore: ObservableObject {
         let anySurfaceVisible = !visibleSourceIDs.isEmpty || !fullscreenLyricsSourceIDs.isEmpty
         let shouldTick = settings.musicModuleEnabled
             && anySurfaceVisible
-            && !isSystemSleeping
+            && !isDisplayInactive
             && (currentTrack?.isPlaying == true)
 
         guard shouldTick else {
@@ -702,21 +827,29 @@ final class MusicStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + pausedAutoHideDelay, execute: workItem)
     }
 
+    private func refreshDisplayActivityState() {
+        let inactive = isSystemSleeping || isScreenSleeping || isScreenLocked
+        if isDisplayInactive != inactive {
+            isDisplayInactive = inactive
+        }
+        if !inactive, let track = currentTrack {
+            playbackClock.elapsedTime = track.interpolatedElapsedTime()
+            updateActiveLyricLineIndex()
+        }
+        syncUITickTimer()
+    }
+
     private func handleSystemWillSleep() {
         isSystemSleeping = true
-        syncUITickTimer()
+        refreshDisplayActivityState()
     }
 
     private func handleSystemDidWake() {
         isSystemSleeping = false
-        if let track = currentTrack {
-            playbackClock.elapsedTime = track.interpolatedElapsedTime()
-            updateActiveLyricLineIndex()
-        }
+        refreshDisplayActivityState()
         if settings.musicModuleEnabled {
             service.restartIfNeeded()
         }
         syncLyricsLifecycle()
-        syncUITickTimer()
     }
 }

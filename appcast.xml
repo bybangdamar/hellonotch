@@ -6,28 +6,24 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.6</title>
+      <title>Version 1.0.7</title>
       <description><![CDATA[
         <ul>
-          <li>Added Scan to Send (Local Wi-Fi Receive) inside Dropzone with clickable QR zoom window, self-contained mobile uploader with Hello Notch icon, and automatic subfolder sorting into ~/Documents/Hello Notch.</li>
-          <li>Removed Animatable number ++ counting animations in Timers and Hydration for lower CPU and memory usage.</li>
-          <li>Fixed Check for Updates activation and inline status feedback in About.</li>
-          <li>Added Music &amp; Media Controller powered by bundled mediaremote-adapter (Apple Music, Spotify, Chrome, Safari, Arc, VLC) with zero new macOS permissions.</li>
-          <li>Added Mini Notch live media indicator with album artwork thumbnail and equalizer wave bars.</li>
-          <li>Added Full Notch 3-line layout with rotating vinyl disc (holds angle and full size on pause), interactive seek bar, and transport controls.</li>
-          <li>Added opt-in Synced Lyrics via LRCLIB with local LyricsCache (0700/0600), inline preview, and Fullscreen Sing Mode (40% controls / 60% auto-following lyrics, With/Without Lyrics toggle).</li>
-          <li>Added clean capsule dropdowns in Fullscreen Lyrics for Font Size (5 presets), Sync (-1.25s to +1.25s), and Speed (0.75× to 1.25×), plus a Reload Lyrics button.</li>
-          <li>Added opt-in HD Artwork fallback (iTunes Search 600×600) for low-resolution browser thumbnails.</li>
-          <li>Moved Music right after Hydration in default order and Preferences sidebar, moved License into About with an × close button, and removed duplicate Font Size slider from Preferences → Music.</li>
+          <li>Quiet weekly Monday catch-up Sparkle 2 auto-update flow with idle Mini Notch banner (Light glow default), Full Notch update view with app icon, and About update preferences.</li>
+          <li>Added Terms of Service &amp; Privacy Policy sheet in About and transparent Optional Permissions page with Camera, Local Network, Notifications, and Launch at Login.</li>
+          <li>Lossless zero-RAM Clipboard image storage (saves original PNG/TIFF bytes on disk with 0700/0600 permissions) and automatic cleanup on remove/clear/prune.</li>
+          <li>Added Scan to Send (Local Wi-Fi Receive) in Dropzone with live MM:SS countdown, clickable QR zoom window, and offline mobile uploader.</li>
+          <li>Music &amp; Mini Notch polish: live -M:SS time left, smooth spring lyric strip, vinyl disc in Mini Notch, synced Sync/Speed dropdowns, and smooth morphing Fullscreen transition.</li>
+          <li>Replaced Hello intro SVG with OFL-licensed Playwrite South Africa (stroke-drawn animation) and fixed Prayer truncation and Sparkle modal window anchoring.</li>
         </ul>
       ]]></description>
-      <pubDate>Tue, 29 Dec 2026 16:25:00 +0700</pubDate>
-      <sparkle:version>7</sparkle:version>
-      <sparkle:shortVersionString>1.0.6</sparkle:shortVersionString>
+      <pubDate>Wed, 30 Dec 2026 10:36:00 +0700</pubDate>
+      <sparkle:version>8</sparkle:version>
+      <sparkle:shortVersionString>1.0.7</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.6/HelloNotch.zip"
-        sparkle:edSignature="quD4MlG1BTJ0CgEo0nPqHSXpWzHpD6Yy/IF30qWfFWCuYdWR/E/yG8A5pJ9rzX7ZwZaWNiAxCzBxK+jQgtyVBg=="
-        length="7422171"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.7/HelloNotch.zip"
+        sparkle:edSignature="frmHPpzRH2RqtsBQERWY7WgLuHJQ87VkPaDHjBVe6SeiwMK9UNu8wN4YVAWBz8nwKtVGLF520+ZJJBh88XDVBA=="
+        length="7863656"
         type="application/octet-stream" />
     </item>
   </channel>

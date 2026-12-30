@@ -45,6 +45,8 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
     private var activeStdoutPipe: Pipe?
     private var isStopping = false
     private var shouldBeStreaming = false
+    private var pendingSeekSeconds: TimeInterval?
+    private var isSeekDrainScheduled = false
 
     // Accessed only on `serialQueue`
     private var compatibilityResult: Bool?
@@ -161,11 +163,55 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
     func execute(_ command: MediaRemoteCommand) {
         guard let paths = resolveBundlePaths() else { return }
 
+        if case .seek(let seconds) = command {
+            processLock.lock()
+            pendingSeekSeconds = seconds
+            let shouldSchedule = !isSeekDrainScheduled
+            if shouldSchedule {
+                isSeekDrainScheduled = true
+            }
+            processLock.unlock()
+
+            guard shouldSchedule else { return }
+            serialQueue.async { [weak self] in
+                guard let self, self.compatibilityResult == true else {
+                    self?.clearPendingSeek()
+                    return
+                }
+                self.commandQueue.async { [weak self] in
+                    self?.drainPendingSeek(paths: paths)
+                }
+            }
+            return
+        }
+
         serialQueue.async { [weak self] in
             guard let self, self.compatibilityResult == true else { return }
             self.commandQueue.async { [weak self] in
                 self?.runOneShotCommand(command.adapterArguments, paths: paths)
             }
+        }
+    }
+
+    private func clearPendingSeek() {
+        processLock.lock()
+        pendingSeekSeconds = nil
+        isSeekDrainScheduled = false
+        processLock.unlock()
+    }
+
+    private func drainPendingSeek(paths: BundlePaths) {
+        while true {
+            processLock.lock()
+            guard let target = pendingSeekSeconds else {
+                isSeekDrainScheduled = false
+                processLock.unlock()
+                return
+            }
+            pendingSeekSeconds = nil
+            processLock.unlock()
+
+            runOneShotCommand(MediaRemoteCommand.seek(seconds: target).adapterArguments, paths: paths)
         }
     }
 

@@ -235,7 +235,6 @@ struct HydrationView: View {
                     }
                 )
             } else {
-                let remaining = max(0, store.nextReminderDate.timeIntervalSince(context.date))
                 ZStack {
                     DeepOceanParallaxBackground(
                         progress: animatedProgress,

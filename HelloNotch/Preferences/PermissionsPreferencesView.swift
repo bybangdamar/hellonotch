@@ -5,43 +5,50 @@ import UserNotifications
 
 struct PermissionsPreferencesView: View {
     @ObservedObject private var permissions = PermissionsManager.shared
+    @State private var refreshSpinDegrees: Double = 0
+    @State private var isRefreshing = false
+    @State private var showRefreshed = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                PermissionCardView(kind: .camera)
-                PermissionCardView(kind: .notifications)
-                PermissionCardView(kind: .loginItems)
-
-                HStack(alignment: .top, spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(Color.primary.opacity(0.05))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-                            )
-                        Image(systemName: "checkmark.shield")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary.opacity(0.9))
-                    }
-                    .frame(width: 36, height: 36)
-                    .padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("Privacy-First Design")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("Hello Notch does not require Accessibility, Location Services, Contacts, Screen Recording, or Bluetooth permissions.")
-                            .font(.system(size: 11))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text("All permissions below are optional — Hello Notch works without them, and macOS only asks when you use a feature that needs one.")
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
                     Button {
+                        guard !isRefreshing else { return }
+                        isRefreshing = true
+                        showRefreshed = false
                         permissions.refresh()
+                        withAnimation(.easeInOut(duration: 0.45)) {
+                            refreshSpinDegrees += 360
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            isRefreshing = false
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                showRefreshed = true
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    showRefreshed = false
+                                }
+                            }
+                        }
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "arrow.clockwise")
+                            Image(systemName: showRefreshed ? "checkmark" : "arrow.clockwise")
                                 .font(.system(size: 10.5, weight: .semibold))
-                            Text("Refresh")
+                                .rotationEffect(.degrees(showRefreshed ? 0 : refreshSpinDegrees))
+                            Text(showRefreshed ? "Updated" : "Refresh")
                                 .font(.system(size: 11.5, weight: .medium))
                         }
                         .padding(.horizontal, 12)
@@ -50,22 +57,32 @@ struct PermissionsPreferencesView: View {
                     .buttonStyle(HoverCapsuleButtonStyle(
                         normalBackground: Color.primary.opacity(0.07),
                         hoverBackground: Color.primary.opacity(0.16),
-                        normalForeground: .primary.opacity(0.9),
-                        hoverForeground: .primary
+                        normalForeground: showRefreshed ? .green : .primary.opacity(0.9),
+                        hoverForeground: showRefreshed ? .green : .primary
                     ))
-                    .frame(maxHeight: .infinity, alignment: .center)
+                    .disabled(isRefreshing)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.primary.opacity(0.03))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                )
-                .padding(.top, 4)
+                .padding(.bottom, 2)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("OPTIONAL PERMISSIONS")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 4)
+
+                    PermissionCardView(kind: .camera)
+                    PermissionCardView(kind: .localNetwork)
+                    PermissionCardView(kind: .notifications)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("SYSTEM INTEGRATION")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 4)
+
+                    PermissionCardView(kind: .loginItems)
+                }
             }
             .padding(20)
         }
@@ -78,6 +95,7 @@ struct PermissionsPreferencesView: View {
 struct PermissionCardView: View {
     enum Kind {
         case camera
+        case localNetwork
         case notifications
         case loginItems
     }
@@ -89,6 +107,7 @@ struct PermissionCardView: View {
     private var icon: String {
         switch kind {
         case .camera: return "camera"
+        case .localNetwork: return "wifi"
         case .notifications: return "bell"
         case .loginItems: return "power"
         }
@@ -97,6 +116,7 @@ struct PermissionCardView: View {
     private var title: String {
         switch kind {
         case .camera: return "Camera"
+        case .localNetwork: return "Local Network"
         case .notifications: return "Notifications"
         case .loginItems: return "Launch at Login"
         }
@@ -105,11 +125,13 @@ struct PermissionCardView: View {
     private var description: String {
         switch kind {
         case .camera:
-            return "Mirror only · strictly on-demand, never auto-starts."
+            return "Optional · Used only for the Mirror preview or Pop Out window. Strictly on-demand — never runs in the background or auto-starts."
+        case .localNetwork:
+            return "Optional · Used only when you start a Scan to Send (Wi-Fi Receive) session to accept files from nearby devices on the same Wi-Fi. macOS prompts automatically on first use; status cannot be checked silently."
         case .notifications:
-            return "Timers, Prayer Times, Hydration, Caffeine & Battery alerts."
+            return "Optional · Delivers alerts for Timers, Prayer Times, Hydration, Caffeine, and Battery status."
         case .loginItems:
-            return "Optional · automatically start Hello Notch when you sign in."
+            return "Optional · Automatically starts Hello Notch when you sign in to your Mac."
         }
     }
 
@@ -117,6 +139,8 @@ struct PermissionCardView: View {
         switch kind {
         case .camera:
             return "System Settings › Privacy & Security › Camera › Hello Notch"
+        case .localNetwork:
+            return "System Settings › Privacy & Security › Local Network › Hello Notch"
         case .notifications:
             return "System Settings › Notifications › Hello Notch › Allow"
         case .loginItems:
@@ -127,6 +151,7 @@ struct PermissionCardView: View {
     private var isGranted: Bool {
         switch kind {
         case .camera: return permissions.isCameraGranted
+        case .localNetwork: return false
         case .notifications: return permissions.isNotificationsGranted
         case .loginItems: return permissions.isLoginItemEnabled
         }
@@ -137,8 +162,11 @@ struct PermissionCardView: View {
         case .camera:
             switch permissions.cameraStatus {
             case .authorized: return "Granted"
+            case .notDetermined: return "Optional"
             default: return "Not Granted"
             }
+        case .localNetwork:
+            return "On-Demand"
         case .notifications:
             switch permissions.notificationStatus {
             case .authorized, .provisional: return "Granted"
@@ -158,7 +186,13 @@ struct PermissionCardView: View {
     private var statusColor: Color {
         switch kind {
         case .camera:
-            return permissions.isCameraGranted ? .green : .orange
+            switch permissions.cameraStatus {
+            case .authorized: return .green
+            case .notDetermined: return .secondary
+            default: return .orange
+            }
+        case .localNetwork:
+            return .secondary
         case .notifications:
             switch permissions.notificationStatus {
             case .authorized, .provisional: return .green
@@ -182,6 +216,8 @@ struct PermissionCardView: View {
             case .notDetermined: return "Request"
             default: return "Open Settings"
             }
+        case .localNetwork:
+            return "Open Settings"
         case .notifications:
             switch permissions.notificationStatus {
             case .authorized, .provisional: return nil
@@ -205,6 +241,8 @@ struct PermissionCardView: View {
             } else {
                 permissions.openCameraSettings()
             }
+        case .localNetwork:
+            permissions.openLocalNetworkSettings()
         case .notifications:
             if permissions.notificationStatus == .notDetermined {
                 permissions.requestNotifications()
@@ -223,6 +261,7 @@ struct PermissionCardView: View {
     private var compactSubtitle: String {
         switch kind {
         case .camera: return "On-demand · never auto-starts"
+        case .localNetwork: return "On-demand · Wi-Fi Receive only"
         case .notifications: return "Alert notifications enabled"
         case .loginItems: return "Starts automatically on sign in"
         }

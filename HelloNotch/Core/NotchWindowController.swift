@@ -6,6 +6,16 @@ import SwiftUI
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+}
+
+private final class NotchSensorPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
 }
 
 private final class NotchHoverSensorView: NSView {
@@ -54,6 +64,7 @@ final class NotchWindowController {
     private let batteryManager: BatteryManager
     private let caffeineManager: CaffeineManager
     private let musicStore: MusicStore
+    private let updaterController: UpdaterController
     private let onOpenMirrorPopOut: () -> Void
     private let onCloseMirrorPopOut: () -> Void
     private let onOpenTeleprompterPopOut: () -> Void
@@ -71,6 +82,7 @@ final class NotchWindowController {
     private var observers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var isScreenLocked = false
+    private var isTrackingMenu = false
     private var isUsingCompactPanelFrame = false
     private var compactFrameWorkItem: DispatchWorkItem?
     private var cancellables: Set<AnyCancellable> = []
@@ -89,6 +101,7 @@ final class NotchWindowController {
         batteryManager: BatteryManager,
         caffeineManager: CaffeineManager,
         musicStore: MusicStore,
+        updaterController: UpdaterController,
         onOpenMirrorPopOut: @escaping () -> Void,
         onCloseMirrorPopOut: @escaping () -> Void,
         onOpenTeleprompterPopOut: @escaping () -> Void,
@@ -111,6 +124,7 @@ final class NotchWindowController {
         self.batteryManager = batteryManager
         self.caffeineManager = caffeineManager
         self.musicStore = musicStore
+        self.updaterController = updaterController
         self.onOpenMirrorPopOut = onOpenMirrorPopOut
         self.onCloseMirrorPopOut = onCloseMirrorPopOut
         self.onOpenTeleprompterPopOut = onOpenTeleprompterPopOut
@@ -130,7 +144,7 @@ final class NotchWindowController {
             defer: false
         )
 
-        self.sensorPanel = NSPanel(
+        self.sensorPanel = NotchSensorPanel(
             contentRect: NSRect(x: 0, y: 0, width: 200, height: 40),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -155,6 +169,13 @@ final class NotchWindowController {
         updateMetricsAndFrame()
         panel.orderFrontRegardless()
         sensorPanel.orderFrontRegardless()
+    }
+
+    func currentExpandedScreenRect() -> NSRect {
+        NotchGeometry.expandedScreenRect(
+            for: state.metrics,
+            expandedSize: effectiveExpandedSize(for: state.metrics)
+        )
     }
 
     func expandAndFocus(module: NotchModule? = nil, holdDuration: TimeInterval? = nil) {
@@ -256,10 +277,21 @@ final class NotchWindowController {
               NSApp.modalWindow == nil else { return }
 
         ensureFullPanelFrame()
+        let mouseLocation = NSEvent.mouseLocation
+        if isCursorInCollapsedLowerStrip(mouseLocation) {
+            state.schedulePeek(delay: settings.hoverDelay)
+            return
+        }
         switch settings.openTrigger {
         case .hoverToExpand:
             state.scheduleHoverExpand(delay: settings.hoverDelay) { [weak self] in
-                self?.activeGlowModule()
+                guard let self else { return nil }
+                if self.shouldOpenUpdateViewFromCollapsedClick() {
+                    self.state.isShowingUpdateView = true
+                    return nil
+                }
+                self.state.isShowingUpdateView = false
+                return self.activeGlowModule()
             }
         case .clickToExpand:
             state.schedulePeek(delay: settings.hoverDelay)
@@ -294,6 +326,7 @@ final class NotchWindowController {
             batteryManager: batteryManager,
             caffeineManager: caffeineManager,
             musicStore: musicStore,
+            updaterController: updaterController,
             onOpenMirrorPopOut: onOpenMirrorPopOut,
             onCloseMirrorPopOut: onCloseMirrorPopOut,
             onOpenTeleprompterPopOut: onOpenTeleprompterPopOut,
@@ -403,7 +436,11 @@ final class NotchWindowController {
                 guard let self else { return }
                 self.updateMetricsAndFrame()
                 self.updateFullscreenVisibility()
-                if self.settings.openTrigger == .hoverToExpand && self.state.isPeeking && !self.state.isIntroPeeking && !self.state.isPassiveMenuPreview {
+                if self.settings.openTrigger == .hoverToExpand
+                    && self.state.isPeeking
+                    && !self.state.isIntroPeeking
+                    && !self.state.isPassiveMenuPreview
+                    && !self.isCursorInCollapsedLowerStrip(NSEvent.mouseLocation) {
                     self.state.cancelScheduledPeek()
                     self.state.isPeeking = false
                 }
@@ -412,7 +449,10 @@ final class NotchWindowController {
     }
 
     private func updateMouseInteractivity() {
-        let shouldAcceptMouse = state.isExpanded || state.isDragHovering || (state.isPeeking && !state.isPassiveMenuPreview)
+        let isInsidePeekBar = currentPeekingScreenRect().insetBy(dx: -4, dy: -2).contains(NSEvent.mouseLocation)
+        let shouldAcceptMouse = state.isExpanded
+            || state.isDragHovering
+            || (state.isPeeking && !state.isPassiveMenuPreview && isInsidePeekBar)
         if panel.ignoresMouseEvents == shouldAcceptMouse {
             panel.ignoresMouseEvents = !shouldAcceptMouse
         }
@@ -824,9 +864,37 @@ final class NotchWindowController {
                 guard let self else { return }
                 self.state.isPresentingModal = false
                 self.panel.level = .statusBar
+                self.updateMetricsAndFrame()
             }
         }
         observers.append(modalEndObserver)
+
+        let menuBeginObserver = NotificationCenter.default.addObserver(
+            forName: NSMenu.didBeginTrackingNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.state.isExpanded else { return }
+                self.isTrackingMenu = true
+                self.state.cancelScheduledCollapse()
+                self.state.cancelMenuBarHold()
+            }
+        }
+        observers.append(menuBeginObserver)
+
+        let menuEndObserver = NotificationCenter.default.addObserver(
+            forName: NSMenu.didEndTrackingNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isTrackingMenu else { return }
+                self.isTrackingMenu = false
+                self.state.cancelScheduledCollapse()
+            }
+        }
+        observers.append(menuEndObserver)
 
         let lockObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.screenIsLocked"),
@@ -964,13 +1032,21 @@ final class NotchWindowController {
     private func currentPeekingScreenRect() -> NSRect {
         let base = state.metrics
         let expandedW = effectiveExpandedSize(for: base).width
-        let peekHeight: CGFloat = (state.collapsedHitSize.height > 0)
-            ? state.collapsedHitSize.height
-            : (base.hasPhysicalNotch ? max(base.topSafeHeight, base.collapsedSize.height) + 3 : 36)
+        let peekHeight: CGFloat = base.hasPhysicalNotch
+            ? max(26, max(base.topSafeHeight, base.collapsedSize.height) + 3 + settings.notchHeightOffset)
+            : max(30, 36 + settings.notchHeightOffset)
         let topOffset = currentTopOffset
         let x = base.screenFrame.midX - expandedW / 2
         let y = base.screenFrame.maxY - topOffset - peekHeight
         return NSRect(x: x, y: y, width: expandedW, height: peekHeight + topOffset + 8)
+    }
+
+    /// True when the cursor is inside the extra vertical area below the 1-row bar
+    /// (e.g. the 2-line mini-notch lyrics strip covering browser tabs underneath).
+    private func isCursorInCollapsedLowerStrip(_ point: NSPoint, horizontalPadding: CGFloat = 8, bottomPadding: CGFloat = 6) -> Bool {
+        let collapsedRect = currentCollapsedTriggerRect().insetBy(dx: -horizontalPadding, dy: -bottomPadding)
+        let peekBarBottomY = currentPeekingScreenRect().minY
+        return collapsedRect.contains(point) && point.y < peekBarBottomY
     }
 
     private func handlePointerMoved() {
@@ -987,13 +1063,14 @@ final class NotchWindowController {
                 state.isPreviewingAppearance = false
                 state.cancelMenuBarHold()
                 state.cancelScheduledCollapse()
-            } else if state.isMenuBarHoldActive || state.isPreviewingAppearance || state.isPreviewingGlow {
-                // Keep the 5-second menu bar open / settings preview active while the cursor is outside.
+            } else if isTrackingMenu || state.isMenuBarHoldActive || state.isPreviewingAppearance || state.isPreviewingGlow {
+                // Keep the notch expanded while a menu dropdown, menu bar hold, or settings preview is active.
                 return
             } else if settings.closeTrigger.closesOnCursorExit {
                 state.scheduleHoverCollapse(delay: 0.3)
             }
         } else if state.isPeeking {
+            updateMouseInteractivity()
             if state.isPassiveMenuPreview {
                 return
             }
@@ -1006,13 +1083,26 @@ final class NotchWindowController {
                 }
                 return
             }
-            guard settings.openTrigger == .clickToExpand else {
-                state.cancelScheduledPeek()
-                state.isPeeking = false
+            let peekBarKeepRect = currentPeekingScreenRect().insetBy(dx: -12, dy: -6)
+            let inLowerLyricZone = isCursorInCollapsedLowerStrip(mouseLocation)
+
+            if settings.openTrigger == .hoverToExpand {
+                if currentPeekingScreenRect().contains(mouseLocation) {
+                    state.cancelScheduledPeekHide()
+                    state.scheduleHoverExpand(delay: settings.hoverDelay) { [weak self] in
+                        self?.activeGlowModule()
+                    }
+                } else if inLowerLyricZone || peekBarKeepRect.contains(mouseLocation) {
+                    state.cancelScheduledHoverExpand()
+                    state.cancelScheduledPeekHide()
+                } else {
+                    state.cancelScheduledHoverExpand()
+                    state.schedulePeekHide(delay: 0.14)
+                }
                 return
             }
-            let peekRect = currentPeekingScreenRect().insetBy(dx: -12, dy: -10)
-            if peekRect.contains(mouseLocation) {
+
+            if peekBarKeepRect.contains(mouseLocation) || inLowerLyricZone {
                 state.cancelScheduledPeekHide()
             } else {
                 state.schedulePeekHide(delay: 0.14)
@@ -1020,19 +1110,23 @@ final class NotchWindowController {
         } else {
             // Collapsed hover is driven by NotchHoverSensorView's NSTrackingArea when inactive,
             // and handled here as fallback when Hello Notch itself is the active app (localMove).
-            if mouseLocation.y < state.metrics.screenFrame.maxY - 80 {
+            if mouseLocation.y < state.metrics.screenFrame.maxY - 96 {
                 return
             }
             let triggerRect = currentCollapsedTriggerRect()
             if triggerRect.contains(mouseLocation) {
                 ensureFullPanelFrame()
-                switch settings.openTrigger {
-                case .hoverToExpand:
-                    state.scheduleHoverExpand(delay: settings.hoverDelay) { [weak self] in
-                        self?.activeGlowModule()
-                    }
-                case .clickToExpand:
+                if isCursorInCollapsedLowerStrip(mouseLocation) {
                     state.schedulePeek(delay: settings.hoverDelay)
+                } else {
+                    switch settings.openTrigger {
+                    case .hoverToExpand:
+                        state.scheduleHoverExpand(delay: settings.hoverDelay) { [weak self] in
+                            self?.activeGlowModule()
+                        }
+                    case .clickToExpand:
+                        state.schedulePeek(delay: settings.hoverDelay)
+                    }
                 }
             } else {
                 state.cancelScheduledPeekShow()
@@ -1085,6 +1179,34 @@ final class NotchWindowController {
         return nil
     }
 
+    private func shouldOpenUpdateViewFromCollapsedClick() -> Bool {
+        guard updaterController.shouldShowMiniNotchUpdate else { return false }
+        let showShelf = !shelfStore.items.isEmpty && settings.shelfShowFileCountBadge
+        if showShelf || activeGlowModule() != nil || localReceiveStore.isSessionActive || musicStore.shouldShowCollapsedIndicator {
+            return false
+        }
+        if settings.enableTimers && (timersStore.isEyeRestDue || (settings.timersShowCollapsedCountdown && (timersStore.isBreakPromptDue || timersStore.isCountdownComplete || timersStore.isAnyTimerRunning))) {
+            return false
+        }
+        if settings.enableBattery && settings.batteryShowCollapsedIndicator {
+            let isBatteryLow = batteryManager.percentage <= settings.batteryLowAlertThreshold
+            let isBatteryFullOrLimit = batteryManager.isPluggedIn
+                && (batteryManager.percentage >= settings.batteryFullAlertThreshold || batteryManager.percentage >= 100)
+            if batteryManager.activeAlert != nil || batteryManager.isCharging || isBatteryLow || isBatteryFullOrLimit {
+                return false
+            }
+        }
+        if settings.enableCaffeine && settings.caffeineShowCollapsedIndicator && (caffeineManager.isComplete || caffeineManager.isActive) {
+            return false
+        }
+        if settings.enablePrayerTimes && settings.prayerShowCollapsedIndicator,
+           let next = prayerTimesStore.nextPrayer,
+           next.date.timeIntervalSinceNow <= Double(settings.prayerCollapsedLeadMinutes * 60) {
+            return false
+        }
+        return true
+    }
+
     private func preferredCollapsedClickModule() -> NotchModule? {
         if let glowModule = activeGlowModule() {
             return glowModule
@@ -1115,7 +1237,7 @@ final class NotchWindowController {
     }
 
     private func handleMouseDownOutsideCheck(localEvent: NSEvent? = nil) {
-        guard !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
+        guard !isTrackingMenu, !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
 
         // Clicking controls inside Hello Notch's own Preferences/pop-out windows must never
         // collapse the notch on mouseDown (which previously caused a collapse-then-reopen bounce
@@ -1128,7 +1250,7 @@ final class NotchWindowController {
 
         if !state.isExpanded {
             if state.isPeeking {
-                let peekRect = currentPeekingScreenRect().insetBy(dx: -8, dy: -6)
+                let peekRect = currentPeekingScreenRect().insetBy(dx: -4, dy: -2)
                 if peekRect.contains(mouseLocation) {
                     if panel.canBecomeKey && !panel.isKeyWindow {
                         panel.makeKey()
@@ -1138,7 +1260,12 @@ final class NotchWindowController {
                     // and any empty area (wings or center notch) expands the full notch.
                     return
                 }
-                // Clicked outside the peeking bar -> dismiss immediately (unless pinned by passive preview)
+                // Clicking underlying app controls (e.g. browser tabs) inside the dodged lower
+                // lyric strip must keep the notch stably parked in 1-row Preview Mode.
+                if isCursorInCollapsedLowerStrip(mouseLocation) {
+                    return
+                }
+                // Clicked outside both the peeking bar and lower strip -> dismiss immediately
                 if !state.isPassiveMenuPreview {
                     state.cancelScheduledPeek()
                     state.isPeeking = false
@@ -1150,9 +1277,23 @@ final class NotchWindowController {
             let triggerRect = currentCollapsedTriggerRect()
             if triggerRect.contains(mouseLocation) {
                 ensureFullPanelFrame()
+                if isCursorInCollapsedLowerStrip(mouseLocation, horizontalPadding: 0, bottomPadding: 0) {
+                    // Fast click on an underlying control before hoverDelay elapsed: dodge into
+                    // 1-row Preview Mode instead of hijacking the click into Full Notch.
+                    state.cancelScheduledPeek()
+                    state.isPeeking = true
+                    updateMouseInteractivity()
+                    return
+                }
                 state.cancelScheduledPeek()
                 state.isPeeking = false
-                state.expand(module: preferredCollapsedClickModule())
+                if shouldOpenUpdateViewFromCollapsedClick() {
+                    state.isShowingUpdateView = true
+                    state.expand()
+                } else {
+                    state.isShowingUpdateView = false
+                    state.expand(module: preferredCollapsedClickModule())
+                }
                 panel.ignoresMouseEvents = false
                 if panel.canBecomeKey && !panel.isKeyWindow {
                     panel.makeKey()

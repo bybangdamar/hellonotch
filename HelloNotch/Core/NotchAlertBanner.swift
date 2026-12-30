@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct NotchAlertBanner: View {
@@ -113,6 +114,8 @@ struct NotchAlertBanner: View {
 
 struct NotchCompletionView: View {
     let icon: String
+    var iconAssetName: String? = nil
+    var iconNSImage: NSImage? = nil
     let tint: Color
     let title: String
     let subtitlePrefix: String
@@ -120,6 +123,7 @@ struct NotchCompletionView: View {
     let subtitleSuffix: String
     let primaryTitle: String
     var primaryForeground: Color? = nil
+    var dismissTitle: String = "Dismiss"
     let primaryAction: () -> Void
     let dismissAction: () -> Void
 
@@ -147,19 +151,37 @@ struct NotchCompletionView: View {
 
             VStack(spacing: 10) {
                 // Squircle icon badge
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(accentTint.opacity(0.16))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .strokeBorder(accentTint.opacity(0.45), lineWidth: 1)
-                        )
-                    Image(systemName: icon)
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(accentTint)
+                if let iconNSImage {
+                    Image(nsImage: iconNSImage)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .shadow(color: palette.ambient.opacity(isPulsing ? 0.45 : 0.18), radius: isPulsing ? 12 : 6)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(accentTint.opacity(0.16))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .strokeBorder(accentTint.opacity(0.45), lineWidth: 1)
+                            )
+                        if let iconAssetName {
+                            Image(iconAssetName)
+                                .renderingMode(.template)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 24, height: 18)
+                                .foregroundStyle(accentTint)
+                        } else {
+                            Image(systemName: icon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(accentTint)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .shadow(color: palette.ambient.opacity(isPulsing ? 0.45 : 0.18), radius: isPulsing ? 12 : 6)
                 }
-                .frame(width: 44, height: 44)
-                .shadow(color: palette.ambient.opacity(isPulsing ? 0.45 : 0.18), radius: isPulsing ? 12 : 6)
 
                 VStack(spacing: 4) {
                     Text(title)
@@ -199,7 +221,7 @@ struct NotchCompletionView: View {
                     ))
 
                     Button(action: dismissAction) {
-                        Text("Dismiss")
+                        Text(dismissTitle)
                             .font(.system(size: 12, weight: .semibold))
                             .padding(.horizontal, 18)
                             .padding(.vertical, 7)

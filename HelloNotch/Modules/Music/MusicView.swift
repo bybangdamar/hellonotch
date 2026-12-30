@@ -17,19 +17,21 @@ struct MusicVinylDiscView: View {
     @State private var playStartedAt: Date?
 
     var body: some View {
-        let holeSize = max(10, size * 0.16)
-        let centerRingSize = max(18, size * 0.25)
+        let isTiny = size < 32
+        let holeSize = isTiny ? max(3.2, size * 0.18) : max(10, size * 0.16)
+        let centerRingSize = isTiny ? max(5.6, size * 0.31) : max(18, size * 0.25)
+        let frameInterval: TimeInterval = isTiny ? (1.0 / 15.0) : (1.0 / 30.0)
 
         Group {
             if isPlaying, let start = playStartedAt {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                TimelineView(.animation(minimumInterval: frameInterval)) { context in
                     let delta = max(0, context.date.timeIntervalSince(start)) * degreesPerSecond
                     let angle = (accumulatedAngle + delta).truncatingRemainder(dividingBy: 360.0)
-                    discContent(holeSize: holeSize, centerRingSize: centerRingSize)
+                    discContent(holeSize: holeSize, centerRingSize: centerRingSize, isTiny: isTiny)
                         .rotationEffect(.degrees(angle))
                 }
             } else {
-                discContent(holeSize: holeSize, centerRingSize: centerRingSize)
+                discContent(holeSize: holeSize, centerRingSize: centerRingSize, isTiny: isTiny)
                     .rotationEffect(.degrees(accumulatedAngle))
             }
         }
@@ -74,7 +76,10 @@ struct MusicVinylDiscView: View {
         )
         .overlay(
             Circle()
-                .strokeBorder(Color.white.opacity(isDarkSurface ? 0.18 : 0.28), lineWidth: size >= 180 ? 1.5 : 0.9)
+                .strokeBorder(
+                    Color.white.opacity(isDarkSurface ? 0.18 : 0.28),
+                    lineWidth: size >= 180 ? 1.5 : (size < 32 ? 0.55 : 0.9)
+                )
         )
         .shadow(
             color: showShadow ? Color.black.opacity(isDarkSurface ? 0.42 : 0.18) : .clear,
@@ -83,7 +88,7 @@ struct MusicVinylDiscView: View {
         )
     }
 
-    private func discContent(holeSize: CGFloat, centerRingSize: CGFloat) -> some View {
+    private func discContent(holeSize: CGFloat, centerRingSize: CGFloat, isTiny: Bool) -> some View {
         ZStack {
             // Album artwork clipped into a circular disc
             if let artwork {
@@ -110,12 +115,14 @@ struct MusicVinylDiscView: View {
             }
 
             // Subtle vinyl groove rings
-            Circle()
-                .strokeBorder(Color.black.opacity(0.14), lineWidth: size >= 180 ? 1.2 : 0.6)
-                .padding(size * 0.08)
-            Circle()
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: size >= 180 ? 0.8 : 0.4)
-                .padding(size * 0.16)
+            if !isTiny {
+                Circle()
+                    .strokeBorder(Color.black.opacity(0.14), lineWidth: size >= 180 ? 1.2 : 0.6)
+                    .padding(size * 0.08)
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: size >= 180 ? 0.8 : 0.4)
+                    .padding(size * 0.16)
+            }
 
             // Center disc collar & spindle hole
             Circle()
@@ -123,7 +130,7 @@ struct MusicVinylDiscView: View {
                 .frame(width: centerRingSize, height: centerRingSize)
                 .overlay(
                     Circle()
-                        .strokeBorder(Color.white.opacity(0.28), lineWidth: size >= 180 ? 1.0 : 0.6)
+                        .strokeBorder(Color.white.opacity(0.28), lineWidth: size >= 180 ? 1.0 : (isTiny ? 0.4 : 0.6))
                 )
 
             Circle()
@@ -131,7 +138,7 @@ struct MusicVinylDiscView: View {
                 .frame(width: holeSize, height: holeSize)
                 .overlay(
                     Circle()
-                        .strokeBorder(Color.black.opacity(0.35), lineWidth: size >= 180 ? 1.2 : 0.6)
+                        .strokeBorder(Color.black.opacity(0.35), lineWidth: size >= 180 ? 1.2 : (isTiny ? 0.4 : 0.6))
                 )
         }
         .frame(width: size, height: size)
@@ -368,7 +375,7 @@ struct MusicView: View {
 
             MusicVinylDiscView(
                 artwork: store.fullArtwork,
-                isPlaying: isPlaying,
+                isPlaying: isPlaying && !store.isDisplayInactive,
                 size: size,
                 accentColor: glowPalette.accent,
                 ambientColor: ambientPalette.ambient,
@@ -412,6 +419,80 @@ struct MusicView: View {
     private func phase2TrailingSlot() -> some View {
         HStack(spacing: 5) {
             if isInlineLyricsActive {
+                if case .synced = store.lyricsState {
+                    Menu {
+                        ForEach(MusicStore.syncOptions, id: \.self) { option in
+                            Button {
+                                store.adjustLyricOffset(by: option - store.lyricTimeOffset)
+                            } label: {
+                                if abs(option - store.lyricTimeOffset) < 0.001 {
+                                    Label(MusicStore.formatSync(option), systemImage: "checkmark")
+                                } else {
+                                    Text(MusicStore.formatSync(option))
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(MusicStore.formatSync(store.lyricTimeOffset))
+                                .monospacedDigit()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(.primary.opacity(0.55))
+                        }
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(abs(store.lyricTimeOffset) > 0.001 ? glowPalette.accent : .primary.opacity(0.80))
+                        .padding(.horizontal, 7)
+                        .frame(height: 24)
+                        .background(
+                            Capsule()
+                                .fill(abs(store.lyricTimeOffset) > 0.001 ? glowPalette.accent.opacity(0.16) : Color.primary.opacity(0.08))
+                        )
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .pointerOnHover()
+                    .help("Adjust Lyrics Timing Offset")
+
+                    Menu {
+                        ForEach(MusicStore.speedOptions, id: \.self) { option in
+                            Button {
+                                store.adjustLyricSpeed(by: option - store.lyricSpeedMultiplier)
+                            } label: {
+                                if abs(option - store.lyricSpeedMultiplier) < 0.001 {
+                                    Label(MusicStore.formatSpeed(option), systemImage: "checkmark")
+                                } else {
+                                    Text(MusicStore.formatSpeed(option))
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(MusicStore.formatSpeed(store.lyricSpeedMultiplier))
+                                .monospacedDigit()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(.primary.opacity(0.55))
+                        }
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(abs(store.lyricSpeedMultiplier - 1.0) > 0.001 ? glowPalette.accent : .primary.opacity(0.80))
+                        .padding(.horizontal, 7)
+                        .frame(height: 24)
+                        .background(
+                            Capsule()
+                                .fill(abs(store.lyricSpeedMultiplier - 1.0) > 0.001 ? glowPalette.accent.opacity(0.16) : Color.primary.opacity(0.08))
+                        )
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .pointerOnHover()
+                    .help("Adjust Lyrics Sync Speed")
+                }
+
                 Button {
                     store.reloadLyrics()
                 } label: {
@@ -548,40 +629,41 @@ struct MusicView: View {
 
             case .synced(let lines):
                 let activeIdx = store.activeLyricLineIndex
-                let activeText: String = {
-                    guard let activeIdx, lines.indices.contains(activeIdx) else { return "♪" }
-                    let text = lines[activeIdx].text
-                    return text.isEmpty ? "♪" : text
-                }()
-                let nextText: String? = {
-                    let startIdx = (activeIdx ?? -1) + 1
-                    guard startIdx < lines.count else { return nil }
-                    for idx in startIdx..<lines.count where !lines[idx].text.isEmpty {
-                        return lines[idx].text
-                    }
-                    return nil
-                }()
+                let pair = MusicStore.syncedLyricPair(in: lines, activeIndex: activeIdx)
 
                 VStack(spacing: 1.5) {
-                    Text(activeText)
+                    Text(pair.active)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .blur(radius: inlineLyricBlur)
                         .id("inline-active-\(activeIdx ?? -1)")
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .transition(
+                            .asymmetric(
+                                insertion: .move(edge: .bottom).combined(with: .opacity),
+                                removal: .move(edge: .top).combined(with: .opacity)
+                            )
+                        )
 
-                    if let nextText {
+                    if let nextText = pair.next {
                         Text(nextText)
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary.opacity(0.62))
                             .lineLimit(1)
+                            .id("inline-next-\(activeIdx ?? -1)")
+                            .transition(
+                                .asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .move(edge: .top).combined(with: .opacity)
+                                )
+                            )
                     }
                 }
-                .animation(.easeOut(duration: 0.22), value: activeIdx)
+                .clipped()
+                .animation(.spring(response: 0.42, dampingFraction: 0.86), value: activeIdx)
                 .onChange(of: store.activeLyricLineIndex) { _, _ in
-                    inlineLyricBlur = 4
-                    withAnimation(.easeOut(duration: 0.20)) {
+                    inlineLyricBlur = 2.5
+                    withAnimation(.easeOut(duration: 0.24)) {
                         inlineLyricBlur = 0
                     }
                 }

@@ -78,7 +78,9 @@ Output when a build/release is explicitly requested:
   - `# Hello Notch vX.Y.Z` + short bold tagline + version/build/macOS requirement.
   - Categorized highlights (`## ✨ What’s New`, `## 🛠 Improvements`, `## 🐛 Fixes` — only applicable sections).
   - `## 🔒 Privacy & Security` summary.
-  - `## 📦 Installation & First Launch` (System Settings `Open Anyway` + `xattr -cr` note).
+  - `## 📦 Installation & First Launch` — **always** include both:
+    - **Option A — Easiest (via System Settings)**: Open `.dmg` → drag to `Applications` → launch → click **Done** (do NOT click Move to Trash) → **System Settings → Privacy & Security → Open Anyway**.
+    - **Option B — Quickest (via Terminal)**: Open `.dmg` → drag to `Applications` → open **Terminal** → `Copy and paste this command in Terminal, then press Enter:` → `xattr -cr "/Applications/Hello Notch.app"` → launch from `Applications`. (Include the `xattr -cr ~/Downloads/HelloNotch.dmg` tip if the `.dmg` itself is blocked.)
   - `## 🔐 Checksum & Build Info` (exact file sizes and SHA-256 checksums).
 
 ---

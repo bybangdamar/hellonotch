@@ -212,6 +212,25 @@ final class AppSettings: ObservableObject {
     @AppStorage("prayerShowNotchGlow") var prayerShowNotchGlow: Bool = true
     @AppStorage("prayerGlowColor") var prayerGlowColor: GlowColorPreset = .green
 
+    // MARK: - Updates
+    @AppStorage("automaticallyChecksForUpdates") var automaticallyChecksForUpdates: Bool = true
+    @AppStorage("skippedUpdateVersion") var skippedUpdateVersion: String = ""
+    @AppStorage("dismissedMiniNotchVersion") var dismissedMiniNotchVersion: String = ""
+    @AppStorage("showUpdateBannerInMiniNotch") var showUpdateBannerInMiniNotch: Bool = true
+    @AppStorage("updateGlowColor") var updateGlowColor: GlowColorPreset = .light
+    @AppStorage("lastSuccessfulUpdateCheckTimestamp") var lastSuccessfulUpdateCheckTimestamp: Double = 0
+
+    var lastSuccessfulUpdateCheckDate: Date? {
+        get {
+            lastSuccessfulUpdateCheckTimestamp > 0
+                ? Date(timeIntervalSince1970: lastSuccessfulUpdateCheckTimestamp)
+                : nil
+        }
+        set {
+            lastSuccessfulUpdateCheckTimestamp = newValue?.timeIntervalSince1970 ?? 0
+        }
+    }
+
     var orderedModules: [NotchModule] {
         let savedIDs = moduleOrderRaw
             .split(separator: ",")

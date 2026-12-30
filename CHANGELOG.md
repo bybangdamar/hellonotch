@@ -4,21 +4,27 @@ All notable changes to **Hello Notch** are documented in this file.
 
 ---
 
-## Unreleased (post-v1.0.6)
+## v1.0.7 (Build 8) — 2026-12-30
 
 ### Added
+- **Quiet Weekly Sparkle 2 Auto-Update Flow**: Silent background checks governed by a Monday catch-up schedule (5-minute launch delay, updates `lastSuccessfulUpdateCheckTimestamp` only on success), separate `Later` (Mini Notch only) vs `Skip This Version` persistence, lowest-priority idle Mini Notch update banner with **Light** default glow, Full Notch update prompt reusing `NotchCompletionView` + app icon, `6pt` static accent dot on pinned **Settings** and **About** sidebar, dynamic Menu Bar item, and **About → UPDATES** preferences card.
+- **Terms of Service & Privacy Policy**: Added `TERMS_AND_PRIVACY.md` and an in-app **Terms of Service & Privacy Policy** sheet under **About → SUPPORT & LEGAL** with shared `@bybangdamar` social buttons (Light & Dark adaptive).
+- **Transparent Permissions Page**: Grouped **Preferences → Permissions** into **OPTIONAL PERMISSIONS** (Camera, Local Network, Notifications) and **SYSTEM INTEGRATION** (Launch at Login) with plain **Privacy-First Design** header and animated **Refresh → ✓ Updated** button.
+- **Playwrite South Africa Hello Intro**: Replaced `hello.svg` with OFL-licensed `hello-playwrite-za.svg` (stroke-drawn animation + thickened outline), archived `THIRD_PARTY_LICENSES/Playwrite_ZA_OFL.txt`, and added the license entry in **LicensePreferencesView**.
 - **Scan to Send File (Local Wi-Fi Receive)** inside **Dropzone**:
   - Zero-dependency local HTTP receive server (`Network.framework` `NWListener`) with ephemeral port, fresh 24-byte `SecRandomCopyBytes` token, constant-time validation, streaming multipart uploads (`1 GiB`/file max + free disk check), strict filename sanitization, and automatic folder categorization under `~/Documents/Hello Notch/{image,document,music,video,other}/` (`0700`/`0600`).
   - Self-contained offline mobile web uploader featuring the inline **Hello Notch** icon, multi-file upload queue, real-time progress bars, and graceful **Session Ended** state.
-  - 2-column Notch Receive UI with clickable **QR Code** (opens zoomed floating panel with caption, `Copy Link`, and `Esc` close), **`Active · Expires in Xm`** badge, **`Stop`** button, how-to description, and bordered **`Received Files`** list with horizontal empty state and `Reveal` action.
-  - Collapsed notch live indicator (`qrcode` + `Live` / `Receiving` / count) clicking straight to **Dropzone → Receive**.
+  - 2-column Notch Receive UI with clickable **QR Code** (opens zoomed floating panel with caption, `Copy Link`, and `Esc` close), **`Active in MM:SS`** live countdown, **`Stop`** button, how-to description, and clean **`Received Files`** list with `Reveal` action.
+  - Collapsed notch live indicator (`qrcode` + live `MM:SS` countdown) clicking straight to **Dropzone → Receive**.
   - **Preferences → Dropzone → Scan to Send (Local Receive)** with `Auto-Stop Timeout` (`10 / 15 / 30 min`), `Save Location`, `Open in Finder`, and alert/sound toggles.
   - Fail-closed lifecycle: auto-stops on `Stop`, Sleep, Screen Sleep, Lock Screen, inactivity timeout, and quit.
 
 ### Improved
-- **Check for Updates (About)**: Fixed `.accessory` app activation & notch modal lowering so Sparkle alerts always appear in front; added spinner (`Checking...`) and inline status (`You're up to date`, `Update available`, `Update check failed`); handled active `sessionInProgress` gracefully.
-- **CPU & Memory Optimization**: Removed `Animatable` / `number ++` counting animations (`AnimatedDurationText`, `AnimatedHydrationCountdownText`, `AnimatedCountText`, `revealProgress`) from **Timers** (Pomodoro, Break, Timer) and **Hydration**.
-- **Documentation**: Reorganized docs into `PRD.md`, `DESIGN.md`, `CHANGELOG.md`, `ENGINEERING.md`, `SECURITY.md`, and `RELEASE.md`, with a beginner-friendly unsigned DMG installation guide in `README.md`.
+- **Lossless Zero-RAM Clipboard Images**: Stores original `.png`/`.tiff` bytes directly on disk (`HelloNotch YYYY-MM-DD HHmmss.png`/`.tiff`, `0700`/`0600`), writes `NSURL` directly on paste, decodes 480px thumbnails on demand for grid previews, and deletes files automatically on remove/clear/prune.
+- **Mini Notch Priority & Music Polish**: Latest-active priority between Music & running Timer, Battery low/full alerts above Music & Timer, auto-pause Music once when Prayer reminder triggers, live `-M:SS` time left in Mini Notch Music, smooth bottom-to-top spring lyric strip below Mini Notch, Chrome tab hover/click fix in Preview Mode, synced Sync/Speed dropdowns in Full Notch Music, `MusicVinylDiscView` in Mini Notch, and smooth morphing portal transition between Full Notch and Fullscreen Music.
+- **About & Window Stability**: Scrollable **About** page with wrapped description, blended update banner card, `Hello Notch vX.Y.Z (B)` + `Updated MMM d, yyyy` header, Light/Dark adaptive social buttons, and `constrainFrameRect(_:to:)` override on `NotchPanel`/`NotchSensorPanel` so AppKit never pushes the Mini Notch below the menu bar during Sparkle modal elevation.
+- **Fixes**: Fixed Mini Notch Prayer right-side text truncation (`en_US_POSIX` formatter), Hydration unused variable warning, hover-then-click opening Full Notch Update view, and Music artwork/timeline/seek edge cases.
+- **CPU & Memory Optimization**: Removed `Animatable` / `number ++` counting animations from **Timers** and **Hydration**, paused Music ticks/animations on lock/sleep, and coalesced seeks in `MediaRemoteAdapterService`.
 
 ---
 
