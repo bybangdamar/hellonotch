@@ -41,7 +41,7 @@ UNEXPECTED_RESOURCES=()
 for entry in "${RESOURCES_DIR}"/*(N); do
   name="$(basename "${entry}")"
   case "${name}" in
-    AppIcon.icns|Assets.car|mediaremote-adapter.pl|notif.mp3|indonesia_cities.json|*.lproj|*.strings|*.stringsdata)
+    AppIcon.icns|Assets.car|default.metallib|mediaremote-adapter.pl|notif.mp3|indonesia_cities.json|*.lproj|*.strings|*.stringsdata)
       ;;
     *)
       UNEXPECTED_RESOURCES+=("${name}")

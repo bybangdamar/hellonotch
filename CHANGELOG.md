@@ -4,6 +4,16 @@ All notable changes to **Hello Notch** are documented in this file.
 
 ---
 
+## v1.0.9 (Build 10) — 2026-12-31
+
+### Improved
+- **Redesigned Scan to Send Web Uploader**: Updated the self-contained local Wi-Fi uploader page in `LocalReceiveServer.swift` with a cleaner layout (header directly on `#F8FAFC` canvas, `Active` pill badge, spacious rounded dropzone card with updated copy *"Send files seamlessly / Tap below or drag & drop items directly into your Mac."*, standalone `TRANSFERS` card list with `Clear completed`, slim progress bars, and lock footer).
+- **Whole-Window Drag & Drop**: Dropping files anywhere on the Scan to Send web page (even outside the dropzone card) now queues uploads directly with anti-flicker `dragDepth` highlighting and prevents the browser from navigating away.
+- **Metal Shaders & Visual Polish**: Added `HydrationLiquidShader.metal` (Hydration liquid wave shader), `AlbumAuraShader.metal` (fluid album aura backdrop for Fullscreen Music lyrics), and updated `HelloIntroView.swift`, and whitelisted compiled `default.metallib` in `scripts/build_dmg.sh`.
+- **Automatic Post-Update Cache Cleanup**: Added a one-time, explicit-whitelist cleanup in `AppDelegate` when `CFBundleVersion` changes (`URLCache.shared`, `~/Library/Caches/id.hello.notch/`, `LyricsCache/`, abandoned `.incoming/` staging files, and temp `Dropzone_*.zip` archives). Preserves all user data including `~/Pictures/Hello Notch/` Mirror snapshots, received Scan to Send files, Clipboard history, Teleprompter scripts, and active `UserDefaults`.
+
+---
+
 ## v1.0.8 (Build 9) — 2026-12-30
 
 ### Improved

@@ -1,184 +1,187 @@
 import Foundation
 import SwiftUI
 
-private struct OceanWaveShape: Shape {
-    /// Horizontal phase in radians.
-    var phase: Double
-    /// Normalized fill level from bottom (0 = empty, 1 = full).
-    var level: CGFloat
-    /// Wave crest amplitude in points.
-    var amplitude: CGFloat
-    /// Number of wave cycles across the width.
-    var frequency: Double
+private enum SplashPhysics {
+    /// Matches kSplashLifetime in HydrationLiquidShader.metal.
+    static let totalDuration: TimeInterval = 2.25
+    /// Fixed 4 slots matching splash0...splash3 in the Metal shader.
+    static let maxConcurrentSplashes = 4
+    /// Fixed 2 slots matching drain0...drain1 in the Metal shader.
+    static let maxConcurrentDrains = 2
+    /// Initial smooth water-fill duration when HydrationView first appears.
+    static let startupRevealDuration: TimeInterval = 0.72
 
-    var animatableData: AnimatablePair<Double, CGFloat> {
-        get { AnimatablePair(phase, level) }
-        set {
-            phase = newValue.first
-            level = newValue.second
-        }
+    /// Underdamped spring step response (0 before dt <= 0, subtle overshoot, settles at 1.0).
+    static func dampedStepResponse(dt: Double, zeta: Double, omega: Double) -> Double {
+        guard dt > 0 else { return 0 }
+        if dt >= 1.95 { return 1.0 }
+        let root = sqrt(max(0.001, 1.0 - zeta * zeta))
+        let wd = omega * root
+        let decay = exp(-zeta * omega * dt)
+        return 1.0 - decay * (cos(wd * dt) + (zeta / root) * sin(wd * dt))
     }
 
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let clampedLevel = max(0.0, min(1.0, level))
-        let baseY = rect.height * (1.0 - clampedLevel)
-        let width = max(1, rect.width)
-        let steps = Int(max(40, width / 4))
+     /// Continuous C2-smooth drain curve for Reset: vortex spins up first, then water glides down without pausing.
+    static func smoothResetDrainCurve(q: Double) -> Double {
+        let clampedQ = max(0.0, min(1.0, q))
+        if clampedQ <= 0.0 { return 0.0 }
+        if clampedQ >= 1.0 { return 1.0 }
+        let u = pow(clampedQ, 1.22)
+        return u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
+    }
 
-        path.move(to: CGPoint(x: 0, y: rect.height))
-        for i in 0...steps {
-            let x = (CGFloat(i) / CGFloat(steps)) * width
-            let normalizedX = Double(x / width)
-            let y = baseY + sin(normalizedX * frequency * 2.0 * .pi + phase) * amplitude
-            path.addLine(to: CGPoint(x: x, y: y))
+
+    static func frameProgress(
+        at relativeNow: TimeInterval,
+        baseProgress: Double,
+        startupRevealStart: TimeInterval?,
+        splashEvents: [SplashEvent],
+        drainEvents: [DrainEvent]
+    ) -> Double {
+        let revealFactor: Double
+        if let start = startupRevealStart {
+            let u = max(0.0, min(1.0, (relativeNow - start) / startupRevealDuration))
+            revealFactor = 1.0 - pow(1.0 - u, 3.0)
+        } else {
+            revealFactor = 1.0
         }
-        path.addLine(to: CGPoint(x: width, y: rect.height))
-        path.closeSubpath()
-        return path
+
+        var level = baseProgress * revealFactor
+
+        // Add volume strictly after each waterdrop impacts the surface (dt >= 0).
+        for event in splashEvents where event.progressDelta > 0 {
+            let dt = relativeNow - event.relativeStartTime - Double(event.fallDuration)
+            guard dt > 0 else { continue }
+            level += event.progressDelta * dampedStepResponse(dt: dt, zeta: 0.58, omega: 9.0)
+        }
+
+        // Drain volume smoothly ('-' compact or 'Reset' continuous whirlpool).
+        for event in drainEvents where event.progressDelta > 0 {
+            let elapsed = relativeNow - event.relativeStartTime
+            guard elapsed > 0 else { continue }
+            if event.steps >= 2 {
+                let q = elapsed / max(Double(event.duration), 0.01)
+                level -= event.progressDelta * smoothResetDrainCurve(q: q)
+            } else {
+                level -= event.progressDelta * dampedStepResponse(dt: elapsed, zeta: 0.76, omega: 5.2)
+            }
+        }
+
+
+        return max(0.0, min(1.0, level))
     }
 }
 
-private struct DeepOceanParallaxBackground: View, Animatable {
-    var progress: Double
+private struct SplashEvent: Identifiable, Equatable {
+    let id = UUID()
+    let relativeStartTime: TimeInterval
+    let impactXFraction: Float
+    let fallDuration: Float
+    let seed: Float
+    var progressDelta: Double
+}
+
+private struct DrainEvent: Identifiable, Equatable {
+    let id = UUID()
+    let relativeStartTime: TimeInterval
+    let drainXFraction: Float
+    let duration: Float
+    let strength: Float
+    /// 0 for compact '-' drain; 2...4 for staged central 'Reset' whirlpool drain.
+    let steps: Float
+    var progressDelta: Double
+}
+
+private struct MetalLiquidBackground: View {
+    let baseProgress: Double
+    let startupRevealStart: TimeInterval?
     let baseColor: Color
+    let isDarkSurface: Bool
+    let shaderEpoch: TimeInterval
+    let splashEvents: [SplashEvent]
+    let drainEvents: [DrainEvent]
+    let isHighFPSActive: Bool
 
-    var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    private var resolvedBaseNSColor: NSColor {
+    private var resolvedBaseColor: Color {
         let base = NSColor(baseColor).usingColorSpace(.sRGB) ?? NSColor.cyan
         let lum = 0.299 * base.redComponent + 0.587 * base.greenComponent + 0.114 * base.blueComponent
-        // Lift ultra-dark presets (e.g. Dark glow) so wave layers stay visible on dark notch surfaces.
         if lum < 0.28 {
-            return base.blended(withFraction: 0.36, of: .white) ?? NSColor(white: 0.42, alpha: 1.0)
+            return Color(nsColor: base.blended(withFraction: 0.36, of: .white) ?? NSColor(white: 0.42, alpha: 1.0))
         }
-        // Deepen ultra-light presets (e.g. Light glow) so wave layers stay visible on light notch surfaces.
         if lum > 0.85 {
-            return NSColor(red: 0.56, green: 0.58, blue: 0.62, alpha: 1.0)
+            return Color(nsColor: NSColor(red: 0.54, green: 0.58, blue: 0.62, alpha: 1.0))
         }
-        return base
+        return Color(nsColor: base.withAlphaComponent(1.0))
     }
 
-    private func shadedColor(mixBlack: CGFloat) -> Color {
-        let base = resolvedBaseNSColor
-        let mixed = base.blended(withFraction: mixBlack, of: .black) ?? base
-        return Color(nsColor: mixed)
+    private func packedSplashSlot(_ index: Int, relativeNow: TimeInterval) -> (Float, Float, Float, Float) {
+        guard index < splashEvents.count else {
+            return (0, 0, 0, 0)
+        }
+        let event = splashEvents[index]
+        let dtSinceImpact = Float(relativeNow - event.relativeStartTime - Double(event.fallDuration))
+        guard dtSinceImpact >= -event.fallDuration - 0.05 && dtSinceImpact < Float(SplashPhysics.totalDuration) else {
+            return (0, 0, 0, 0)
+        }
+        return (event.impactXFraction, dtSinceImpact, event.fallDuration, event.seed)
     }
 
-    private func tintedColor(mixWhite: CGFloat) -> Color {
-        let base = resolvedBaseNSColor
-        let mixed = base.blended(withFraction: mixWhite, of: .white) ?? base
-        return Color(nsColor: mixed)
+    private func packedDrainSlot(_ index: Int, relativeNow: TimeInterval) -> (Float, Float, Float, Float, Float) {
+        guard index < drainEvents.count else {
+            return (0, 0, 0, 0, 0)
+        }
+        let event = drainEvents[index]
+        let elapsed = Float(relativeNow - event.relativeStartTime)
+        guard elapsed >= 0 && elapsed < event.duration else {
+            return (0, 0, 0, 0, 0)
+        }
+        return (event.drainXFraction, elapsed, event.duration, event.strength, event.steps)
     }
-
-    private struct WaterBubble {
-        let xFraction: CGFloat
-        let speed: Double
-        let phaseOffset: Double
-        let radius: CGFloat
-        let swayAmp: CGFloat
-        let swayFreq: Double
-        let alpha: Double
-    }
-
-    private static let bubbles: [WaterBubble] = [
-        .init(xFraction: 0.08, speed: 0.06, phaseOffset: 0.12, radius: 3.2, swayAmp: 4.5, swayFreq: 0.75, alpha: 0.28),
-        .init(xFraction: 0.16, speed: 0.05, phaseOffset: 0.64, radius: 2.0, swayAmp: 3.0, swayFreq: 0.95, alpha: 0.22),
-        .init(xFraction: 0.23, speed: 0.07, phaseOffset: 0.37, radius: 4.0, swayAmp: 5.5, swayFreq: 0.60, alpha: 0.26),
-        .init(xFraction: 0.31, speed: 0.055, phaseOffset: 0.85, radius: 2.4, swayAmp: 3.5, swayFreq: 0.85, alpha: 0.24),
-        .init(xFraction: 0.39, speed: 0.08, phaseOffset: 0.21, radius: 1.8, swayAmp: 2.8, swayFreq: 1.05, alpha: 0.20),
-        .init(xFraction: 0.46, speed: 0.06, phaseOffset: 0.52, radius: 3.6, swayAmp: 5.0, swayFreq: 0.70, alpha: 0.26),
-        .init(xFraction: 0.54, speed: 0.065, phaseOffset: 0.78, radius: 2.2, swayAmp: 3.8, swayFreq: 0.90, alpha: 0.22),
-        .init(xFraction: 0.61, speed: 0.045, phaseOffset: 0.09, radius: 4.2, swayAmp: 6.0, swayFreq: 0.55, alpha: 0.25),
-        .init(xFraction: 0.68, speed: 0.075, phaseOffset: 0.44, radius: 2.6, swayAmp: 4.0, swayFreq: 0.80, alpha: 0.24),
-        .init(xFraction: 0.75, speed: 0.05, phaseOffset: 0.91, radius: 1.9, swayAmp: 3.0, swayFreq: 1.10, alpha: 0.20),
-        .init(xFraction: 0.83, speed: 0.065, phaseOffset: 0.31, radius: 3.4, swayAmp: 4.8, swayFreq: 0.65, alpha: 0.27),
-        .init(xFraction: 0.90, speed: 0.05, phaseOffset: 0.69, radius: 2.3, swayAmp: 3.4, swayFreq: 0.90, alpha: 0.22),
-        .init(xFraction: 0.95, speed: 0.07, phaseOffset: 0.55, radius: 3.0, swayAmp: 3.8, swayFreq: 0.78, alpha: 0.25)
-    ]
 
     var body: some View {
-        let clamped = max(0.0, min(1.0, progress))
-        let animatedLevel = CGFloat(0.12 + clamped * 0.78)
-        let backWaveColor = shadedColor(mixBlack: 0.72)
-        let midWaveColor = shadedColor(mixBlack: 0.44)
-        let frontWaveColor = tintedColor(mixWhite: 0.22)
-        let midGradientColor = shadedColor(mixBlack: 0.24)
-        let deepGradientColor = shadedColor(mixBlack: 0.70)
+        let shaderBaseColor = resolvedBaseColor
 
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let phaseBack = (t / 20.0) * 2.0 * .pi
-            let phaseMid = -(t / 15.0) * 2.0 * .pi + 1.4
-            let phaseFront = (t / 10.0) * 2.0 * .pi + 2.8
+        GeometryReader { geo in
+            let viewSize = geo.size
 
-            Canvas(rendersAsynchronously: false) { context, size in
-                let rect = CGRect(origin: .zero, size: size)
-
-                // Layer 1 (Back - 20s gentle wave)
-                let backPath = OceanWaveShape(
-                    phase: phaseBack,
-                    level: min(0.95, animatedLevel + 0.06),
-                    amplitude: 11,
-                    frequency: 1.35
-                ).path(in: rect)
-                context.fill(backPath, with: .color(backWaveColor.opacity(0.92)))
-
-                // Layer 2 (Middle - 15s reverse wave)
-                let midPath = OceanWaveShape(
-                    phase: phaseMid,
-                    level: min(0.93, animatedLevel + 0.03),
-                    amplitude: 9,
-                    frequency: 1.65
-                ).path(in: rect)
-                context.fill(midPath, with: .color(midWaveColor.opacity(0.92)))
-
-                // Layer 3 (Front - 10s wave blended into deep dark gradient at bottom)
-                let frontPath = OceanWaveShape(
-                    phase: phaseFront,
-                    level: animatedLevel,
-                    amplitude: 7.5,
-                    frequency: 1.9
-                ).path(in: rect)
-                context.fill(
-                    frontPath,
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: frontWaveColor, location: 0.0),
-                            .init(color: midGradientColor, location: 0.58),
-                            .init(color: deepGradientColor, location: 1.0)
-                        ]),
-                        startPoint: .zero,
-                        endPoint: CGPoint(x: 0, y: size.height)
+            TimelineView(.animation(minimumInterval: isHighFPSActive ? (1.0 / 60.0) : (1.0 / 30.0))) { timeline in
+                let relativeNow = max(0.0, timeline.date.timeIntervalSinceReferenceDate - shaderEpoch)
+                let frameLevel = Float(
+                    SplashPhysics.frameProgress(
+                        at: relativeNow,
+                        baseProgress: baseProgress,
+                        startupRevealStart: startupRevealStart,
+                        splashEvents: splashEvents,
+                        drainEvents: drainEvents
                     )
                 )
 
-                // Layer 4: Subtle rising water bubbles clipped strictly inside the front wave body
-                var bubbleCtx = context
-                bubbleCtx.clip(to: frontPath)
-                let surfaceY = size.height * (1.0 - animatedLevel)
-                let travelHeight = max(24, size.height - surfaceY + 12)
+                let s0 = packedSplashSlot(0, relativeNow: relativeNow)
+                let s1 = packedSplashSlot(1, relativeNow: relativeNow)
+                let s2 = packedSplashSlot(2, relativeNow: relativeNow)
+                let s3 = packedSplashSlot(3, relativeNow: relativeNow)
+                let d0 = packedDrainSlot(0, relativeNow: relativeNow)
+                let d1 = packedDrainSlot(1, relativeNow: relativeNow)
 
-                for bubble in Self.bubbles {
-                    let progressY = (t * bubble.speed + bubble.phaseOffset).truncatingRemainder(dividingBy: 1.0)
-                    let y = (size.height + bubble.radius + 4) - CGFloat(progressY) * travelHeight
-                    let sway = sin(t * bubble.swayFreq + bubble.phaseOffset * 10.0) * bubble.swayAmp
-                    let x = bubble.xFraction * size.width + sway
+                let shader = ShaderLibrary.hydrationLiquid(
+                    .float2(Float(max(1.0, viewSize.width)), Float(max(1.0, viewSize.height))),
+                    .float(Float(relativeNow)),
+                    .float(frameLevel),
+                    .color(shaderBaseColor),
+                    .float(isDarkSurface ? 1.0 : 0.0),
+                    .float4(s0.0, s0.1, s0.2, s0.3),
+                    .float4(s1.0, s1.1, s1.2, s1.3),
+                    .float4(s2.0, s2.1, s2.2, s2.3),
+                    .float4(s3.0, s3.1, s3.2, s3.3),
+                    .float4(d0.0, d0.1, d0.2, d0.3),
+                    .float4(d1.0, d1.1, d1.2, d1.3),
+                    .float2(d0.4, d1.4)
+                )
 
-                    // Fade smoothly in at the bottom and gently pop out near the surface
-                    let edgeFade = min(progressY * 5.0, (1.0 - progressY) * 3.5, 1.0)
-                    let alpha = max(0.0, bubble.alpha * edgeFade)
-                    guard alpha > 0.01 else { continue }
-
-                    let d = bubble.radius * 2
-                    let bubbleRect = CGRect(x: x - bubble.radius, y: y - bubble.radius, width: d, height: d)
-                    let circle = Path(ellipseIn: bubbleRect)
-
-                    bubbleCtx.fill(circle, with: .color(.white.opacity(alpha * 0.45)))
-                }
+                Rectangle()
+                    .fill(Color.white)
+                    .colorEffect(shader)
+                    .drawingGroup(opaque: false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -192,7 +195,17 @@ struct HydrationView: View {
     @ObservedObject var settings: AppSettings
 
     @State private var showIntervalPicker = false
-    @State private var animatedProgress: Double = 0
+    @State private var baseProgress: Double = 0
+    @State private var inkProgress: Double = 0
+    @State private var startupRevealStart: TimeInterval?
+    @State private var shaderEpoch: TimeInterval = Date.timeIntervalSinceReferenceDate
+    @State private var splashEvents: [SplashEvent] = []
+    @State private var drainEvents: [DrainEvent] = []
+    @State private var isHighFPSActive = false
+    @State private var splashCounter = 0
+    @State private var effectCleanupTask: Task<Void, Never>?
+    @State private var inkSyncTask: Task<Void, Never>?
+
     private let intervalOptions = [15, 30, 45, 60, 90, 120]
 
     private var hydrationPalette: NotchAccentPalette {
@@ -209,6 +222,16 @@ struct HydrationView: View {
 
     private var buttonAccentForeground: Color {
         hydrationPalette.buttonForeground
+    }
+
+    private var currentRelativeNow: TimeInterval {
+        max(0.0, Date.timeIntervalSinceReferenceDate - shaderEpoch)
+    }
+
+    private var trackedTargetProgress: Double {
+        let addSum = splashEvents.reduce(0.0) { $0 + $1.progressDelta }
+        let drainSum = drainEvents.reduce(0.0) { $0 + $1.progressDelta }
+        return max(0.0, min(1.0, baseProgress + addSum - drainSum))
     }
 
     var body: some View {
@@ -228,7 +251,7 @@ struct HydrationView: View {
                     subtitleSuffix: " glasses (\(pct)%).",
                     primaryTitle: "+Drink",
                     primaryAction: {
-                        store.addGlass()
+                        handleAddGlass()
                     },
                     dismissAction: {
                         store.dismissReminder()
@@ -236,9 +259,15 @@ struct HydrationView: View {
                 )
             } else {
                 ZStack {
-                    DeepOceanParallaxBackground(
-                        progress: animatedProgress,
-                        baseColor: accentGlowColor
+                    MetalLiquidBackground(
+                        baseProgress: baseProgress,
+                        startupRevealStart: startupRevealStart,
+                        baseColor: accentGlowColor,
+                        isDarkSurface: settings.isDarkSurface,
+                        shaderEpoch: shaderEpoch,
+                        splashEvents: splashEvents,
+                        drainEvents: drainEvents,
+                        isHighFPSActive: isHighFPSActive
                     )
 
                     VStack(spacing: 8) {
@@ -253,26 +282,264 @@ struct HydrationView: View {
             }
         }
         .onAppear {
-            animatedProgress = 0
-            withAnimation(.easeOut(duration: 0.7)) {
-                animatedProgress = store.progress
+            let epoch = Date.timeIntervalSinceReferenceDate
+            shaderEpoch = epoch
+            baseProgress = store.progress
+            inkProgress = store.progress
+            if store.isDue(at: Date()) {
+                startupRevealStart = nil
+                isHighFPSActive = false
+            } else {
+                startupRevealStart = 0
+                isHighFPSActive = true
+                scheduleEffectCleanup()
             }
         }
         .onChange(of: store.progress) { _, newValue in
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
-                animatedProgress = newValue
+            guard abs(newValue - trackedTargetProgress) > 0.0005 else { return }
+            let relNow = currentRelativeNow
+            pruneExpiredEvents(at: relNow)
+            let residual = newValue - trackedTargetProgress
+            baseProgress = max(0.0, min(1.0, baseProgress + residual))
+            withAnimation(.easeInOut(duration: 0.25)) {
+                inkProgress = newValue
             }
         }
         .onDisappear {
-            animatedProgress = 0
+            effectCleanupTask?.cancel()
+            effectCleanupTask = nil
+            inkSyncTask?.cancel()
+            inkSyncTask = nil
+            splashEvents.removeAll()
+            drainEvents.removeAll()
+            startupRevealStart = nil
+            isHighFPSActive = false
+            baseProgress = store.progress
+            inkProgress = store.progress
         }
     }
 
+    // MARK: - Physically Synchronized Water Actions
+
+    private func handleAddGlass() {
+        let relNow = currentRelativeNow
+        pruneExpiredEvents(at: relNow)
+
+        let visualBefore = SplashPhysics.frameProgress(
+            at: relNow,
+            baseProgress: baseProgress,
+            startupRevealStart: startupRevealStart,
+            splashEvents: splashEvents,
+            drainEvents: drainEvents
+        )
+        let prevStoreProgress = store.progress
+        store.addGlass()
+        let addedDelta = max(0.0, store.progress - prevStoreProgress)
+
+        splashCounter += 1
+        let lane: Float
+        switch splashCounter % 3 {
+        case 1:  lane = 0.50
+        case 2:  lane = 0.72
+        default: lane = 0.28
+        }
+        let jitter = Float.random(in: -0.035...0.035)
+        let xFraction = min(0.82, max(0.18, lane + jitter))
+
+        let levelAtTap = Float(max(0.0, min(1.0, 0.14 + visualBefore * 0.72)))
+        let fallDuration = max(0.28, min(0.44, 0.24 + (1.0 - levelAtTap) * 0.22))
+
+        let event = SplashEvent(
+            relativeStartTime: relNow,
+            impactXFraction: xFraction,
+            fallDuration: fallDuration,
+            seed: Float.random(in: 1.0...999.0),
+            progressDelta: addedDelta
+        )
+
+        if splashEvents.count >= SplashPhysics.maxConcurrentSplashes {
+            let evicted = splashEvents.removeFirst()
+            baseProgress = max(0.0, min(1.0, baseProgress + evicted.progressDelta))
+        }
+        splashEvents.append(event)
+
+        isHighFPSActive = true
+        scheduleEffectCleanup()
+
+        let targetAfterLand = trackedTargetProgress
+        inkSyncTask?.cancel()
+        inkSyncTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Double(fallDuration) + 0.08))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.28)) {
+                inkProgress = targetAfterLand
+            }
+        }
+    }
+
+    private func handleRemoveGlass() {
+        let relNow = currentRelativeNow
+        pruneExpiredEvents(at: relNow)
+
+        let prevStoreProgress = store.progress
+        store.removeGlass()
+        let removedDelta = max(0.0, prevStoreProgress - store.progress)
+        guard removedDelta > 0.0001 || prevStoreProgress > 0.0001 else { return }
+
+        // If a drop is still mid-air (dt < 0), absorb its future rise first.
+        var remainingDrain = removedDelta
+        for i in splashEvents.indices.reversed() where remainingDrain > 0 {
+            let dt = relNow - splashEvents[i].relativeStartTime - Double(splashEvents[i].fallDuration)
+            if dt < 0 && splashEvents[i].progressDelta > 0 {
+                let absorbed = min(remainingDrain, splashEvents[i].progressDelta)
+                splashEvents[i].progressDelta -= absorbed
+                remainingDrain -= absorbed
+            }
+        }
+
+        // Randomly pick left or right side (like water drops), keeping center countdown clean.
+        let useRightLane = Bool.random()
+        let baseLane: Float = useRightLane ? 0.73 : 0.27
+        let xFraction = min(0.82, max(0.18, baseLane + Float.random(in: -0.055...0.055)))
+        let strength: Float = remainingDrain > 0 ? 0.88 : 0.52
+
+        let event = DrainEvent(
+            relativeStartTime: relNow,
+            drainXFraction: xFraction,
+            duration: 1.35,
+            strength: strength,
+            steps: 0,
+            progressDelta: remainingDrain
+        )
+
+        if drainEvents.count >= SplashPhysics.maxConcurrentDrains {
+            let evicted = drainEvents.removeFirst()
+            baseProgress = max(0.0, min(1.0, baseProgress - evicted.progressDelta))
+        }
+        drainEvents.append(event)
+
+        isHighFPSActive = true
+        scheduleEffectCleanup()
+
+        inkSyncTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.25)) {
+            inkProgress = trackedTargetProgress
+        }
+    }
+
+    private func handleResetToday() {
+        let relNow = currentRelativeNow
+        pruneExpiredEvents(at: relNow)
+        guard store.glassesCount > 0 || trackedTargetProgress > 0.0001 else {
+            store.resetToday()
+            return
+        }
+
+        let currentVisual = SplashPhysics.frameProgress(
+            at: relNow,
+            baseProgress: baseProgress,
+            startupRevealStart: startupRevealStart,
+            splashEvents: splashEvents,
+            drainEvents: drainEvents
+        )
+        startupRevealStart = nil
+        for i in splashEvents.indices {
+            splashEvents[i].progressDelta = 0
+        }
+        for i in drainEvents.indices {
+            drainEvents[i].progressDelta = 0
+        }
+        baseProgress = currentVisual
+
+        store.resetToday()
+
+        // Scale duration smoothly by remaining water; steps = 2 activates the Reset whirlpool mode in the shader.
+        let resetDuration = Float(max(1.85, min(2.90, 1.65 + currentVisual * 1.25)))
+        
+        let resetDrain = DrainEvent(
+            relativeStartTime: relNow,
+            drainXFraction: 0.50,
+            duration: resetDuration,
+            strength: 1.55,
+            steps: 2,
+            progressDelta: currentVisual
+        )
+        if drainEvents.count >= SplashPhysics.maxConcurrentDrains {
+            drainEvents.removeFirst()
+        }
+        drainEvents.append(resetDrain)
+
+        isHighFPSActive = true
+        scheduleEffectCleanup()
+
+        // Switch hero ink contrast around when the descending waterline crosses mid-height (~55% elapsed).
+        let inkDelay = currentVisual > 0.55 ? Double(resetDuration) * 0.55 : 0.16
+        inkSyncTask?.cancel()
+        inkSyncTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(inkDelay))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.42)) {
+                inkProgress = 0
+            }
+        }
+    }
+
+    private func pruneExpiredEvents(at relativeNow: TimeInterval) {
+        if let start = startupRevealStart, (relativeNow - start) >= SplashPhysics.startupRevealDuration {
+            startupRevealStart = nil
+        }
+
+        splashEvents.removeAll { event in
+            let expired = relativeNow - event.relativeStartTime > SplashPhysics.totalDuration + Double(event.fallDuration)
+            if expired {
+                baseProgress = max(0.0, min(1.0, baseProgress + event.progressDelta))
+            }
+            return expired
+        }
+
+        drainEvents.removeAll { event in
+            let expired = relativeNow - event.relativeStartTime > Double(event.duration) + 0.55
+            if expired {
+                baseProgress = max(0.0, min(1.0, baseProgress - event.progressDelta))
+            }
+            return expired
+        }
+    }
+
+    private func scheduleEffectCleanup() {
+        effectCleanupTask?.cancel()
+        effectCleanupTask = Task { @MainActor in
+            while !Task.isCancelled {
+                let relNow = currentRelativeNow
+                pruneExpiredEvents(at: relNow)
+
+                var nextWait: TimeInterval = 0
+                if let start = startupRevealStart {
+                    nextWait = max(nextWait, (start + SplashPhysics.startupRevealDuration) - relNow)
+                }
+                for event in splashEvents {
+                    nextWait = max(nextWait, (event.relativeStartTime + Double(event.fallDuration) + SplashPhysics.totalDuration) - relNow)
+                }
+                for event in drainEvents {
+                    nextWait = max(nextWait, (event.relativeStartTime + Double(event.duration) + 0.55) - relNow)
+                }
+
+                guard nextWait > 0 else {
+                    isHighFPSActive = false
+                    break
+                }
+                try? await Task.sleep(for: .seconds(nextWait + 0.05))
+            }
+        }
+    }
+
+    // MARK: - UI Sections
+
     private func heroCard(countdown: String, isDue: Bool) -> some View {
-        let useDarkInk = !settings.isDarkSurface && animatedProgress < 0.55
+        let useDarkInk = !settings.isDarkSurface && inkProgress < 0.55
         let heroTextColor: Color = useDarkInk ? .black : .white
         let heroMutedColor: Color = useDarkInk ? .black.opacity(0.62) : .white.opacity(0.88)
-        let heroShadowColor: Color = useDarkInk ? .clear : .black.opacity(0.30)
+        let heroShadowColor: Color = useDarkInk ? .clear : .black.opacity(0.32)
 
         return VStack(spacing: 5) {
             Text(store.isGoalReached ? "DAILY GOAL REACHED" : (isDue ? "TIME TO DRINK" : "NEXT REMINDER"))
@@ -417,7 +684,6 @@ struct HydrationView: View {
                     .monospacedDigit()
                 }
 
-                // Segmented progress capsules
                 HStack(spacing: 4) {
                     ForEach(0..<segmentCount, id: \.self) { index in
                         let isFilled = index < filledSegments
@@ -433,9 +699,7 @@ struct HydrationView: View {
 
             HStack(spacing: 6) {
                 Button {
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
-                        store.addGlass()
-                    }
+                    handleAddGlass()
                 } label: {
                     Text("+1")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -452,9 +716,7 @@ struct HydrationView: View {
                 .help("Log one glass of water")
 
                 Button {
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
-                        store.removeGlass()
-                    }
+                    handleRemoveGlass()
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 11.5, weight: .bold))
@@ -471,9 +733,7 @@ struct HydrationView: View {
                 .help("Remove one glass from today's count")
 
                 Button {
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
-                        store.resetToday()
-                    }
+                    handleResetToday()
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 11.5, weight: .semibold))

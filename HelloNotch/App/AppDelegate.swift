@@ -11,6 +11,71 @@ extension Notification.Name {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static var allowExplicitQuit = false
 
+    /// Clears only disposable caches & temp files once per build version change.
+    /// Never touches user data (Pictures/Hello Notch, Scan to Send received files,
+    /// Clipboard history, Teleprompter scripts, or active UserDefaults).
+    private func performPostUpdateCleanupIfNeeded() {
+        let currentBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        guard !currentBuild.isEmpty else { return }
+
+        let defaults = UserDefaults.standard
+        let lastBuildKey = "lastRunBuildVersion"
+        let previousBuild = defaults.string(forKey: lastBuildKey)
+        guard previousBuild != currentBuild else { return }
+        defaults.set(currentBuild, forKey: lastBuildKey)
+
+        // Also runs on first launch after upgrading from builds that did not store lastRunBuildVersion.
+        // On a fresh install, these disposable cache directories are empty so this is a safe no-op.
+        URLCache.shared.removeAllCachedResponses()
+
+        let bundleID = Bundle.main.bundleIdentifier ?? "id.hello.notch"
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+
+            // 1. ~/Library/Caches/<bundleID>/
+            if let cachesBase = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                let appCacheDir = cachesBase.appendingPathComponent(bundleID, isDirectory: true)
+                Self.removeDirectoryContents(at: appCacheDir, fileManager: fm)
+            }
+
+            // 2. ~/Library/Application Support/Hello Notch/LyricsCache/
+            if let appSupportBase = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+                let lyricsCacheDir = appSupportBase
+                    .appendingPathComponent("Hello Notch", isDirectory: true)
+                    .appendingPathComponent("LyricsCache", isDirectory: true)
+                Self.removeDirectoryContents(at: lyricsCacheDir, fileManager: fm)
+            }
+
+            // 3. ~/Documents/Hello Notch/.incoming/ (abandoned Scan to Send .part files only)
+            LocalReceiveFileStorage.cleanupIncomingStagingDirectory()
+
+            // 4. Temp Dropzone_*.zip archives in temporaryDirectory
+            let tempDir = fm.temporaryDirectory
+            if let tempFiles = try? fm.contentsOfDirectory(
+                at: tempDir,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) {
+                for url in tempFiles where url.lastPathComponent.hasPrefix("Dropzone_") && url.pathExtension.lowercased() == "zip" {
+                    try? fm.removeItem(at: url)
+                }
+            }
+        }
+    }
+
+    private nonisolated static func removeDirectoryContents(at directory: URL, fileManager: FileManager) {
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: []
+        ) else {
+            return
+        }
+        for url in contents {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
     static func requestExplicitQuit() {
         allowExplicitQuit = true
         NSApp.terminate(nil)
@@ -98,6 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if promptInstallIfRunningFromDMG() {
             return
         }
+
+        performPostUpdateCleanupIfNeeded()
 
         if settings.isEnabled(settings.defaultModule) {
             notchState.activeModule = settings.defaultModule

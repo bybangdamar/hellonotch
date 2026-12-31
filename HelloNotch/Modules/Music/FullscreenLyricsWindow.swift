@@ -116,7 +116,6 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
 
-        // Start expanding from the exact notch frame on the next runloop tick so frame 0 renders at progress == 0.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.window != nil, !self.isClosing else { return }
             withAnimation(.spring(response: 0.48, dampingFraction: 0.88)) {
@@ -141,7 +140,6 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
         }
 
         isClosing = true
-        // Delay revealing the real Full Notch slightly so its spring overshoot does not peek behind the portal.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
             guard let self, self.isClosing else { return }
             self.onWillRevealFullNotch?()
@@ -177,7 +175,6 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
                 height: fallbackH
             )
         }
-        // Convert AppKit bottom-up screen rect to SwiftUI top-down coordinates inside targetScreen.frame.
         let localX = screenRect.minX - screenFrame.minX
         let localY = max(0, screenFrame.maxY - screenRect.maxY)
         return CGRect(x: localX, y: localY, width: screenRect.width, height: screenRect.height)
@@ -293,6 +290,17 @@ private struct FullscreenLyricsView: View {
         ]
     }
 
+    private var activeLyricGlowColor: Color {
+        let raw = NSColor(backdropColors.first ?? settings.musicGlowColor.color).usingColorSpace(.sRGB)
+            ?? NSColor(srgbRed: 0.65, green: 0.78, blue: 1.0, alpha: 1.0)
+        let lum = 0.299 * raw.redComponent + 0.587 * raw.greenComponent + 0.114 * raw.blueComponent
+        if lum < 0.44 {
+            let lifted = raw.blended(withFraction: 0.50, of: .white) ?? raw
+            return Color(nsColor: lifted.withAlphaComponent(1.0))
+        }
+        return Color(nsColor: raw.withAlphaComponent(1.0))
+    }
+
     private var glowPalette: NotchAccentPalette {
         settings.musicGlowColor.palette(darkSurface: true)
     }
@@ -300,7 +308,7 @@ private struct FullscreenLyricsView: View {
     var body: some View {
         GeometryReader { geo in
             let horizontalPadding: CGFloat = 56
-            let columnSpacing: CGFloat = showLyrics ? 48 : 0
+            let columnSpacing: CGFloat = showLyrics ? 30 : 0
             let contentWidth = max(600, geo.size.width - (horizontalPadding * 2) - columnSpacing)
             let leftWidth = showLyrics ? contentWidth * 0.40 : contentWidth
             let rightWidth = showLyrics ? contentWidth * 0.60 : 0
@@ -319,337 +327,17 @@ private struct FullscreenLyricsView: View {
             ZStack {
                 SingModeBackdropView(colors: backdropColors, isPlaying: isPlaying)
 
-                Color.black.opacity(0.36)
-
                 VStack(spacing: 0) {
-                    // Top bar
-                    HStack(spacing: 12) {
-                        if let sourceApp {
-                            HStack(spacing: 7) {
-                                if let icon = sourceApp.icon {
-                                    Image(nsImage: icon)
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        .frame(width: 16, height: 16)
-                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                } else {
-                                    Image(systemName: sourceApp.fallbackSymbol)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.white.opacity(0.85))
-                                }
-                                Text(sourceApp.displayName)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.88))
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule()
-                                    .fill(Color.white.opacity(0.10))
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                                    )
-                            )
-                        }
+                    topBar()
 
-                        Spacer()
-
-                        // Lyric Sync Offset (-1.25s .. +1.25s, step 0.25s) & Speed (0.75× .. 1.25×, step 0.05×) dropdowns
-                        if showLyrics, case .synced = store.lyricsState {
-                            Menu {
-                                ForEach(MusicStore.syncOptions, id: \.self) { option in
-                                    Button {
-                                        store.adjustLyricOffset(by: option - store.lyricTimeOffset)
-                                    } label: {
-                                        if abs(option - store.lyricTimeOffset) < 0.001 {
-                                            Label(MusicStore.formatSync(option), systemImage: "checkmark")
-                                        } else {
-                                            Text(MusicStore.formatSync(option))
-                                        }
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Text("Sync: \(MusicStore.formatSync(store.lyricTimeOffset))")
-                                        .monospacedDigit()
-                                        .foregroundStyle(.white.opacity(abs(store.lyricTimeOffset) > 0.001 ? 0.96 : 0.92))
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 8.5, weight: .bold))
-                                        .foregroundStyle(.white.opacity(0.68))
-                                }
-                                .font(.system(size: 11, weight: .semibold))
-                                .padding(.horizontal, 12)
-                                .frame(height: 28)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.10))
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                                        )
-                                )
-                            }
-                            .menuStyle(.button)
-                            .buttonStyle(.plain)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .pointerOnHover()
-                            .help("Adjust Lyrics Timing Offset")
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
-
-                            Menu {
-                                ForEach(MusicStore.speedOptions, id: \.self) { option in
-                                    Button {
-                                        store.adjustLyricSpeed(by: option - store.lyricSpeedMultiplier)
-                                    } label: {
-                                        if abs(option - store.lyricSpeedMultiplier) < 0.001 {
-                                            Label(MusicStore.formatSpeed(option), systemImage: "checkmark")
-                                        } else {
-                                            Text(MusicStore.formatSpeed(option))
-                                        }
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Text("Speed: \(MusicStore.formatSpeed(store.lyricSpeedMultiplier))")
-                                        .monospacedDigit()
-                                        .foregroundStyle(.white.opacity(abs(store.lyricSpeedMultiplier - 1.0) > 0.001 ? 0.96 : 0.92))
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 8.5, weight: .bold))
-                                        .foregroundStyle(.white.opacity(0.68))
-                                }
-                                .font(.system(size: 11, weight: .semibold))
-                                .padding(.horizontal, 12)
-                                .frame(height: 28)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.10))
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                                        )
-                                )
-                            }
-                            .menuStyle(.button)
-                            .buttonStyle(.plain)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .pointerOnHover()
-                            .help("Adjust Lyrics Sync Speed")
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                        }
-
-                        // Font size dropdown (5 labeled options)
-                        if showLyrics {
-                            let presets: [(label: String, size: Double)] = [
-                                ("Small", 24),
-                                ("Medium", 30),
-                                ("Large", 34),
-                                ("X-Large", 42),
-                                ("Huge", 50)
-                            ]
-                            let currentPreset = presets.min(by: { abs($0.size - settings.musicLyricsFontSize) < abs($1.size - settings.musicLyricsFontSize) }) ?? presets[2]
-
-                            Menu {
-                                ForEach(presets, id: \.size) { preset in
-                                    Button {
-                                        settings.musicLyricsFontSize = preset.size
-                                    } label: {
-                                        if preset.size == currentPreset.size {
-                                            Label("\(preset.label) (\(Int(preset.size))pt)", systemImage: "checkmark")
-                                        } else {
-                                            Text("\(preset.label) (\(Int(preset.size))pt)")
-                                        }
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Text(currentPreset.label)
-                                        .foregroundStyle(.white.opacity(0.92))
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 8.5, weight: .bold))
-                                        .foregroundStyle(.white.opacity(0.68))
-                                }
-                                .font(.system(size: 11, weight: .semibold))
-                                .padding(.horizontal, 12)
-                                .frame(height: 28)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.10))
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                                        )
-                                )
-                            }
-                            .menuStyle(.button)
-                            .buttonStyle(.plain)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .pointerOnHover()
-                            .help("Choose Lyrics Font Size")
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                        }
-
-                        // Reload Lyrics button (re-fetches fresh data from LRCLIB)
-                        if showLyrics {
-                            Button {
-                                store.reloadLyrics()
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.88))
-                                    .frame(width: 32, height: 32)
-                            }
-                            .buttonStyle(HoverCircleIconButtonStyle(
-                                normalBackground: Color.white.opacity(0.12),
-                                hoverBackground: Color.white.opacity(0.22)
-                            ))
-                            .disabled(store.lyricsState == .loading || store.currentTrack == nil)
-                            .help("Reload Lyrics from LRCLIB")
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                        }
-
-                        // With Lyrics / Without Lyrics toggle
-                        Button {
-                            if !settings.musicLyricsEnabled {
-                                DispatchQueue.main.async {
-                                    NotchNativeAlert.confirm(
-                                        title: "Enable Online Synced Lyrics?",
-                                        message: "Track title, artist, and duration will be queried from lrclib.net when lyrics are opened. Results are cached locally for offline reuse.",
-                                        confirmTitle: "Enable",
-                                        isDestructive: false
-                                    ) {
-                                        settings.musicLyricsEnabled = true
-                                        withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
-                                            settings.musicFullscreenShowLyrics = true
-                                        }
-                                    }
-                                }
-                            } else {
-                                withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
-                                    settings.musicFullscreenShowLyrics.toggle()
-                                }
-                            }
-                        } label: {
-                            Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(showLyrics ? glowPalette.accent : .white.opacity(0.88))
-                                .frame(width: 32, height: 32)
-                        }
-                        .buttonStyle(HoverCircleIconButtonStyle(
-                            normalBackground: showLyrics ? glowPalette.accent.opacity(0.20) : Color.white.opacity(0.12),
-                            hoverBackground: showLyrics ? glowPalette.accent.opacity(0.30) : Color.white.opacity(0.22)
-                        ))
-                        .help(showLyrics ? "Hide Lyrics" : "Show Lyrics")
-
-                        Button(action: onClose) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .frame(width: 32, height: 32)
-                        }
-                        .buttonStyle(HoverCircleIconButtonStyle(
-                            normalBackground: Color.white.opacity(0.12),
-                            hoverBackground: Color.white.opacity(0.24)
-                        ))
-                        .help("Close Fullscreen Lyrics (Esc)")
-                    }
-                    .padding(.horizontal, 36)
-                    .padding(.top, 38)
-                    .padding(.bottom, 16)
-
-                    // Main Sing Mode layout (40% Control / 60% Lyrics)
                     if let track = store.currentTrack {
                         HStack(alignment: .center, spacing: columnSpacing) {
-                            // Left Column: Artwork + Metadata + Seek + Transport
-                            VStack(spacing: 22) {
-                                MusicVinylDiscView(
-                                    artwork: store.fullArtwork,
-                                    isPlaying: isPlaying,
-                                    size: artworkSize,
-                                    accentColor: glowPalette.accent,
-                                    ambientColor: glowPalette.ambient,
-                                    isDarkSurface: true
-                                )
+                            leftColumn(
+                                track: track,
+                                leftWidth: leftWidth,
+                                artworkSize: artworkSize
+                            )
 
-                                VStack(spacing: 6) {
-                                    Text(track.title)
-                                        .font(.system(size: 22, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .multilineTextAlignment(.center)
-                                        .lineLimit(2)
-
-                                    let subtitle = track.subtitleText.isEmpty ? (sourceApp?.displayName ?? "Now Playing") : track.subtitleText
-                                    Text(subtitle)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.68))
-                                        .multilineTextAlignment(.center)
-                                        .lineLimit(2)
-                                }
-                                .frame(maxWidth: leftWidth)
-
-                                MusicLiveSeekBarContainer(
-                                    clock: store.playbackClock,
-                                    duration: track.duration,
-                                    accentColor: glowPalette.accent,
-                                    textColor: .white.opacity(0.72),
-                                    trackBackgroundColor: Color.white.opacity(0.22)
-                                ) { target in
-                                    store.seek(to: target)
-                                }
-                                .frame(maxWidth: 320)
-
-                                HStack(spacing: 28) {
-                                    Button {
-                                        store.previousTrack()
-                                    } label: {
-                                        Image(systemName: "backward.fill")
-                                            .font(.system(size: 19, weight: .semibold))
-                                            .foregroundStyle(.white.opacity(0.88))
-                                            .frame(width: 44, height: 44)
-                                    }
-                                    .buttonStyle(HoverCircleIconButtonStyle(
-                                        normalBackground: Color.white.opacity(0.08),
-                                        hoverBackground: Color.white.opacity(0.20)
-                                    ))
-                                    .help("Previous Track")
-
-                                    Button {
-                                        store.togglePlayPause()
-                                    } label: {
-                                        Image(systemName: track.isPlaying ? "pause.fill" : "play.fill")
-                                            .font(.system(size: 22, weight: .bold))
-                                            .foregroundStyle(glowPalette.buttonForeground)
-                                            .offset(x: track.isPlaying ? 0 : 1.5)
-                                            .frame(width: 56, height: 56)
-                                    }
-                                    .buttonStyle(HoverCircleIconButtonStyle(
-                                        normalBackground: glowPalette.buttonFill,
-                                        hoverBackground: glowPalette.buttonFill.opacity(0.88)
-                                    ))
-                                    .shadow(color: .black.opacity(0.30), radius: 14, y: 6)
-                                    .help(track.isPlaying ? "Pause (Space)" : "Play (Space)")
-
-                                    Button {
-                                        store.nextTrack()
-                                    } label: {
-                                        Image(systemName: "forward.fill")
-                                            .font(.system(size: 19, weight: .semibold))
-                                            .foregroundStyle(.white.opacity(0.88))
-                                            .frame(width: 44, height: 44)
-                                    }
-                                    .buttonStyle(HoverCircleIconButtonStyle(
-                                        normalBackground: Color.white.opacity(0.08),
-                                        hoverBackground: Color.white.opacity(0.20)
-                                    ))
-                                    .help("Next Track")
-                                }
-                            }
-                            .frame(width: leftWidth)
-
-                            // Right Column: Fullscreen Synced Lyrics Stage (60% when open, smoothly collapsed to 0 when hidden)
                             lyricsStage(height: geo.size.height - 120)
                                 .frame(width: max(0, rightWidth), alignment: .leading)
                                 .frame(maxHeight: .infinity)
@@ -661,18 +349,7 @@ private struct FullscreenLyricsView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: showLyrics)
                     } else {
-                        VStack(spacing: 14) {
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: 46, weight: .light))
-                                .foregroundStyle(.white.opacity(0.55))
-                            Text("Nothing Playing")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(.white)
-                            Text("Play music in Spotify, Apple Music, Chrome, or Safari")
-                                .font(.system(size: 14))
-                                .foregroundStyle(.white.opacity(0.62))
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        emptyStateView
                     }
                 }
                 .opacity(transition.contentOpacity)
@@ -686,6 +363,350 @@ private struct FullscreenLyricsView: View {
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
+    }
+ 
+    private func topBar() -> some View {
+        let sourceApp = MediaSourceAppResolver.shared.resolve(for: store.currentTrack?.bundleIdentifier)
+        return HStack(spacing: 12) {
+            if let sourceApp {
+                HStack(spacing: 7) {
+                    if let icon = sourceApp.icon {
+                        Image(nsImage: icon)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 16, height: 16)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    } else {
+                        Image(systemName: sourceApp.fallbackSymbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    Text(sourceApp.displayName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.10))
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        )
+                )
+            }
+
+            Spacer()
+
+            if showLyrics, case .synced = store.lyricsState {
+                Menu {
+                    ForEach(MusicStore.syncOptions, id: \.self) { option in
+                        Button {
+                            store.adjustLyricOffset(by: option - store.lyricTimeOffset)
+                        } label: {
+                            if abs(option - store.lyricTimeOffset) < 0.001 {
+                                Label(MusicStore.formatSync(option), systemImage: "checkmark")
+                            } else {
+                                Text(MusicStore.formatSync(option))
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("Sync: \(MusicStore.formatSync(store.lyricTimeOffset))")
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(abs(store.lyricTimeOffset) > 0.001 ? 0.96 : 0.92))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.68))
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(
+                        Capsule()
+                            .fill(Color.white.opacity(0.10))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                            )
+                    )
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .pointerOnHover()
+                .help("Adjust Lyrics Timing Offset")
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+
+                Menu {
+                    ForEach(MusicStore.speedOptions, id: \.self) { option in
+                        Button {
+                            store.adjustLyricSpeed(by: option - store.lyricSpeedMultiplier)
+                        } label: {
+                            if abs(option - store.lyricSpeedMultiplier) < 0.001 {
+                                Label(MusicStore.formatSpeed(option), systemImage: "checkmark")
+                            } else {
+                                Text(MusicStore.formatSpeed(option))
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("Speed: \(MusicStore.formatSpeed(store.lyricSpeedMultiplier))")
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(abs(store.lyricSpeedMultiplier - 1.0) > 0.001 ? 0.96 : 0.92))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.68))
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(
+                        Capsule()
+                            .fill(Color.white.opacity(0.10))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                            )
+                    )
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .pointerOnHover()
+                .help("Adjust Lyrics Sync Speed")
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+
+            if showLyrics {
+                let presets: [(label: String, size: Double)] = [
+                    ("Small", 24),
+                    ("Medium", 30),
+                    ("Large", 34),
+                    ("X-Large", 42),
+                    ("Huge", 50)
+                ]
+                let currentPreset = presets.min(by: {
+                    abs($0.size - settings.musicLyricsFontSize) < abs($1.size - settings.musicLyricsFontSize)
+                }) ?? presets[2]
+
+                Menu {
+                    ForEach(presets, id: \.size) { preset in
+                        Button {
+                            settings.musicLyricsFontSize = preset.size
+                        } label: {
+                            if preset.size == currentPreset.size {
+                                Label("\(preset.label) (\(Int(preset.size))pt)", systemImage: "checkmark")
+                            } else {
+                                Text("\(preset.label) (\(Int(preset.size))pt)")
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(currentPreset.label)
+                            .foregroundStyle(.white.opacity(0.92))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.68))
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(
+                        Capsule()
+                            .fill(Color.white.opacity(0.10))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                            )
+                    )
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .pointerOnHover()
+                .help("Choose Lyrics Font Size")
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+
+                Button {
+                    store.reloadLyrics()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color.white.opacity(0.12),
+                    hoverBackground: Color.white.opacity(0.22)
+                ))
+                .disabled(store.lyricsState == .loading || store.currentTrack == nil)
+                .help("Reload Lyrics from LRCLIB")
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+
+            Button {
+                if !settings.musicLyricsEnabled {
+                    DispatchQueue.main.async {
+                        NotchNativeAlert.confirm(
+                            title: "Enable Online Synced Lyrics?",
+                            message: "Track title, artist, and duration will be queried from lrclib.net when lyrics are opened. Results are cached locally for offline reuse.",
+                            confirmTitle: "Enable",
+                            isDestructive: false
+                        ) {
+                            settings.musicLyricsEnabled = true
+                            withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
+                                settings.musicFullscreenShowLyrics = true
+                            }
+                        }
+                    }
+                } else {
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
+                        settings.musicFullscreenShowLyrics.toggle()
+                    }
+                }
+            } label: {
+                Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(showLyrics ? glowPalette.accent : .white.opacity(0.88))
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(HoverCircleIconButtonStyle(
+                normalBackground: showLyrics ? glowPalette.accent.opacity(0.20) : Color.white.opacity(0.12),
+                hoverBackground: showLyrics ? glowPalette.accent.opacity(0.30) : Color.white.opacity(0.22)
+            ))
+            .help(showLyrics ? "Hide Lyrics" : "Show Lyrics")
+
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(HoverCircleIconButtonStyle(
+                normalBackground: Color.white.opacity(0.12),
+                hoverBackground: Color.white.opacity(0.24)
+            ))
+            .help("Close Fullscreen Lyrics (Esc)")
+        }
+        .padding(.horizontal, 36)
+        .padding(.top, 38)
+        .padding(.bottom, 16)
+    }
+
+    private func leftColumn(
+        track: NowPlayingTrack,
+        leftWidth: CGFloat,
+        artworkSize: CGFloat
+    ) -> some View {
+        let sourceApp = MediaSourceAppResolver.shared.resolve(for: track.bundleIdentifier)
+        return VStack(spacing: 22) {
+
+            MusicVinylDiscView(
+                artwork: store.fullArtwork,
+                isPlaying: isPlaying,
+                size: artworkSize,
+                accentColor: glowPalette.accent,
+                ambientColor: glowPalette.ambient,
+                isDarkSurface: true
+            )
+
+            VStack(spacing: 6) {
+                Text(track.title)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+
+                let subtitle = track.subtitleText.isEmpty ? (sourceApp?.displayName ?? "Now Playing") : track.subtitleText
+                Text(subtitle)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.68))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: leftWidth)
+
+            MusicLiveSeekBarContainer(
+                clock: store.playbackClock,
+                duration: track.duration,
+                accentColor: glowPalette.accent,
+                textColor: .white.opacity(0.72),
+                trackBackgroundColor: Color.white.opacity(0.22)
+            ) { target in
+                store.seek(to: target)
+            }
+            .frame(maxWidth: 320)
+
+            HStack(spacing: 28) {
+                Button {
+                    store.previousTrack()
+                } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color.white.opacity(0.08),
+                    hoverBackground: Color.white.opacity(0.20)
+                ))
+                .help("Previous Track")
+
+                Button {
+                    store.togglePlayPause()
+                } label: {
+                    Image(systemName: track.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(glowPalette.buttonForeground)
+                        .offset(x: track.isPlaying ? 0 : 1.5)
+                        .frame(width: 56, height: 56)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: glowPalette.buttonFill,
+                    hoverBackground: glowPalette.buttonFill.opacity(0.88)
+                ))
+                .shadow(color: .black.opacity(0.30), radius: 14, y: 6)
+                .help(track.isPlaying ? "Pause (Space)" : "Play (Space)")
+
+                Button {
+                    store.nextTrack()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(HoverCircleIconButtonStyle(
+                    normalBackground: Color.white.opacity(0.08),
+                    hoverBackground: Color.white.opacity(0.20)
+                ))
+                .help("Next Track")
+            }
+        }
+        .frame(width: leftWidth)
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 46, weight: .light))
+                .foregroundStyle(.white.opacity(0.55))
+            Text("Nothing Playing")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(.white)
+            Text("Play music in Spotify, Apple Music, Chrome, or Safari")
+                .font(.system(size: 14))
+                .foregroundStyle(.white.opacity(0.62))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -768,6 +789,7 @@ private struct FullscreenLyricsView: View {
                     )
                 )
             }
+            .padding(.leading, 18)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
         case .synced(let lines):
@@ -780,13 +802,16 @@ private struct FullscreenLyricsView: View {
                             SyncedLyricRowView(
                                 line: line,
                                 activeIndex: store.activeLyricLineIndex,
-                                baseFontSize: settings.musicLyricsFontSize
+                                baseFontSize: settings.musicLyricsFontSize,
+                                glowColor: activeLyricGlowColor,
+                                isPlaying: isPlaying
                             )
                             .id(line.id)
                         }
 
                         Color.clear.frame(height: max(180, height * 0.44))
                     }
+                    .padding(.leading, 18)
                     .padding(.trailing, 24)
                 }
                 .allowsHitTesting(false)
@@ -822,6 +847,10 @@ private struct SyncedLyricRowView: View {
     let line: LyricLine
     let activeIndex: Int?
     let baseFontSize: Double
+    let glowColor: Color
+    let isPlaying: Bool
+
+    @State private var rowWidth: CGFloat = 320
 
     private var distance: Int {
         guard let activeIndex else { return 3 }
@@ -862,7 +891,20 @@ private struct SyncedLyricRowView: View {
                 design: .rounded
             ))
             .foregroundStyle(.white.opacity(lineOpacity))
-            .shadow(color: isActive ? .white.opacity(0.24) : .clear, radius: isActive ? 14 : 0)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { newWidth in
+                rowWidth = newWidth
+            }
+            .modifier(
+                ActiveLyricSheenModifier(
+                    isActive: isActive && isPlaying,
+                    tint: glowColor,
+                    lineWidth: rowWidth
+                )
+            )
+            .shadow(color: isActive ? .white.opacity(0.30) : .clear, radius: isActive ? 6 : 0)
+            .shadow(color: isActive ? glowColor.opacity(0.54) : .clear, radius: isActive ? 22 : 0)
             .blur(radius: lineBlur)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -870,42 +912,169 @@ private struct SyncedLyricRowView: View {
     }
 }
 
+private struct ActiveLyricSheenModifier: ViewModifier {
+    let isActive: Bool
+    let tint: Color
+    let lineWidth: CGFloat
+
+    @State private var startDate: Date = Date()
+
+    func body(content: Content) -> some View {
+        if isActive {
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                let elapsed = Float(max(0.0, timeline.date.timeIntervalSince(startDate)))
+                content.colorEffect(
+                    ShaderLibrary.lyricActiveSheen(
+                        .float(Float(max(1.0, lineWidth))),
+                        .float(elapsed),
+                        .color(tint)
+                    )
+                )
+            }
+            .onAppear { startDate = Date() }
+        } else {
+            content
+        }
+    }
+}
+
 private struct SingModeBackdropView: View {
     let colors: [Color]
     let isPlaying: Bool
 
-    var body: some View {
-        let c0 = colors.indices.contains(0) ? colors[0] : Color(red: 0.14, green: 0.18, blue: 0.32)
-        let c1 = colors.indices.contains(1) ? colors[1] : Color(red: 0.08, green: 0.11, blue: 0.18)
-        let c2 = colors.indices.contains(2) ? colors[2] : Color(red: 0.04, green: 0.05, blue: 0.08)
+    private static let colorTransitionDuration: TimeInterval = 0.95
 
-        if isPlaying {
-            TimelineView(.animation(minimumInterval: 1.0 / 8.0)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate * 0.16
-                let dx = Float(sin(t) * 0.10)
-                let dy = Float(cos(t * 0.8) * 0.08)
-                meshLayer(c0: c0, c1: c1, c2: c2, dx: dx, dy: dy)
+    @State private var accumulatedTime: TimeInterval = 0
+    @State private var resumeDate: Date?
+    @State private var fromPalette: [SIMD3<Float>]
+    @State private var toPalette: [SIMD3<Float>]
+    @State private var transitionStartDate: Date?
+    @State private var transitionCleanupTask: Task<Void, Never>?
+
+    init(colors: [Color], isPlaying: Bool) {
+        self.colors = colors
+        self.isPlaying = isPlaying
+        let initial = Self.buildFourColorPalette(colors)
+        _fromPalette = State(initialValue: initial)
+        _toPalette = State(initialValue: initial)
+    }
+
+    private var targetPalette: [SIMD3<Float>] {
+        Self.buildFourColorPalette(colors)
+    }
+
+    private var needsLiveTicks: Bool {
+        isPlaying || transitionStartDate != nil
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let viewSize = geo.size
+
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !needsLiveTicks)) { timeline in
+                let liveDelta = (isPlaying && resumeDate != nil)
+                    ? max(0.0, timeline.date.timeIntervalSince(resumeDate!))
+                    : 0.0
+                let shaderTime = Float(accumulatedTime + liveDelta)
+                let blended = interpolatedPalette(at: timeline.date)
+
+                let shader = ShaderLibrary.albumAura(
+                    .float2(Float(max(1.0, viewSize.width)), Float(max(1.0, viewSize.height))),
+                    .float(shaderTime),
+                    .color(Self.makeColor(blended[0])),
+                    .color(Self.makeColor(blended[1])),
+                    .color(Self.makeColor(blended[2])),
+                    .color(Self.makeColor(blended[3])),
+                    .float(0.24)
+                )
+
+                Rectangle()
+                    .fill(Color.white)
+                    .colorEffect(shader)
+                    .drawingGroup(opaque: true)
             }
-        } else {
-            meshLayer(c0: c0, c1: c1, c2: c2, dx: 0, dy: 0)
+        }
+        .onAppear {
+            let initial = Self.buildFourColorPalette(colors)
+            fromPalette = initial
+            toPalette = initial
+            if isPlaying {
+                resumeDate = Date()
+            }
+        }
+        .onChange(of: isPlaying) { _, playing in
+            if playing {
+                resumeDate = Date()
+            } else if let r = resumeDate {
+                accumulatedTime += max(0.0, Date().timeIntervalSince(r))
+                resumeDate = nil
+            }
+        }
+        .onChange(of: targetPalette) { _, newPalette in
+            let now = Date()
+            fromPalette = interpolatedPalette(at: now)
+            toPalette = newPalette
+            transitionStartDate = now
+
+            transitionCleanupTask?.cancel()
+            transitionCleanupTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(Self.colorTransitionDuration + 0.08))
+                guard !Task.isCancelled else { return }
+                fromPalette = toPalette
+                transitionStartDate = nil
+            }
+        }
+        .onDisappear {
+            transitionCleanupTask?.cancel()
+            transitionCleanupTask = nil
+            if let r = resumeDate {
+                accumulatedTime += max(0.0, Date().timeIntervalSince(r))
+                resumeDate = nil
+            }
+            transitionStartDate = nil
         }
     }
 
-    private func meshLayer(c0: Color, c1: Color, c2: Color, dx: Float, dy: Float) -> some View {
-        // MeshGradient is already smoothly interpolated on GPU — no offscreen .blur(radius: 36) texture needed.
-        MeshGradient(
-            width: 3,
-            height: 3,
-            points: [
-                [0.0, 0.0], [0.5, 0.0], [1.0, 0.0],
-                [0.0, 0.5], [0.5 + dx, 0.5 + dy], [1.0, 0.5],
-                [0.0, 1.0], [0.5 - dx, 1.0], [1.0, 1.0]
-            ],
-            colors: [
-                c0, c1, c2,
-                c1, c0, c1,
-                c2, c1, c0
-            ]
-        )
+    private func interpolatedPalette(at date: Date) -> [SIMD3<Float>] {
+        guard let start = transitionStartDate else { return toPalette }
+        let raw = max(0.0, min(1.0, date.timeIntervalSince(start) / Self.colorTransitionDuration))
+        let u = Float(raw * raw * (3.0 - 2.0 * raw))
+        return zip(fromPalette, toPalette).map { a, b in
+            a + (b - a) * u
+        }
+    }
+
+    private static func makeColor(_ rgb: SIMD3<Float>) -> Color {
+        Color(nsColor: NSColor(
+            srgbRed: CGFloat(rgb.x),
+            green: CGFloat(rgb.y),
+            blue: CGFloat(rgb.z),
+            alpha: 1.0
+        ))
+    }
+
+    private static func resolvedAuraRGB(_ color: Color) -> SIMD3<Float> {
+        let base = NSColor(color).usingColorSpace(.sRGB)
+            ?? NSColor(srgbRed: 0.14, green: 0.18, blue: 0.32, alpha: 1.0)
+        let a = Float(max(0.0, min(1.0, base.alphaComponent)))
+        let invA: Float = 1.0 - a
+        let r: Float = Float(base.redComponent) * a + 0.04 * invA
+        let g: Float = Float(base.greenComponent) * a + 0.05 * invA
+        let b: Float = Float(base.blueComponent) * a + 0.08 * invA
+        return SIMD3<Float>(min(1.0, max(0.0, r)), min(1.0, max(0.0, g)), min(1.0, max(0.0, b)))
+    }
+
+
+    private static func buildFourColorPalette(_ colors: [Color]) -> [SIMD3<Float>] {
+        let c0 = resolvedAuraRGB(colors.indices.contains(0) ? colors[0] : Color(red: 0.18, green: 0.24, blue: 0.42))
+        let c1 = resolvedAuraRGB(colors.indices.contains(1) ? colors[1] : Color(red: 0.10, green: 0.13, blue: 0.24))
+        let c2 = resolvedAuraRGB(colors.indices.contains(2) ? colors[2] : Color(red: 0.05, green: 0.06, blue: 0.11))
+        let c3: SIMD3<Float>
+        if colors.indices.contains(3) {
+            c3 = resolvedAuraRGB(colors[3])
+        } else {
+            c3 = (c0 * 0.52 + c2 * 0.48) * 0.88
+        }
+        return [c0, c1, c2, c3]
     }
 }

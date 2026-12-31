@@ -6,21 +6,22 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.8</title>
+      <title>Version 1.0.9</title>
       <description><![CDATA[
         <ul>
-          <li>Event-driven CPU optimizations: replaced 1 Hz @Published timer mutations with one-shot DispatchWorkItem + leaf TimelineView rendering, sleep-aware auto-clean scheduling in Shelf &amp; Clipboard, exact-timestamp Mini Notch lyric scheduling, and guarded global drag monitors.</li>
-          <li>Major RAM reduction: lazy-initialized Sparkle updater, Mirror camera, Pop-Out, and Fullscreen windows; Teleprompter script unloading via activeSurfaceIDs; Clipboard text payloads &gt; 2 KB spilled to disk (0700/0600) with SHA-256 deduplication; Mini-only Music artwork decode with delayed full artwork eviction.</li>
-          <li>Size optimization: removed unused bundled PlaywriteTZ font assets, losslessly compressed AppIcon PNGs, and switched DMG installer background to 24-bit LZW HiDPI TIFF with automated size budget &amp; resource checks.</li>
+          <li>Redesigned Scan to Send local Wi-Fi web uploader with a cleaner layout, standalone Transfers list with Clear completed, updated copy, and slim progress bars.</li>
+          <li>Whole-window drag &amp; drop on the Scan to Send web page: drop files anywhere inside the page to queue uploads immediately.</li>
+          <li>Added Metal shaders for Hydration liquid wave animation (HydrationLiquidShader.metal) and Fullscreen Music fluid album aura backdrop (AlbumAuraShader.metal), plus HelloIntroView polish.</li>
+          <li>Automatic one-time post-update cache cleanup (URLCache, ~/Library/Caches/id.hello.notch/, LyricsCache, abandoned .incoming/ parts, and temp Dropzone zip files) while keeping all user data, Mirror photos in ~/Pictures/Hello Notch/, received files, Clipboard history, and Teleprompter scripts intact.</li>
         </ul>
       ]]></description>
-      <pubDate>Wed, 30 Dec 2026 16:50:00 +0700</pubDate>
-      <sparkle:version>9</sparkle:version>
-      <sparkle:shortVersionString>1.0.8</sparkle:shortVersionString>
+      <pubDate>Thu, 31 Dec 2026 11:25:00 +0700</pubDate>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>1.0.9</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.8/HelloNotch.zip"
-        sparkle:edSignature="4n9P5MmYKZ/sstt6FNdH75yc+XCf5JmvzonKhvGaIHxs113AVHUFHAldEDjFYLTHeCCmzB3NtpO49mt7djl5Dw=="
-        length="7833708"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.9/HelloNotch.zip"
+        sparkle:edSignature="PL1GYDvpP/LfIJT3SX2JCCaqd9bhiPxxC+N47nDZ/MygqcXVkqWZLzQS/soEqK84JQ+h6VV1n6kbF3TmuAoTDQ=="
+        length="7933598"
         type="application/octet-stream" />
     </item>
   </channel>

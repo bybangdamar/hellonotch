@@ -1,359 +1,535 @@
-import AppKit
-import QuartzCore
 import SwiftUI
 
-/// Handwriting stroke-by-stroke animation of "hello" converted directly from `assets/hello-playwrite-za.svg`,
-/// set in Playwrite South Africa (SIL Open Font License 1.1; see `THIRD_PARTY_LICENSES/Playwrite_ZA_OFL.txt`).
-///
-/// Combines the outer glyph silhouette with its 5 counter cutouts under `.evenOdd` fill (stripping the
-/// VTracer `#131314` canvas background rect) and reveals it along the natural 3-stroke cursive pen
-/// trajectory via `CAShapeLayer` `strokeEnd` (`0 -> 1`).
-private enum HelloPlaywriteGlyph {
-    static let viewBox = CGRect(x: 47.0, y: 177.0, width: 2953.0, height: 1180.0)
-    static let maskStrokeWidth: CGFloat = 196.0
-    static let extraOutlineStrokeWidth: CGFloat = 32.0
+// MARK: - Playwrite South Africa ("hello-playwrite-za.svg") Centerline Geometry & Pacing
 
-    /// Outer "hello" silhouette + 5 inner loop/bowl counter holes from `assets/hello-playwrite.svg`.
-    static let glyphSubpaths: [String] = [
-        "M605,186c-1.2,.45-2.4,.91-3.63,1.38c-41.35,16.7-67.75,55.12-84.93,94.71c-15.73,37.48-25.19,76.97-32.64,116.81c-.21,1.09-.41,2.19-.63,3.32c-6.9,36.77-13.57,73.58-20.29,110.39c-2.19,12.03-4.39,24.06-6.59,36.1c-.81,4.45-1.62,8.9-2.43,13.36c-.11,.55-.11,.55-.62,3.34c-1.42,7.8-2.84,15.59-4.26,23.39c-6.87,37.62-13.75,75.24-20.64,112.86c-.84,4.58-1.68,9.17-2.52,13.75c-.13,.75-.27,1.51-.41,2.28c-.28,1.52-.56,3.04-.84,4.56c-.7,3.8-1.39,7.6-2.09,11.4c-.13,.75-.27,1.51-.41,2.28c-.83,4.54-1.67,9.08-2.5,13.62c-3.97,21.73-7.95,43.45-11.92,65.18c-1.16,6.3-2.31,12.61-3.46,18.91c-.16,.88-.33,1.76-.49,2.67c-.65,3.53-1.29,7.06-1.94,10.59c-1.88,10.26-3.75,20.51-5.63,30.76c-1.16,6.34-2.32,12.68-3.48,19.02c-.66,3.65-1.33,7.3-2,10.95c-.13,.69-.25,1.38-.38,2.09c-.25,1.35-.5,2.7-.74,4.06c-.79,4.31-1.58,8.62-2.38,12.92c-.7,3.82-1.39,7.64-2.04,11.47c-.13,.75-.26,1.49-.4,2.26c-.32,1.84-.63,3.68-.94,5.52c-1.4,5.55-4.37,10-7.58,14.68c-.67,1.01-1.33,2.02-2.02,3.07c-1.37,2.09-2.75,4.18-4.14,6.26c-3.11,4.67-6.1,9.42-9.09,14.17c-1.16,1.81-2.31,3.62-3.47,5.43c-2.34,3.67-4.67,7.33-7,11c-7.74,12.2-15.56,24.35-23.47,36.44c-.74,1.14-1.48,2.27-2.23,3.41c-32.48,49.71-65.35,99.4-102.77,145.59c-.7,.86-1.39,1.72-2.11,2.61c-12.53,15.39-25.52,30.09-39.5,44.18c-1.41,1.42-2.81,2.84-4.21,4.26c-25.01,25.04-56.01,44.53-92.05,46.45c-9.97,.56-17.78,2.48-25.13,9.5c-9.53,10.65-11.8,21.04-11.18,35c.38,4.25,1.88,7.47,4.18,11c.41,.71,.83,1.41,1.25,2.14c4.67,7.17,11.46,10.29,19.63,12.24c34.8,5.02,71.48-11.05,98.93-31.22c20.38-15.27,39.72-32.69,56.19-52.16c.97-1.11,1.94-2.22,2.92-3.32c6.34-7.23,12.46-14.57,18.35-22.17c2.31-2.99,4.68-5.93,7.06-8.86c7.54-9.32,14.62-18.96,21.67-28.65c1.11-1.51,2.21-3.03,3.32-4.54c24.49-33.61,46.96-68.7,68.87-104.02c.28-.46,.28-.46,1.71-2.76c.52-.85,1.04-1.69,1.58-2.56c.46-.75,.93-1.5,1.4-2.27C356,1089,356,1089,357,1087c-.74,9.9-2.64,19.58-4.45,29.33c-.36,1.95-.71,3.91-1.07,5.87c-.97,5.29-1.95,10.59-2.92,15.88c-1.03,5.56-2.05,11.13-3.07,16.7c-1.93,10.55-3.87,21.11-5.82,31.66c-2.41,13.11-4.81,26.21-7.21,39.31c-2.47,13.41-4.93,26.81-7.39,40.22c-.19,1.03-.38,2.07-.58,3.14c-1.04,5.69-2.09,11.38-3.14,17.07c-.46,2.54-.93,5.08-1.39,7.62c-.68,3.71-1.37,7.41-2.07,11.11c-.37,1.97-.73,3.93-1.1,5.9c-.17,.9-.34,1.8-.52,2.73c-3.32,17.92-3.32,17.92,.11,25.46c6.84,7.82,16.56,11.36,26.75,12.29c3.28,.11,6.53,.12,9.81,.09c1.09,.01,2.18,.02,3.3,.03c10.64-.04,21.38-1.24,29.31-8.91c8.19-8.78,9.78-19.81,11.84-31.2c.33-1.81,.67-3.61,1-5.42c3.04-16.38,5.91-32.79,8.82-49.2c1.03-5.81,2.06-11.63,3.09-17.44c.08-.42,.08-.42,.45-2.54c.76-4.28,1.53-8.55,2.29-12.83c1.55-8.7,3.09-17.41,4.61-26.12c1.35-7.74,2.72-15.47,4.11-23.2c.72-4.05,1.44-8.09,2.14-12.14c3.63-21.18,8.98-40.48,17.1-60.41c.52-1.29,1.04-2.58,1.55-3.86c26.94-66.94,59.27-133.36,105.75-189.08c1.22-1.48,2.43-2.99,3.62-4.5c5.79-7.28,12.09-13.88,18.69-20.43c1.76-1.75,3.51-3.51,5.27-5.28c6.72-6.74,13.59-13.01,21.12-18.85c.67-.52,1.33-1.04,2.02-1.58c8.34-6.41,16.99-12.17,26.14-17.37c1.2-.69,2.4-1.38,3.6-2.08C660,820.66,698.64,813.31,734,822.52c8.85,2.54,18.13,6.51,24.68,13.19C760,837,760,837,762,837c.13,.29,.13,.29,.8,1.75c1.26,2.36,2.72,4.15,4.45,6.19c13.08,16.72,14.91,38.23,15.06,58.69c.03,1.22,.06,2.45,.09,3.71c.06,9.3-.84,18.38-2.04,27.6c-.08,.67-.17,1.34-.26,2.02c-2.07,15.89-4.94,31.61-7.9,47.35c-.77,4.07-1.52,8.15-2.27,12.23c-1.44,7.75-2.89,15.51-4.34,23.26c-1.76,9.38-3.5,18.76-5.25,28.14c-.31,1.69-.63,3.38-.94,5.07c-1.57,8.45-3.14,16.91-4.71,25.36c-.16,.84-.32,1.68-.48,2.55c-.78,4.23-1.57,8.47-2.35,12.7c-1.61,8.66-3.22,17.32-4.84,25.98c-1.47,7.86-2.93,15.73-4.39,23.6c-.75,4.09-1.51,8.19-2.29,12.29c-5.02,26.69-9,53.32-8.71,80.57c0,.82,0,1.65,.01,2.49c.19,29.33,4.71,58.45,24.36,81.45c.44,.59,.89,1.18,1.35,1.78c15.34,19.68,41.95,28.04,65.65,31.22c46.22,5.69,96.13-5.83,140-20c.98-.32,1.95-.63,2.96-.96c47.67-15.6,94.11-38.07,136.19-65.35c.73-.47,1.46-.94,2.21-1.42c.63-.42,1.27-.83,1.92-1.26C1108,1263,1108,1263,1111,1262c.62,.83,1.24,1.65,1.88,2.5c37.74,49.51,90.46,81.05,152.12,89.5c4.68,.58,9.29,.89,14,1c.83,.02,1.66,.04,2.51,.06c25.94,.55,51.02-2.22,76.49-7.06c.92-.17,1.84-.35,2.79-.53c26.48-5.16,52.88-15,77.21-26.47c1-.46,2-.93,3.03-1.41c31.68-14.7,61.69-32.07,89.97-52.59c.81-.58,1.61-1.16,2.44-1.76c10.6-7.64,20.86-15.6,30.94-23.92c2.02-1.65,4.1-3.24,6.18-4.82c5.37-4.13,10.42-8.63,15.52-13.09c2.55-2.22,5.1-4.42,7.68-6.6c5.98-5.06,11.75-10.16,17.22-15.78c2.62-2.63,5.41-5.04,8.22-7.46c2.39-2.08,4.6-4.3,6.8-6.57c1.19,2.37,1.32,4.21,1.58,6.86c5.09,48.17,20.15,93.42,57.42,126.14c5.06,4.09,10.43,7.64,16,11c.61,.37,1.22,.74,1.85,1.12c25.79,15.32,55.56,20.69,85.15,21.88c.5,.02,.5,.02,3,.13c60.68,1.29,117.84-30.83,165-66.13c1.09-.81,2.19-1.62,3.28-2.42c12.02-8.92,23.65-18.24,34.95-28.05c2.4-2.07,4.81-4.13,7.22-6.18c6.27-5.36,12.48-10.77,18.55-16.35c.53-.49,1.06-.97,1.61-1.48c10.15-9.3,19.91-18.96,29.58-28.75c.48-.49,.96-.97,1.46-1.47c1.31-1.32,2.62-2.65,3.92-3.97c2.38-2.28,4.85-4.3,7.43-6.33c1.26-1.34,2.5-2.72,3.69-4.12c1.73-2.04,3.42-3.99,5.31-5.88c.98,2.93,1.3,5.33,1.58,8.39c1.47,15.17,3.64,29.84,7.42,44.61c.22,.86,.44,1.72,.67,2.61c6.67,25.4,18.37,49.09,36.33,68.39c.86,.94,1.72,1.88,2.61,2.86c29.76,31.21,71.56,42.29,113.39,44.14c33.29,.74,66.27-5.83,96-21c.74-.37,1.48-.74,2.24-1.12c11.12-5.58,21.65-11.63,31.76-18.88c.65-.46,1.29-.92,1.96-1.4c14.74-10.62,28.04-22.43,40.92-35.22c.48-.49,.97-.97,1.47-1.46c6.68-6.63,12.8-13.55,18.65-20.92c1-1.22,2-2.44,3.01-3.65c16.86-20.6,31.07-43.12,43.99-66.35c.18,.6,.35,1.19,.53,1.81c14.15,47.93,35.62,91.46,75.47,123.19c.91,.76,1.82,1.52,2.75,2.3c47.89,38.9,113.12,49.43,173.08,43.68c54.26-5.89,105.41-27.39,146.17-63.98c.5-.44,1-.89,1.51-1.35c10.42-9.28,20.49-18.97,29.49-29.65c.81-.93,1.61-1.86,2.45-2.82c61.36-70.97,93.18-166.38,92.86-259.68c0-1.14,0-2.28,0-3.46c-.15-48.12-8.72-94.22-31.31-137.04c-.51-.99-1.03-1.99-1.55-3.01c-8.46-16.02-19.55-30.45-32.04-43.51c-.93-.98-1.87-1.97-2.79-2.96c-12.67-13.55-27.63-24.22-43.62-33.52c-.6-.35-1.21-.71-1.83-1.07c-20.06-11.6-42.19-18.75-64.86-23.18c-.38-.08-.38-.08-2.33-.46c-15.96-2.91-31.79-3.66-47.98-3.6c-.99,0-1.97,0-2.99,0c-15.51,.05-30.69,.62-46.01,3.31c-1.01,.18-2.02,.35-3.07,.54c-44.48,8.05-84.84,26.9-119.93,55.46c-.26,.21-.26,.21-1.56,1.27c-17.57,14.36-33.31,29.99-47.12,48.01c-1.25,1.64-2.53,3.25-3.81,4.86c-46.18,58.64-77.27,138.08-79.67,212.96c-.29,8.7-1.64,15.56-5.65,23.4c-.49,1.01-.99,2.02-1.49,3.06c-1.03,2.11-2.07,4.21-3.13,6.31c-1.52,3.04-3.01,6.1-4.48,9.16c-15.48,31.99-34.62,62.41-57.09,89.97c-.22,.27-.22,.27-1.31,1.62c-6.62,8.19-13.84,15.73-21.25,23.19c-.86,.87-1.73,1.75-2.62,2.64c-8.19,8.16-16.94,15.55-26.51,22.05c-.33,.23-.33,.23-2.03,1.39c-34.08,22.87-72.01,33.07-112.82,25.61c-21.51-4.34-41-14.85-54.46-32.5c-26.25-40.19-25.56-91.66-19.44-137.63c.44-3.37,.81-6.75,1.18-10.12c1.43-11.83,3.06-19.16,11.74-27.63c3.12-3.32,5.68-7.11,8.33-10.81c4.57-6.27,9.2-12.48,13.94-18.62c4.69-6.1,9.24-12.28,13.68-18.56c1.83-2.59,3.68-5.16,5.55-7.73c7.7-10.55,15.13-21.26,22.44-32.09c2.55-3.77,5.11-7.53,7.66-11.3c2.55-3.74,5.09-7.49,7.62-11.24c1.26-1.85,2.52-3.71,3.78-5.56c8.34-12.27,16.33-24.7,24.07-37.36c2.36-3.83,4.78-7.62,7.2-11.41c13.3-20.99,25.95-42.35,38.25-63.94c.56-.98,1.12-1.97,1.7-2.98c7.21-12.62,14.23-25.32,21.11-38.12c2.07-3.83,4.15-7.65,6.25-11.46c6.87-12.44,13.34-25.04,19.63-37.78c1.46-2.97,2.94-5.94,4.43-8.9c.63-1.26,1.26-2.52,1.89-3.78c1.78-3.57,3.58-7.13,5.4-10.69c39.08-76.71,70.3-158.74,92.73-243.02c18.84-71.61,34.16-152.38,12.4-223.73c-10.08-30.85-28.03-58.31-57.48-73.54c-31.73-15.59-69.36-15.63-102.56-4.54c-14.74,5.23-27.73,13.27-39.5,23.54c-.98,.84-1.95,1.69-2.96,2.55c-6.75,5.95-12.61,12.25-18.04,19.45c-.2,.26-.2,.26-1.21,1.59c-6.81,9-12.6,18.39-17.79,28.41c-.46,.88-.91,1.76-1.38,2.67c-13.14,25.64-22.37,52.49-29.62,80.33c-.15,.57-.15,.57-.92,3.48c-4.89,18.71-8.5,37.64-11.97,56.64c-.38,2.07-.76,4.15-1.14,6.22c-6.88,37.44-13.62,74.92-20.37,112.39c-1.9,10.53-3.8,21.05-5.7,31.58c-.98,5.47-1.97,10.93-2.95,16.39c-.2,1.09-.39,2.18-.6,3.31c-1.4,7.77-2.8,15.54-4.2,23.31c-5.33,29.56-10.66,59.12-15.99,88.68c-.18,1-.36,1.99-.54,3.02c-1.63,9.01-3.26,18.03-4.88,27.04c-2.52,13.95-5.04,27.89-7.55,41.84c-.18,.99-.36,1.98-.54,3c-.73,4-1.45,8.01-2.17,12.01c-6.11,33.84-12.21,67.69-18.32,101.53c-1.41,7.83-2.82,15.66-4.24,23.49c-.1,.55-.1,.55-.6,3.32c-.99,5.49-1.98,10.98-2.97,16.46c-1.9,10.57-3.81,21.14-5.72,31.72c-2.11,11.69-4.22,23.38-6.33,35.07c-.16,.91-.33,1.83-.49,2.77c-4.59,25.4-9.17,50.81-13.74,76.22c-.3,1.68-.6,3.36-.91,5.04c-.6,3.34-1.19,6.67-1.75,10.02c-.08,.49-.08,.49-.49,2.99c-.13,.8-.26,1.6-.39,2.42c-.93,3.58-3.05,5.94-5.59,8.54c-1,1.1-2,2.2-3,3.3c-.5,.54-1,1.08-1.51,1.63c-2.11,2.31-4.04,4.75-5.99,7.2c-3.88,4.76-7.95,9.3-12.11,13.82c-1.95,2.14-3.87,4.3-5.77,6.49c-3.75,4.31-7.61,8.52-11.49,12.72c-1.91,2.08-3.81,4.16-5.71,6.24c-7.47,8.2-15.21,16.11-23.07,23.94c-2.06,2.05-4.1,4.1-6.15,6.16c-1.33,1.33-2.67,2.66-4,3.99c-.6,.6-1.2,1.2-1.81,1.82c-3.72,3.7-7.55,7.2-11.51,10.61c-2.78,2.42-5.45,4.94-8.13,7.46c-5.7,5.29-11.62,10.25-17.69,15.12c-1.19,.98-2.38,1.97-3.57,2.95c-16.36,13.51-33.43,25.82-51.43,37.05c-.73,.46-1.47,.92-2.23,1.39c-37.14,23-78.45,35.26-121.93,25.11c-14.68-3.73-28.63-10.22-39.84-20.5c-.71-.63-1.41-1.25-2.14-1.89c-23.57-22.05-29.31-58.9-30.69-89.56c-.45-13.84,.47-27.63,1.52-41.43c.2-2.6,.37-5.2,.53-7.8c.81-13.68,2.47-22.73,12.19-32.65c2.85-3,5.38-6.26,7.97-9.48c1.1-1.36,2.21-2.72,3.31-4.07c4.98-6.17,9.76-12.48,14.55-18.8c1.87-2.46,3.75-4.91,5.64-7.36c8.35-10.84,16.37-21.84,24.13-33.1c1.52-2.19,3.05-4.36,4.6-6.53c7.94-11.16,15.61-22.49,23.2-33.89c.62-.92,1.23-1.84,1.86-2.79c9.36-14.07,18.57-28.2,27.33-42.65c.49-.81,.98-1.62,1.49-2.45c3.55-5.82,7.04-11.68,10.51-17.55c.32-.53,.32-.53,1.91-3.22c10.73-18.07,21.05-36.32,31.09-54.78c.59-1.08,1.18-2.16,1.78-3.27c20.68-37.89,40.45-76.42,58.31-115.72c.98-2.15,1.96-4.3,2.94-6.45c35.45-77.42,65.36-157.46,87.14-241.46c18.61-72.91,35.2-155.89,9.08-227.47c-5.42-13.95-12.68-27.13-22.25-38.63c-.61-.77-1.22-1.54-1.85-2.34c-17.78-21.48-44.69-32.6-71.84-35.47c-35.87-3.01-70.78,6.19-98.71,29.1c-2.59,2.18-5.1,4.43-7.6,6.71c-.36,.33-.36,.33-2.19,1.98c-46.55,44.2-62.77,117.23-74.07,178c-.2,1.09-.4,2.18-.61,3.3c-6.96,37.14-13.57,74.35-20.25,111.54c-2.19,12.25-4.39,24.49-6.6,36.74c-.2,1.12-.4,2.24-.61,3.4c-.81,4.53-1.63,9.06-2.44,13.6c-1.22,6.8-2.45,13.6-3.67,20.4c-6.81,37.9-13.65,75.8-20.5,113.7c-2.52,13.94-5.04,27.87-7.56,41.81c-.42,2.35-.85,4.7-1.27,7.06c-15.99,88.46-31.95,176.92-48.04,266.42c-1.13,6.28-2.07,11.53-3.01,16.77c-.67,3.75-1.35,7.49-2.02,11.23c-1.02,5.7-2.05,11.4-3.07,17.1c-.37,2.04-.73,4.07-1.1,6.11c-.49,2.74-.98,5.47-1.47,8.21c-.07,.39-.07,.39-.43,2.37c-.61,3.39-1.16,6.77-1.62,10.18c-.47,3.08-.81,4.17-2.95,6.33c-.5,.52-1,1.04-1.52,1.58c-.54,.53-1.07,1.06-1.62,1.61c-1.11,1.14-2.22,2.28-3.32,3.42c-.53,.55-1.07,1.09-1.62,1.65c-1.74,1.8-3.38,3.69-5,5.62c-3.28,3.79-6.83,7.29-10.39,10.8c-2.63,2.61-5.15,5.25-7.55,8.07c-6.23,7.27-13.14,13.93-20.42,20.13c-2.57,2.31-4.97,4.77-7.39,7.25c-4.36,4.43-8.96,8.38-13.82,12.25c-3.18,2.63-6.18,5.41-9.18,8.25c-6.01,5.63-12.36,10.7-18.89,15.72c-2.43,1.89-4.82,3.84-7.21,5.78c-26.2,21.25-55.11,40.2-85.61,54.67c-2.12,1.02-4.23,2.07-6.34,3.11c-30.29,14.94-63.07,24.92-96.64,28.84c-.95,.11-1.89,.22-2.87,.34c-45.83,4.44-88.64-5.75-124.75-34.78c-1.81-1.51-3.6-3.03-5.38-4.56c-.96-.83-1.93-1.66-2.92-2.51c-5.43-4.79-9.87-9.61-14.08-15.49c.47-.37,.94-.73,1.43-1.11c4.74-3.68,9.47-7.37,14.21-11.05c2.04-1.59,4.09-3.18,6.15-4.76c12.73-9.86,24.75-20.5,36.51-31.49c1.83-1.71,3.66-3.4,5.49-5.1c6.39-5.92,12.7-11.87,18.77-18.11c1.92-1.88,3.87-3.61,5.91-5.36c5.54-4.81,10.68-10.02,15.86-15.22c1.73-1.73,3.47-3.47,5.2-5.2c5.71-5.7,11.24-11.46,16.47-17.6c1.62-1.78,3.24-3.55,4.88-5.31c4.03-4.43,7.89-8.97,11.66-13.64c1.8-2.23,3.62-4.45,5.46-6.67c16.45-19.89,30.83-41.19,44-63.38c.41-.69,.82-1.38,1.25-2.09c23.58-39.68,39.26-85.57,39.13-131.97c-.01-.76-.01-1.51-.01-2.29c-.14-37.71-11.54-74.1-38.74-101.1c-23.34-22.17-56.09-34.56-88.17-34.75c-.79-.01-1.59-.02-2.41-.02c-53.81-.37-100.79,14.26-140.84,51.19c-1.96,1.8-3.98,3.51-6.02,5.22c-25.91,22.73-44.5,54-59.19,84.81c-.16,.34-.16,.34-1,2.08c-18.55,39.24-28.26,82.82-32,125.92c-.11,1.3-.23,2.59-.34,3.93c-4.78,63.38,3.76,132.7,32.34,190.07c-.66,.23-1.31,.45-1.99,.69c-3.98,1.73-7.52,4-11.2,6.31c-9.11,5.64-18.38,10.91-27.81,16c-.87,.47-1.73,.94-2.63,1.43c-54.34,29.37-133.5,62.75-196.24,47.53c-10.34-3.18-17.44-8.13-22.67-17.8c-8.31-19.23-6.01-42.05-2.94-62.2c.17-1.13,.34-2.25,.52-3.41c3.07-20.14,6.51-40.22,9.87-60.31c1.04-6.22,2.08-12.44,3.12-18.66c1.74-10.44,3.49-20.88,5.23-31.33c1.78-10.66,3.57-21.32,5.35-31.98c.11-.66,.22-1.32,.33-1.99c1.84-11.04,3.69-22.08,5.53-33.12c1.23-7.35,2.45-14.7,3.68-22.05c6.86-41.02,6.86-41.02,9.81-59.25c.19-1.2,.39-2.39,.59-3.63c2.52-15.71,3.63-31,3.7-46.92c.01-.73,.01-1.46,.02-2.22c.19-34.99-7.86-71.11-31.27-98.09c-.68-.82-1.35-1.64-2.05-2.48c-17-19.99-41.76-31-66.95-36.52c-.66-.15-1.32-.3-2.01-.46c-41.13-8.95-84.72-.88-121.99,17.46c-.65,.32-1.31,.63-1.98,.96c-17.3,8.41-33.23,19.8-48.02,32.04c-.26,.21-.26,.21-1.59,1.3c-13.25,10.83-26.66,22.48-37.78,35.51c-2.58,2.99-5.21,5.91-7.88,8.82c-5.1,5.65-9.76,11.6-14.4,17.63c-1.25,1.61-2.52,3.22-3.78,4.82C509.35,882.68,498.36,899.12,488,916c-.48,.77-.95,1.54-1.44,2.34c-9,14.62-17.3,29.62-25.56,44.66c.62-4.02,1.26-8.04,1.92-12.06c.22-1.37,.43-2.73,.64-4.1c.31-1.97,.63-3.94,.96-5.91c.18-1.18,.37-2.37,.57-3.59c1.39-5.11,4.36-8.9,7.83-12.82c.53-.6,1.05-1.2,1.6-1.82c.27-.31,.27-.31,1.67-1.89c4.55-5.2,9.03-10.44,13.38-15.81c1.89-2.33,3.79-4.65,5.71-6.96c5.98-7.23,11.91-14.48,17.68-21.88c2.78-3.56,5.58-7.09,8.41-10.61c6.41-7.96,12.65-16.05,18.83-24.19c1.94-2.54,3.88-5.08,5.83-7.61c7.06-9.22,14.02-18.47,20.7-27.96c1.9-2.68,3.84-5.34,5.77-7.99c21.21-29.2,41.36-59.21,60.5-89.8c.52-.82,1.04-1.64,1.57-2.49c19.77-31.41,38.01-63.73,54.99-96.73c1.3-2.5,2.61-4.99,3.94-7.48C732.95,527.75,763.49,447.27,773,364c.1-.89,.21-1.78,.32-2.7c.97-9.66,.9-19.38,.92-29.08c.01-3.05,.04-6.11,.07-9.17c.2-36.37-7.03-79.12-32.31-107.05c-.66-.8-1.32-1.6-2-2.43c-18.99-22.45-46.15-33.12-75-35.57c-20.23-1.16-41.01,.74-60,8Z",
-        "M672.19,260.19c17.12,16.26,22.35,40.05,23.05,62.92c1.8,77.28-22.49,154.36-52.94,225.86c-4.64,10.79-8.98,20.48-13.43,30.14c-.9,1.95-1.79,3.9-2.69,5.85c-13.25,28.86-27.35,57.34-43.22,84.86c-2.53,4.4-4.96,8.84-7.36,13.31c-6.54,12.16-13.55,24-20.73,35.79c-1.8,2.96-3.59,5.93-5.37,8.9c-12.53,20.77-25.68,41.08-39.25,61.18c-.52,.77-1.04,1.54-1.57,2.33c-5.73,8.48-11.51,16.92-17.38,25.3c-.52,.74-1.04,1.48-1.57,2.24c-1.22,1.73-2.47,3.43-3.73,5.13c-.33,0-.66,0-1,0c.58-8.51,1.93-16.76,3.51-25.13c.26-1.41,.52-2.81,.78-4.21c.72-3.84,1.44-7.67,2.16-11.5c.78-4.15,1.55-8.3,2.32-12.45c1.34-7.2,2.69-14.4,4.04-21.6c2.15-11.47,4.29-22.94,6.43-34.41c.74-3.95,1.48-7.9,2.21-11.85c.19-.99,.37-1.98,.56-2.99c1.33-7.12,2.66-14.24,3.99-21.36c5.24-28.03,10.46-56.07,15.66-84.12c.57-3.08,1.15-6.16,1.72-9.23c2.96-15.95,5.92-31.9,8.88-47.85c14.06-75.79,14.06-75.79,21.09-113.25c.55-2.92,1.1-5.83,1.64-8.75C581.45,300.55,581.45,300.55,608,271c.64-.77,1.28-1.54,1.94-2.33c7.76-8.66,19.66-15.11,31.28-16.56c11.48-.46,21.88,.59,30.97,8.08Z",
-        "M1948.71,263.17c19.98,20.34,19.79,55.04,19.58,81.63c-1.07,89.37-26.54,179.07-56.96,263.97C1900.46,638.75,1889.3,667.1,1877,695c-.95,2.17-1.9,4.34-2.84,6.52c-17.52,39.95-36.25,79.74-57.65,117.77c-1.76,3.16-3.49,6.33-5.22,9.51c-8.5,15.58-17.32,30.93-26.46,46.15c-1.7,2.84-3.39,5.67-5.08,8.51c-6.25,10.5-12.68,20.86-19.25,31.17c-1.52,2.4-3.03,4.81-4.54,7.22c-4.92,7.87-9.91,15.68-15.15,23.34c-.47,.69-.94,1.38-1.42,2.09c-1.1,1.59-2.24,3.16-3.39,4.72c-.33,0-.66,0-1,0c.72-8.85,2.24-17.51,3.83-26.24c.3-1.65,.59-3.29,.89-4.93c.81-4.5,1.62-9,2.44-13.5c.87-4.86,1.75-9.71,2.62-14.57c1.52-8.42,3.04-16.85,4.57-25.27c2.22-12.3,4.44-24.59,6.65-36.89c3.61-19.99,7.22-39.99,10.83-59.98c3.38-18.71,6.76-37.41,10.13-56.12c.1-.56,.1-.56,.61-3.39c1.02-5.62,2.03-11.23,3.04-16.84c5.12-28.41,10.25-56.81,15.38-85.21c.19-1.06,.38-2.11,.57-3.19c1.7-9.38,3.39-18.75,5.08-28.12c4-22.11,7.99-44.21,11.97-66.32c2.16-12.05,4.34-24.1,6.51-36.15c1.19-6.6,2.38-13.21,3.57-19.81c4.03-22.47,8.09-44.92,12.67-67.29c.16-.77,.32-1.55,.48-2.35C1857.92,283.2,1857.92,283.2,1892.5,260c17.98-10.51,40.3-11.68,56.21,3.17Z",
-        "M2395.71,263.53c23.69,25.63,20.43,68.46,19.2,100.92c-3.87,82.8-28.61,165.16-58,243.56c-24.07,63.4-51.63,124.3-82.91,182.99c-.55,1.04-1.1,2.08-1.67,3.15c-13.24,24.93-27,49.53-41.33,73.85c-.76,1.3-1.53,2.6-2.29,3.89c-8.54,14.53-17.09,29.02-26.39,43.08c-3.15,4.83-6.2,9.73-9.26,14.62c-5.62,8.92-5.62,8.92-8.06,12.41c-.33,0-.66,0-1,0c.72-8.85,2.24-17.51,3.83-26.24c.3-1.65,.59-3.29,.89-4.93c.81-4.5,1.62-9,2.44-13.5c.87-4.86,1.75-9.71,2.62-14.57c1.52-8.42,3.04-16.85,4.57-25.27c2.22-12.3,4.44-24.59,6.65-36.89c3.61-19.99,7.22-39.99,10.83-59.98c3.38-18.71,6.76-37.41,10.13-56.12c.2-1.12,.41-2.24,.61-3.39c1.22-6.73,2.43-13.46,3.64-20.19c4.93-27.29,9.85-54.58,14.78-81.87c.38-2.12,.77-4.24,1.15-6.37c3.06-16.96,3.06-16.96,3.95-21.87c4.61-25.51,9.21-51.02,13.78-76.54c.96-5.34,1.92-10.67,2.87-16.01c.14-.73,.27-1.46,.4-2.21c.64-3.57,1.29-7.14,1.93-10.72c1.18-6.59,2.37-13.19,3.54-19.78c27.85-156.36,27.85-156.36,65.14-184.36c18.02-11.87,41.82-13.4,57.96,2.34Z",
-        "M1265.31,818.69c.5,0,.5,0,3.04,.01c16.75,.25,33.41,4.77,45.95,16.44c15.54,16.73,19.33,39.44,19.14,61.49c0,.36,0,.36-.01,2.23c-.08,12.71-1.25,24.79-4.43,37.14c-.2,.82-.41,1.64-.62,2.48c-11.23,44.15-37.87,84.23-66.86,118.7c-2.01,2.4-3.95,4.86-5.89,7.32c-10.21,12.44-21.78,23.74-33.13,35.13c-.51,.51-1.02,1.03-1.55,1.56c-5.28,5.3-10.6,10.5-16.29,15.37c-2.16,1.88-4.17,3.89-6.16,5.94c-3.33,3.37-6.75,6.55-10.35,9.63c-2.53,2.2-4.99,4.47-7.46,6.75c-5.41,4.92-10.99,9.55-16.69,14.12c-1.32,1.08-2.64,2.15-3.96,3.23c-1.37,1.11-2.73,2.22-4.1,3.33c-.66,.54-1.31,1.08-1.99,1.63c-4.72,3.81-4.72,3.81-6.95,3.81c-31.12-83.81-27.52-179.57,9.56-261.12c8.85-18.78,20.16-35.8,34.44-50.88c.83-.9,1.66-1.79,2.52-2.71c18.92-19.76,44.18-31.76,71.79-31.6Z",
-        "M2860.38,850.78c37.82,33.36,53.74,81.51,57.41,130.72c4.05,67.71-13.04,138.66-48.79,196.5c-.43,.72-.87,1.44-1.32,2.17c-9.33,15.38-19.64,29.2-32.09,42.17c-1.08,1.12-2.15,2.25-3.21,3.38c-25.19,26.66-57.52,45.38-93.38,53.28c-.67,.15-1.33,.3-2.02,.46c-22.71,4.9-50.39,5.22-72.98-.46c-.4-.1-.4-.1-2.45-.6c-36.5-9.28-66.34-33.24-85.55-65.4c-19.95-35.01-27.22-74.9-27.25-114.81c0-.83,0-1.66,0-2.51c.09-68.7,19.8-142.84,63.8-196.9c1.14-1.4,2.28-2.82,3.4-4.24c33.51-41.74,79.46-69.13,132.83-75.11c40-3.8,80.68,4.78,111.6,31.35Z"
-    ]
+/// Smooth stroke-by-stroke handwriting animation of "hello" traced directly from the
+/// Playwrite South Africa wordmark (`assets/hello-playwrite-za.svg`, SIL Open Font License 1.1;
+/// see `THIRD_PARTY_LICENSES/Playwrite_ZA_OFL.txt`).
+private enum HelloPlaywriteCurves {
+    /// Tight bounding box of the Playwrite ZA wordmark including its 83-unit stroke width.
+    static let designBounds = CGRect(x: 48.0, y: 172.0, width: 2950.0, height: 1190.0)
+    /// Matches Playwrite ZA's uniform rounded monoline stroke width (~83 design units).
+    static let baseStrokeWidth: CGFloat = 83.0
 
-    struct PenStroke {
-        let svg: String
-        let duration: CFTimeInterval
-        let preDelay: CFTimeInterval
-        let timingPoints: (Float, Float, Float, Float)
+    struct CubicSegment {
+        let p0: CGPoint
+        let c1: CGPoint
+        let c2: CGPoint
+        let p3: CGPoint
     }
 
-    /// Chronological cursive pen trajectory covering 100% of the Playwrite wordmark:
-    /// 1) 'h' entry upstroke, tall loop & straight stem down to baseline
-    /// 2) 'h' arch flowing continuously through 'e', first 'l', and second 'l'
-    /// 3) 'o' counterclockwise oval closure
-    static let penStrokes: [PenStroke] = [
-        PenStroke(
-            svg: "M 66.1 1303.8 Q 172.0 1275.2 273.3 1122.5 Q 383.8 960.2 522.0 769.3 Q 660.1 578.5 715.4 397.1 Q 747.6 244.4 673.9 215.8 Q 586.4 196.7 545.0 387.6 L 365.4 1318.1",
-            duration: 0.44,
-            preDelay: 0.0,
-            timingPoints: (0.42, 0.0, 0.45, 1.0)
+    struct StrokeSpec {
+        let segments: [CubicSegment]
+        let prePauseWeight: Double
+    }
+
+    struct CurveSample {
+        let point: CGPoint
+        let arcLength: CGFloat
+        /// Monotonic timing coordinate incorporating curvature-aware handwriting velocity.
+        let timeOffset: Double
+    }
+
+    struct BakedStroke {
+        let samples: [CurveSample]
+        let startTime: Double
+        let endTime: Double
+        let totalArcLength: CGFloat
+    }
+
+    struct BakedWordmark {
+        let strokes: [BakedStroke]
+        let totalTime: Double
+    }
+
+    static let wordmark: BakedWordmark = bakeWordmark()
+
+    /// Builds a G2-continuous tilted oval (4 affine-transformed circular arcs)
+    /// starting at `startAngle` (radians, counterclockwise on screen) for Playwrite ZA's closed 'o'.
+    private static func makeSlantedOval(
+        center: CGPoint,
+        axisA: CGPoint,
+        axisB: CGPoint,
+        startAngle: CGFloat,
+        sweepAngle: CGFloat
+    ) -> [CubicSegment] {
+        let quarterCount = 4
+        let step = sweepAngle / CGFloat(quarterCount)
+        let kappa = (4.0 / 3.0) * tan(step / 4.0)
+
+        func point(at theta: CGFloat) -> CGPoint {
+            let c = cos(theta)
+            let s = sin(theta)
+            return CGPoint(
+                x: center.x + c * axisB.x + s * axisA.x,
+                y: center.y + c * axisB.y + s * axisA.y
+            )
+        }
+
+        func derivative(at theta: CGFloat) -> CGPoint {
+            let c = cos(theta)
+            let s = sin(theta)
+            return CGPoint(
+                x: -s * axisB.x + c * axisA.x,
+                y: -s * axisB.y + c * axisA.y
+            )
+        }
+
+        var segments: [CubicSegment] = []
+        segments.reserveCapacity(quarterCount)
+
+        for i in 0..<quarterCount {
+            let t0 = startAngle + CGFloat(i) * step
+            let t1 = t0 + step
+            let p0 = point(at: t0)
+            let p3 = point(at: t1)
+            let d0 = derivative(at: t0)
+            let d1 = derivative(at: t1)
+            let c1 = CGPoint(x: p0.x + kappa * d0.x, y: p0.y + kappa * d0.y)
+            let c2 = CGPoint(x: p3.x - kappa * d1.x, y: p3.y - kappa * d1.y)
+            segments.append(CubicSegment(p0: p0, c1: c1, c2: c2, p3: p3))
+        }
+        return segments
+    }
+
+    private static let specs: [StrokeSpec] = [
+        // 1) 'h' bottom-left entry curve -> tall narrow Playwrite loop -> straight ~10° slanted stem
+        StrokeSpec(
+            segments: [
+                CubicSegment(p0: CGPoint(x: 90, y: 1308), c1: CGPoint(x: 182, y: 1304), c2: CGPoint(x: 268, y: 1210), p3: CGPoint(x: 412, y: 995)),
+                CubicSegment(p0: CGPoint(x: 412, y: 995), c1: CGPoint(x: 556, y: 780), c2: CGPoint(x: 712, y: 540), p3: CGPoint(x: 734, y: 345)),
+                CubicSegment(p0: CGPoint(x: 734, y: 345), c1: CGPoint(x: 743, y: 265), c2: CGPoint(x: 706, y: 214), p3: CGPoint(x: 648, y: 214)),
+                CubicSegment(p0: CGPoint(x: 648, y: 214), c1: CGPoint(x: 588, y: 214), c2: CGPoint(x: 544, y: 267), p3: CGPoint(x: 522, y: 392)),
+                CubicSegment(p0: CGPoint(x: 522, y: 392), c1: CGPoint(x: 468, y: 699), c2: CGPoint(x: 413, y: 1007), p3: CGPoint(x: 358, y: 1314))
+            ],
+            prePauseWeight: 0.0
         ),
-        PenStroke(
-            svg: "M 429.9 1036.6 Q 522.0 826.6 678.5 769.3 Q 816.7 740.7 812.1 893.4 L 761.4 1189.3 Q 747.6 1308.6 835.1 1308.6 Q 936.4 1303.8 1074.5 1179.7 Q 1240.3 1055.7 1350.8 941.1 Q 1424.5 855.2 1373.8 788.4 Q 1304.8 731.2 1203.5 798.0 Q 1093.0 883.9 1088.4 1074.7 Q 1088.4 1265.6 1240.3 1308.6 Q 1396.9 1322.9 1562.6 1170.2 Q 1728.4 1007.9 1875.8 759.8 Q 2004.7 540.3 2018.5 349.4 Q 2023.1 215.8 1940.2 215.8 Q 1857.3 215.8 1815.9 416.2 L 1700.8 1132.0 Q 1677.8 1294.3 1783.7 1308.6 Q 1894.2 1313.4 2023.1 1141.6 Q 2170.5 950.7 2308.6 721.6 Q 2437.5 502.1 2451.3 339.9 Q 2455.9 215.8 2373.1 215.8 Q 2290.2 215.8 2248.7 416.2 L 2133.6 1132.0 Q 2115.2 1294.3 2234.9 1308.6 Q 2354.6 1313.4 2474.4 1122.5 Q 2520.4 1036.6 2548.0 941.1",
-            duration: 1.12,
-            preDelay: 0.03,
-            timingPoints: (0.36, 0.0, 0.28, 1.0)
+
+        // 2) Continuous cursive flow: 'h' shoulder arch -> wide open 'e' -> twin 'l's -> kiss left wall of 'o'
+        StrokeSpec(
+            segments: [
+                // 'h' shoulder arch & right leg
+                CubicSegment(p0: CGPoint(x: 410, y: 1025), c1: CGPoint(x: 470, y: 910), c2: CGPoint(x: 576, y: 777), p3: CGPoint(x: 708, y: 777)),
+                CubicSegment(p0: CGPoint(x: 708, y: 777), c1: CGPoint(x: 792, y: 777), c2: CGPoint(x: 834, y: 835), p3: CGPoint(x: 816, y: 945)),
+                CubicSegment(p0: CGPoint(x: 816, y: 945), c1: CGPoint(x: 795, y: 1074), c2: CGPoint(x: 752, y: 1314), p3: CGPoint(x: 844, y: 1314)),
+
+                // Sweep diagonally through 'e' crossbar -> open eye -> wide rounded bowl
+                CubicSegment(p0: CGPoint(x: 844, y: 1314), c1: CGPoint(x: 964, y: 1314), c2: CGPoint(x: 1145, y: 1222), p3: CGPoint(x: 1282, y: 1098)),
+                CubicSegment(p0: CGPoint(x: 1282, y: 1098), c1: CGPoint(x: 1345, y: 1041), c2: CGPoint(x: 1380, y: 962), p3: CGPoint(x: 1376, y: 882)),
+                CubicSegment(p0: CGPoint(x: 1376, y: 882), c1: CGPoint(x: 1372, y: 814), c2: CGPoint(x: 1328, y: 778), p3: CGPoint(x: 1268, y: 778)),
+                CubicSegment(p0: CGPoint(x: 1268, y: 778), c1: CGPoint(x: 1182, y: 778), c2: CGPoint(x: 1094, y: 882), p3: CGPoint(x: 1088, y: 1068)),
+                CubicSegment(p0: CGPoint(x: 1088, y: 1068), c1: CGPoint(x: 1082, y: 1236), c2: CGPoint(x: 1162, y: 1314), p3: CGPoint(x: 1282, y: 1314)),
+
+                // First tall 'l' loop, straight slanted downstroke & baseline turn
+                CubicSegment(p0: CGPoint(x: 1282, y: 1314), c1: CGPoint(x: 1442, y: 1314), c2: CGPoint(x: 1628, y: 1175), p3: CGPoint(x: 1782, y: 955)),
+                CubicSegment(p0: CGPoint(x: 1782, y: 955), c1: CGPoint(x: 1882, y: 812), c2: CGPoint(x: 2004, y: 565), p3: CGPoint(x: 2010, y: 345)),
+                CubicSegment(p0: CGPoint(x: 2010, y: 345), c1: CGPoint(x: 2012, y: 258), c2: CGPoint(x: 1980, y: 214), p3: CGPoint(x: 1928, y: 214)),
+                CubicSegment(p0: CGPoint(x: 1928, y: 214), c1: CGPoint(x: 1868, y: 214), c2: CGPoint(x: 1822, y: 272), p3: CGPoint(x: 1798, y: 402)),
+                CubicSegment(p0: CGPoint(x: 1798, y: 402), c1: CGPoint(x: 1758, y: 620), c2: CGPoint(x: 1708, y: 892), p3: CGPoint(x: 1660, y: 1152)),
+                CubicSegment(p0: CGPoint(x: 1660, y: 1152), c1: CGPoint(x: 1644, y: 1239), c2: CGPoint(x: 1686, y: 1314), p3: CGPoint(x: 1774, y: 1314)),
+
+                // Second tall 'l' loop (+448 twin), straight downstroke & connector to left wall of 'o'
+                CubicSegment(p0: CGPoint(x: 1774, y: 1314), c1: CGPoint(x: 1910, y: 1314), c2: CGPoint(x: 2082, y: 1170), p3: CGPoint(x: 2230, y: 950)),
+                CubicSegment(p0: CGPoint(x: 2230, y: 950), c1: CGPoint(x: 2328, y: 804), c2: CGPoint(x: 2452, y: 565), p3: CGPoint(x: 2458, y: 345)),
+                CubicSegment(p0: CGPoint(x: 2458, y: 345), c1: CGPoint(x: 2460, y: 258), c2: CGPoint(x: 2428, y: 214), p3: CGPoint(x: 2376, y: 214)),
+                CubicSegment(p0: CGPoint(x: 2376, y: 214), c1: CGPoint(x: 2316, y: 214), c2: CGPoint(x: 2270, y: 272), p3: CGPoint(x: 2246, y: 402)),
+                CubicSegment(p0: CGPoint(x: 2246, y: 402), c1: CGPoint(x: 2206, y: 620), c2: CGPoint(x: 2156, y: 892), p3: CGPoint(x: 2108, y: 1152)),
+                CubicSegment(p0: CGPoint(x: 2108, y: 1152), c1: CGPoint(x: 2092, y: 1239), c2: CGPoint(x: 2134, y: 1314), p3: CGPoint(x: 2222, y: 1314)),
+                CubicSegment(p0: CGPoint(x: 2222, y: 1314), c1: CGPoint(x: 2342, y: 1314), c2: CGPoint(x: 2452, y: 1236), p3: CGPoint(x: 2502, y: 1106))
+            ],
+            prePauseWeight: 140.0
         ),
-        PenStroke(
-            svg: "M 2796.7 769.3 Q 2640.1 740.7 2557.3 893.4 Q 2492.8 1027.0 2529.6 1179.7 Q 2575.7 1308.6 2723.0 1308.6 Q 2870.4 1303.8 2934.8 1132.0 Q 2980.9 969.8 2925.6 845.7 Q 2870.4 759.8 2759.9 769.3",
-            duration: 0.32,
-            preDelay: 0.03,
-            timingPoints: (0.32, 0.0, 0.24, 1.0)
+
+        // 3) Playwrite ZA closed slanted 'o' drawn smoothly counterclockwise from ~1:30 o'clock
+        StrokeSpec(
+            segments: makeSlantedOval(
+                center: CGPoint(x: 2728.0, y: 1049.0),
+                axisA: CGPoint(x: 28.0, y: -271.0),
+                axisB: CGPoint(x: 228.0, y: -62.0),
+                startAngle: .pi / 3.0,
+                sweepAngle: 2.0 * .pi
+            ),
+            prePauseWeight: 210.0
         )
     ]
 
-    static func makeGlyphPath(scale: CGFloat, offset: CGPoint) -> CGPath {
-        let combined = CGMutablePath()
-        for d in glyphSubpaths {
-            appendSVGPath(d, into: combined, scale: scale, offset: offset)
-        }
-        return combined
+    // MARK: - Baking & Uniform Arc-Length Resampling
+
+    private static func evalCubic(_ seg: CubicSegment, t: CGFloat) -> CGPoint {
+        let u = 1.0 - t
+        let uu = u * u
+        let tt = t * t
+        let x = uu * u * seg.p0.x
+              + 3.0 * uu * t * seg.c1.x
+              + 3.0 * u * tt * seg.c2.x
+              + tt * t * seg.p3.x
+        let y = uu * u * seg.p0.y
+              + 3.0 * uu * t * seg.c1.y
+              + 3.0 * u * tt * seg.c2.y
+              + tt * t * seg.p3.y
+        return CGPoint(x: x, y: y)
     }
 
-    static func makeStrokePath(_ d: String, scale: CGFloat, offset: CGPoint) -> CGPath {
-        let path = CGMutablePath()
-        appendSVGPath(d, into: path, scale: scale, offset: offset)
-        return path
-    }
+    private static func bakeWordmark() -> BakedWordmark {
+        var bakedStrokes: [BakedStroke] = []
+        var cursorTime: Double = 0.0
 
-    private static func appendSVGPath(_ pathData: String, into path: CGMutablePath, scale: CGFloat, offset: CGPoint) {
-        let utf8 = Array(pathData.utf8)
-        var i = 0
-        let count = utf8.count
+        for spec in specs {
+            cursorTime += spec.prePauseWeight
+            let strokeStart = cursorTime
 
-        func skipSeparators() {
-            while i < count {
-                let b = utf8[i]
-                if b == 0x20 || b == 0x2C || b == 0x0A || b == 0x0D || b == 0x09 {
-                    i += 1
-                } else {
-                    break
+            var rawPoints: [CGPoint] = []
+            let stepsPerSeg = 40
+            for (segIdx, seg) in spec.segments.enumerated() {
+                let startStep = segIdx == 0 ? 0 : 1
+                for step in startStep...stepsPerSeg {
+                    let t = CGFloat(step) / CGFloat(stepsPerSeg)
+                    rawPoints.append(evalCubic(seg, t: t))
                 }
             }
+
+            var arcCumulative: [CGFloat] = [0]
+            for i in 1..<rawPoints.count {
+                let d = hypot(rawPoints[i].x - rawPoints[i - 1].x, rawPoints[i].y - rawPoints[i - 1].y)
+                arcCumulative.append(arcCumulative[i - 1] + d)
+            }
+            let totalLen = arcCumulative.last ?? 1.0
+            let sampleSpacing: CGFloat = 10.0
+            let uniformCount = max(20, Int((totalLen / sampleSpacing).rounded()))
+
+            var uniformPts: [CGPoint] = []
+            uniformPts.reserveCapacity(uniformCount + 1)
+            var uniformArcs: [CGFloat] = []
+            uniformArcs.reserveCapacity(uniformCount + 1)
+
+            var rawIdx = 0
+            for k in 0...uniformCount {
+                let targetArc = (CGFloat(k) / CGFloat(uniformCount)) * totalLen
+                while rawIdx < arcCumulative.count - 2 && arcCumulative[rawIdx + 1] < targetArc {
+                    rawIdx += 1
+                }
+                let a0 = arcCumulative[rawIdx]
+                let a1 = arcCumulative[rawIdx + 1]
+                let frac = (a1 > a0) ? ((targetArc - a0) / (a1 - a0)) : 0
+                let p0 = rawPoints[rawIdx]
+                let p1 = rawPoints[rawIdx + 1]
+                uniformPts.append(CGPoint(
+                    x: p0.x + (p1.x - p0.x) * frac,
+                    y: p0.y + (p1.y - p0.y) * frac
+                ))
+                uniformArcs.append(targetArc)
+            }
+
+            var samples: [CurveSample] = []
+            samples.reserveCapacity(uniformPts.count)
+            var localTime = strokeStart
+
+            for i in 0..<uniformPts.count {
+                var curvature: CGFloat = 0
+                if i > 0 && i < uniformPts.count - 1 {
+                    let prev = uniformPts[i - 1]
+                    let curr = uniformPts[i]
+                    let next = uniformPts[i + 1]
+                    let v1x = curr.x - prev.x
+                    let v1y = curr.y - prev.y
+                    let v2x = next.x - curr.x
+                    let v2y = next.y - curr.y
+                    let l1 = max(0.0001, hypot(v1x, v1y))
+                    let l2 = max(0.0001, hypot(v2x, v2y))
+                    let dotVal = max(-1.0, min(1.0, (v1x * v2x + v1y * v2y) / (l1 * l2)))
+                    curvature = acos(dotVal) / max(1.0, (l1 + l2) * 0.5)
+                }
+
+                if i > 0 {
+                    let ds = Double(uniformArcs[i] - uniformArcs[i - 1])
+                    // Slightly slower around tight loop turns, brisk and fluid along straight stems.
+                    let slowFactor = 1.0 + min(0.85, Double(curvature) * 52.0)
+                    localTime += ds * slowFactor
+                }
+
+                samples.append(CurveSample(
+                    point: uniformPts[i],
+                    arcLength: uniformArcs[i],
+                    timeOffset: localTime
+                ))
+            }
+
+            bakedStrokes.append(BakedStroke(
+                samples: samples,
+                startTime: strokeStart,
+                endTime: localTime,
+                totalArcLength: totalLen
+            ))
+            cursorTime = localTime
         }
 
-        func readNumber() -> CGFloat {
-            skipSeparators()
-            let start = i
-            if i < count && (utf8[i] == 0x2D || utf8[i] == 0x2B) {
-                i += 1
+        return BakedWordmark(strokes: bakedStrokes, totalTime: max(1.0, cursorTime))
+    }
+
+    /// Exact cubic-bezier timing function (matches CoreAnimation CAMediaTimingFunction).
+    static func cubicEase(_ t: Double, x1: Double, y1: Double, x2: Double, y2: Double) -> Double {
+        let clamped = max(0.0, min(1.0, t))
+        if clamped <= 0.0 || clamped >= 1.0 { return clamped }
+
+        func sampleX(_ s: Double) -> Double {
+            let u = 1.0 - s
+            return 3.0 * u * u * s * x1 + 3.0 * u * s * s * x2 + s * s * s
+        }
+        func sampleDX(_ s: Double) -> Double {
+            let u = 1.0 - s
+            return 3.0 * u * u * x1 + 6.0 * u * s * (x2 - x1) + 3.0 * s * s * (1.0 - x2)
+        }
+        func sampleY(_ s: Double) -> Double {
+            let u = 1.0 - s
+            return 3.0 * u * u * s * y1 + 3.0 * u * s * s * y2 + s * s * s
+        }
+
+        var s = clamped
+        for _ in 0..<5 {
+            let err = sampleX(s) - clamped
+            let d = sampleDX(s)
+            if abs(err) < 1e-6 || abs(d) < 1e-6 { break }
+            s = max(0.0, min(1.0, s - err / d))
+        }
+        return sampleY(s)
+    }
+
+    struct DrawnStroke {
+        let path: Path
+        let lineWidth: CGFloat
+        let activeTip: CGPoint?
+    }
+
+    /// Builds a clean centerline stroke path up to `currentTime` with exact sub-pixel tip interpolation.
+    /// Using native rounded stroking instead of manual offset polygons prevents any self-intersection specks.
+        static func buildStrokePath(
+        for stroke: BakedStroke,
+        currentTime: Double,
+        scale: CGFloat,
+        offset: CGPoint
+    ) -> DrawnStroke? {
+        guard currentTime > stroke.startTime, stroke.samples.count >= 2 else { return nil }
+
+        let isComplete = currentTime >= stroke.endTime
+
+        func toView(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: offset.x + p.x * scale, y: offset.y + p.y * scale)
+        }
+
+        var path = Path()
+        path.move(to: toView(stroke.samples[0].point))
+
+        let drawnArc: CGFloat
+        let tipViewPoint: CGPoint
+
+        if isComplete {
+            for i in 1..<stroke.samples.count {
+                path.addLine(to: toView(stroke.samples[i].point))
             }
-            var seenDot = false
-            while i < count {
-                let b = utf8[i]
-                if b >= 0x30 && b <= 0x39 {
-                    i += 1
-                } else if b == 0x2E && !seenDot {
-                    seenDot = true
-                    i += 1
+            drawnArc = stroke.totalArcLength
+            tipViewPoint = toView(stroke.samples[stroke.samples.count - 1].point)
+        } else {
+            var lo = 0
+            var hi = stroke.samples.count - 1
+            while lo < hi - 1 {
+                let mid = (lo + hi) >> 1
+                if stroke.samples[mid].timeOffset <= currentTime {
+                    lo = mid
                 } else {
-                    break
+                    hi = mid
                 }
             }
-            let slice = String(decoding: utf8[start..<i], as: UTF8.self)
-            return CGFloat(Double(slice) ?? 0)
-        }
 
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: offset.x + x * scale, y: offset.y + y * scale)
-        }
-
-        var currentCmd: UInt8 = 0
-        var curX: CGFloat = 0
-        var curY: CGFloat = 0
-        var startX: CGFloat = 0
-        var startY: CGFloat = 0
-
-        while i < count {
-            skipSeparators()
-            guard i < count else { break }
-            let ch = utf8[i]
-            if (ch >= 0x41 && ch <= 0x5A) || (ch >= 0x61 && ch <= 0x7A) {
-                currentCmd = ch
-                i += 1
+            if lo >= 1 {
+                for i in 1...lo {
+                    path.addLine(to: toView(stroke.samples[i].point))
+                }
             }
-            switch currentCmd {
-            case UInt8(ascii: "M"):
-                curX = readNumber()
-                curY = readNumber()
-                startX = curX
-                startY = curY
-                path.move(to: pt(curX, curY))
-                currentCmd = UInt8(ascii: "L")
-            case UInt8(ascii: "L"):
-                curX = readNumber()
-                curY = readNumber()
-                path.addLine(to: pt(curX, curY))
-            case UInt8(ascii: "Q"):
-                let qx = readNumber()
-                let qy = readNumber()
-                curX = readNumber()
-                curY = readNumber()
-                path.addQuadCurve(to: pt(curX, curY), control: pt(qx, qy))
-            case UInt8(ascii: "C"):
-                let x1 = readNumber()
-                let y1 = readNumber()
-                let x2 = readNumber()
-                let y2 = readNumber()
-                curX = readNumber()
-                curY = readNumber()
-                path.addCurve(to: pt(curX, curY), control1: pt(x1, y1), control2: pt(x2, y2))
-            case UInt8(ascii: "c"):
-                let dx1 = readNumber()
-                let dy1 = readNumber()
-                let dx2 = readNumber()
-                let dy2 = readNumber()
-                let dx = readNumber()
-                let dy = readNumber()
-                let p1 = pt(curX + dx1, curY + dy1)
-                let p2 = pt(curX + dx2, curY + dy2)
-                curX += dx
-                curY += dy
-                path.addCurve(to: pt(curX, curY), control1: p1, control2: p2)
-            case UInt8(ascii: "Z"), UInt8(ascii: "z"):
-                path.closeSubpath()
-                curX = startX
-                curY = startY
-                currentCmd = 0
-            default:
-                i += 1
-            }
-        }
-    }
-}
 
-private final class HelloHandwritingCanvasView: NSView {
-    private let wordmarkLayer = CAShapeLayer()
-    private let maskContainerLayer = CALayer()
-    private var maskStrokeLayers: [CAShapeLayer] = []
-    private var hasStartedAnimation = false
-    private var finishTask: Task<Void, Never>?
-
-    var onFinish: (() -> Void)?
-    var isDark: Bool = true {
-        didSet {
-            if isDark != oldValue {
-                applyInkAppearance()
-            }
-        }
-    }
-
-    override var isFlipped: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.masksToBounds = false
-
-        wordmarkLayer.fillRule = .evenOdd
-        wordmarkLayer.lineJoin = .round
-        wordmarkLayer.lineCap = .round
-        wordmarkLayer.shadowOpacity = 0.16
-        wordmarkLayer.shadowRadius = 1.4
-        wordmarkLayer.shadowOffset = .zero
-
-        for _ in HelloPlaywriteGlyph.penStrokes {
-            let stroke = CAShapeLayer()
-            stroke.fillColor = nil
-            stroke.strokeColor = NSColor.black.cgColor
-            stroke.lineCap = .round
-            stroke.lineJoin = .round
-            stroke.strokeStart = 0
-            stroke.strokeEnd = 0
-            stroke.opacity = 0
-            maskContainerLayer.addSublayer(stroke)
-            maskStrokeLayers.append(stroke)
+            let s0 = stroke.samples[lo]
+            let s1 = stroke.samples[hi]
+            let dt = max(1e-6, s1.timeOffset - s0.timeOffset)
+            let frac = CGFloat(max(0.0, min(1.0, (currentTime - s0.timeOffset) / dt)))
+            let tipDesign = CGPoint(
+                x: s0.point.x + (s1.point.x - s0.point.x) * frac,
+                y: s0.point.y + (s1.point.y - s0.point.y) * frac
+            )
+            tipViewPoint = toView(tipDesign)
+            path.addLine(to: tipViewPoint)
+            drawnArc = s0.arcLength + (s1.arcLength - s0.arcLength) * frac
         }
 
-        wordmarkLayer.mask = maskContainerLayer
-        layer?.addSublayer(wordmarkLayer)
-        applyInkAppearance()
-    }
+        // Smooth touchdown ramp during the first ~45 design units so pen entry never pops abruptly.
+        let touchdown = isComplete ? 1.0 : min(1.0, 0.55 + 0.45 * (drawnArc / 45.0))
+        let lineWidth = baseStrokeWidth * scale * touchdown
 
-    private func applyInkAppearance() {
-        let ink = isDark
-            ? NSColor.white.withAlphaComponent(0.98)
-            : NSColor.black.withAlphaComponent(0.88)
-        wordmarkLayer.fillColor = ink.cgColor
-        wordmarkLayer.strokeColor = ink.cgColor
-        wordmarkLayer.shadowColor = ink.cgColor
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    deinit {
-        finishTask?.cancel()
-    }
-
-    override func layout() {
-        super.layout()
-        guard bounds.width > 0, bounds.height > 0 else { return }
-
-        let vb = HelloPlaywriteGlyph.viewBox
-        let scale = min(bounds.width / vb.width, bounds.height / vb.height)
-        let scaledW = vb.width * scale
-        let scaledH = vb.height * scale
-        let offset = CGPoint(
-            x: (bounds.width - scaledW) / 2 - vb.minX * scale,
-            y: (bounds.height - scaledH) / 2 - vb.minY * scale
+        return DrawnStroke(
+            path: path,
+            lineWidth: lineWidth,
+            activeTip: isComplete ? nil : tipViewPoint
         )
-        let maskWidth = HelloPlaywriteGlyph.maskStrokeWidth * scale
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        wordmarkLayer.frame = bounds
-        wordmarkLayer.path = HelloPlaywriteGlyph.makeGlyphPath(scale: scale, offset: offset)
-        wordmarkLayer.lineWidth = HelloPlaywriteGlyph.extraOutlineStrokeWidth * scale
-        maskContainerLayer.frame = bounds
-
-        for (idx, pen) in HelloPlaywriteGlyph.penStrokes.enumerated() {
-            let stroke = maskStrokeLayers[idx]
-            stroke.frame = bounds
-            stroke.lineWidth = maskWidth
-            stroke.path = HelloPlaywriteGlyph.makeStrokePath(pen.svg, scale: scale, offset: offset)
-        }
-        CATransaction.commit()
-
-        startAnimationIfNeeded()
     }
 
-    private func startAnimationIfNeeded() {
-        guard !hasStartedAnimation, let layer else { return }
-        hasStartedAnimation = true
-
-        let startBase = layer.convertTime(CACurrentMediaTime(), from: nil) + 0.04
-        var cursorTime = startBase
-
-        for (idx, pen) in HelloPlaywriteGlyph.penStrokes.enumerated() {
-            cursorTime += pen.preDelay
-            let stroke = maskStrokeLayers[idx]
-
-            let show = CABasicAnimation(keyPath: "opacity")
-            show.fromValue = 1.0
-            show.toValue = 1.0
-            show.beginTime = cursorTime
-            show.duration = pen.duration
-            show.fillMode = .forwards
-            show.isRemovedOnCompletion = false
-            stroke.add(show, forKey: "showMask")
-
-            let draw = CABasicAnimation(keyPath: "strokeEnd")
-            draw.fromValue = 0.0
-            draw.toValue = 1.0
-            draw.beginTime = cursorTime
-            draw.duration = pen.duration
-            let tp = pen.timingPoints
-            draw.timingFunction = CAMediaTimingFunction(controlPoints: tp.0, tp.1, tp.2, tp.3)
-            draw.fillMode = .forwards
-            draw.isRemovedOnCompletion = false
-            stroke.add(draw, forKey: "drawStroke")
-
-            cursorTime += pen.duration
-        }
-
-        let totalDrawTime = (cursorTime - startBase) + 0.04
-        let holdDuration: CFTimeInterval = 0.65
-        let fadeDuration: CFTimeInterval = 0.34
-
-        finishTask = Task { @MainActor [weak self] in
-            let holdMs = Int((totalDrawTime + holdDuration) * 1000)
-            try? await Task.sleep(for: .milliseconds(holdMs))
-            guard !Task.isCancelled, let self, let rootLayer = self.layer else { return }
-
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 1.0
-            fade.toValue = 0.0
-            fade.duration = fadeDuration
-            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            fade.fillMode = .forwards
-            fade.isRemovedOnCompletion = false
-            rootLayer.add(fade, forKey: "fadeOut")
-
-            try? await Task.sleep(for: .milliseconds(Int((fadeDuration + 0.02) * 1000)))
-            guard !Task.isCancelled else { return }
-            self.onFinish?()
-        }
-    }
 }
 
-private struct HelloHandwritingLayerView: NSViewRepresentable {
-    let isDark: Bool
-    let onFinish: () -> Void
-
-    func makeNSView(context: Context) -> HelloHandwritingCanvasView {
-        let view = HelloHandwritingCanvasView()
-        view.isDark = isDark
-        view.onFinish = onFinish
-        return view
-    }
-
-    func updateNSView(_ nsView: HelloHandwritingCanvasView, context: Context) {
-        nsView.isDark = isDark
-        nsView.onFinish = onFinish
-    }
-}
-
+// MARK: - SwiftUI Hello Intro View
 struct HelloIntroView: View {
     var isDark: Bool = true
     let onFinish: () -> Void
 
+    @State private var startDate: Date?
+    @State private var isFinished = false
+
+    private let layoutSize = CGSize(width: 118, height: 44)
+    /// Extra canvas bleed on all four sides so the soft halo never clips at top/bottom.
+    private let glowBleed: CGFloat = 18
+    private let leadDelay: TimeInterval = 0.06
+    private let drawDuration: TimeInterval = 1.92
+    private let holdDuration: TimeInterval = 0.68
+    private let fadeDuration: TimeInterval = 0.38
+
+    private var totalDuration: TimeInterval {
+        leadDelay + drawDuration + holdDuration + fadeDuration
+    }
+
     var body: some View {
-        HelloHandwritingLayerView(isDark: isDark, onFinish: onFinish)
-            .frame(width: 118, height: 44)
+        TimelineView(.animation(paused: isFinished)) { timeline in
+            let elapsed = max(0.0, timeline.date.timeIntervalSince(startDate ?? timeline.date))
+            let rawDraw = max(0.0, min(1.0, (elapsed - leadDelay) / drawDuration))
+            let easedDraw = HelloPlaywriteCurves.cubicEase(rawDraw, x1: 0.30, y1: 0.0, x2: 0.20, y2: 1.0)
+            let wordmark = HelloPlaywriteCurves.wordmark
+            let currentTime = easedDraw * wordmark.totalTime
+
+            let fadeStart = leadDelay + drawDuration + holdDuration
+            let fadeProgress = max(0.0, min(1.0, (elapsed - fadeStart) / fadeDuration))
+            let smoothFade = fadeProgress * fadeProgress * (3.0 - 2.0 * fadeProgress)
+            let overallOpacity = max(0.0, 1.0 - smoothFade)
+            let settleScale = 1.0 - smoothFade * 0.018
+
+            Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
+                guard overallOpacity > 0.002, rawDraw > 0.0 else { return }
+
+                let innerWidth = max(1.0, size.width - glowBleed * 2.0 - 6.0)
+                let innerHeight = max(1.0, size.height - glowBleed * 2.0 - 6.0)
+                let vb = HelloPlaywriteCurves.designBounds
+                let scale = min(innerWidth / vb.width, innerHeight / vb.height)
+                let scaledW = vb.width * scale
+                let scaledH = vb.height * scale
+                let offset = CGPoint(
+                    x: (size.width - scaledW) * 0.5 - vb.minX * scale,
+                    y: (size.height - scaledH) * 0.5 - vb.minY * scale
+                )
+
+                var drawnStrokes: [HelloPlaywriteCurves.DrawnStroke] = []
+                drawnStrokes.reserveCapacity(wordmark.strokes.count)
+                var activeTip: CGPoint?
+
+                for stroke in wordmark.strokes {
+                    if let drawn = HelloPlaywriteCurves.buildStrokePath(
+                        for: stroke,
+                        currentTime: currentTime,
+                        scale: scale,
+                        offset: offset
+                    ) {
+                        drawnStrokes.append(drawn)
+                        if let tip = drawn.activeTip {
+                            activeTip = tip
+                        }
+                    }
+                }
+                guard !drawnStrokes.isEmpty else { return }
+
+                let solidInk: Color = isDark ? .white : .black
+
+                // Pass 1a: Soft atmospheric outer glow
+                var outerGlow = context
+                outerGlow.opacity = (isDark ? 0.44 : 0.14) * overallOpacity
+                outerGlow.addFilter(.blur(radius: isDark ? 4.8 : 2.0))
+                outerGlow.drawLayer { layer in
+                    for item in drawnStrokes {
+                        layer.stroke(
+                            item.path,
+                            with: .color(solidInk),
+                            style: StrokeStyle(
+                                lineWidth: item.lineWidth + (isDark ? 1.2 : 0.4),
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
+                        )
+                    }
+                }
+
+                // Pass 1b: Crisp tight luminous halo directly hugging the stroke edge
+                var innerGlow = context
+                innerGlow.opacity = (isDark ? 0.62 : 0.18) * overallOpacity
+                innerGlow.addFilter(.blur(radius: isDark ? 1.9 : 0.9))
+                innerGlow.drawLayer { layer in
+                    for item in drawnStrokes {
+                        layer.stroke(
+                            item.path,
+                            with: .color(solidInk),
+                            style: StrokeStyle(
+                                lineWidth: item.lineWidth + (isDark ? 0.5 : 0.0),
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
+                        )
+                    }
+                }
+
+                // Pass 2: Unified crisp solid ink
+                var inkCtx = context
+                inkCtx.opacity = (isDark ? 0.98 : 0.88) * overallOpacity
+                inkCtx.drawLayer { layer in
+                    for item in drawnStrokes {
+                        layer.stroke(
+                            item.path,
+                            with: .color(solidInk),
+                            style: StrokeStyle(lineWidth: item.lineWidth, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                }
+
+                // Pass 3: Subtle moving pen-tip highlight while actively writing on dark surfaces
+                if isDark, let tip = activeTip, rawDraw < 0.995 {
+                    let tipFade = min(1.0, rawDraw * 14.0) * min(1.0, (1.0 - rawDraw) * 14.0)
+                    let r: CGFloat = 5.5
+                    let tipRect = CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2)
+                    context.fill(
+                        Path(ellipseIn: tipRect),
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color.white.opacity(0.40 * tipFade * overallOpacity),
+                                Color.white.opacity(0.0)
+                            ]),
+                            center: tip,
+                            startRadius: 0,
+                            endRadius: r
+                        )
+                    )
+                }
+            }
+            .frame(
+                width: layoutSize.width + glowBleed * 2,
+                height: layoutSize.height + glowBleed * 2
+            )
+            .scaleEffect(settleScale)
+        }
+        .frame(width: layoutSize.width, height: layoutSize.height)
+        .onAppear {
+            if startDate == nil {
+                startDate = Date()
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(totalDuration + 0.02))
+            guard !Task.isCancelled, !isFinished else { return }
+            isFinished = true
+            onFinish()
+        }
+        .onDisappear {
+            isFinished = true
+        }
     }
 }
+
