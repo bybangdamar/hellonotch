@@ -393,8 +393,15 @@ struct TimersView: View {
                             .padding(.vertical, 3)
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                     }
+                } else if store.isRunning {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                        Text(store.formattedPomodoroRemaining(at: context.date))
+                            .font(.system(size: 38, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                    }
                 } else {
-                    Text(TimersStore.formatMMSS(store.remainingSeconds))
+                    Text(store.formattedPomodoroRemaining())
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
@@ -490,10 +497,12 @@ struct TimersView: View {
                 .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
 
-            Text(store.formattedEyeRestCountdown)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(tint)
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                Text(store.formattedEyeRestCountdown(at: context.date))
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(tint)
+            }
 
             HStack(spacing: 8) {
                 Button {
@@ -729,19 +738,14 @@ struct TimersView: View {
                             }
                     }
                 } else if store.isCountdownRunning {
-                    TimelineView(.periodic(from: .now, by: 0.05)) { context in
-                        Text(store.formattedCountdownMS(at: context.date))
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                        Text(store.formattedCountdownMMSS(at: context.date))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                     }
-                } else if store.isCountdownStarted {
-                    Text(store.formattedCountdownMS(at: Date()))
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
                 } else {
-                    Text(TimersStore.formatMMSS(store.countdownRemaining))
+                    Text(store.formattedCountdownMMSS())
                         .font(.system(size: 36, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.primary)

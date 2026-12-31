@@ -45,8 +45,8 @@
    zsh scripts/build_dmg.sh
    ```
    - Builds Release (`-Osize`, stripped binary, Hardened Runtime).
-   - Verifies Universal architectures (`lipo -info`) and deep strict signature (`codesign --verify --deep --strict`).
-   - Packages `ULFO` (`LZFSE`) `~/Desktop/HelloNotch.dmg`, Sparkle-ready `~/Desktop/HelloNotch.zip`, and `.sha256` checksums.
+   - Verifies Universal architectures (`lipo -info`), deep strict signature (`codesign --verify --deep --strict`), and bundled `Contents/Resources` whitelist (fails if unexpected fonts/raw assets leak into `.app`).
+   - Packages `ULFO` (`LZFSE`) `~/Desktop/HelloNotch.dmg`, Sparkle-ready `~/Desktop/HelloNotch.zip`, and `.sha256` checksums, printing archive sizes and warning if DMG `> 8.5 MB` or ZIP `> 7.5 MB`.
    - Prints Sparkle `sign_update` output (`sparkle:edSignature` + `length`) — update `appcast.xml` with the fresh signature before publishing.
 4. **Verify Outputs**:
    - Confirm `~/Desktop/HelloNotch.dmg`, `.dmg.sha256`, `HelloNotch.zip`, `.zip.sha256` exist.

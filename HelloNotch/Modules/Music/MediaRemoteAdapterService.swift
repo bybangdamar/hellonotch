@@ -1,6 +1,8 @@
+import AppKit
 import CryptoKit
 import Darwin
 import Foundation
+import SwiftUI
 
 nonisolated enum MediaRemoteCommand: Sendable {
     case togglePlayPause
@@ -26,7 +28,11 @@ nonisolated enum MediaRemoteCommand: Sendable {
 nonisolated struct MediaStreamEvent: @unchecked Sendable {
     let track: NowPlayingTrack?
     let artworkChanged: Bool
-    let processedArtwork: ProcessedArtwork?
+    let miniArtwork: NSImage?
+    let dominantAccent: Color?
+    let backdropColors: [Color]
+    let originalMaxDimension: Int
+    let rawArtworkData: Data?
 }
 
 nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
@@ -53,7 +59,7 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
     private var isCheckingCompatibility = false
     private var mergedPayload: [String: Any] = [:]
     private var lineBuffer = Data()
-    private var cachedArtworkHash: String?
+    private var cachedArtworkDigest: SHA256Digest?
 
     private struct BundlePaths {
         let scriptPath: String
@@ -156,7 +162,7 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
             guard let self else { return }
             self.lineBuffer.removeAll(keepingCapacity: false)
             self.mergedPayload.removeAll(keepingCapacity: false)
-            self.cachedArtworkHash = nil
+            self.cachedArtworkDigest = nil
         }
     }
 
@@ -312,7 +318,7 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
 
         lineBuffer.removeAll(keepingCapacity: false)
         mergedPayload.removeAll(keepingCapacity: false)
-        cachedArtworkHash = nil
+        cachedArtworkDigest = nil
 
         let process = Process()
         let stdoutPipe = Pipe()
@@ -537,27 +543,41 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
             let playbackRate = Self.doubleValue(mergedPayload["playbackRate"]) ?? (isPlaying ? 1.0 : 0.0)
 
             var artworkChanged = false
-            var emittedArtwork: ProcessedArtwork?
+            var emittedMiniArtwork: NSImage?
+            var emittedAccent: Color?
+            var emittedBackdrop: [Color] = []
+            var emittedMaxDim = 0
+            var emittedRawData: Data?
 
             if artworkFieldPresent {
                 if let base64 = incomingArtworkValue as? String,
                    !base64.isEmpty,
                    base64.utf8.count <= maxBase64ArtworkBytes {
-                    let digest = SHA256.hash(data: Data(base64.utf8))
-                        .map { String(format: "%02x", $0) }
-                        .joined()
-                    if digest != cachedArtworkHash {
+                    var hasher = SHA256()
+                    var mutableBase64 = base64
+                    mutableBase64.withUTF8 { utf8 in
+                        hasher.update(bufferPointer: UnsafeRawBufferPointer(utf8))
+                    }
+                    let digest = hasher.finalize()
+                    if digest != cachedArtworkDigest {
                         artworkChanged = true
-                        cachedArtworkHash = digest
+                        cachedArtworkDigest = digest
                         if let decodedData = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
                            decodedData.count <= MusicArtworkProcessor.maxRawArtworkBytes {
-                            emittedArtwork = MusicArtworkProcessor.decode(from: decodedData)
+                            if let mini = MusicArtworkProcessor.decodeMiniOnly(from: decodedData) {
+                                emittedMiniArtwork = mini.miniImage
+                                emittedAccent = mini.dominantAccent
+                                emittedBackdrop = mini.backdropColors
+                                emittedMaxDim = mini.originalMaxDimension
+                                if decodedData.count <= 2 * 1024 * 1024 {
+                                    emittedRawData = decodedData
+                                }
+                            }
                         }
                     }
-                } else if cachedArtworkHash != nil {
+                } else if cachedArtworkDigest != nil {
                     artworkChanged = true
-                    cachedArtworkHash = nil
-                    emittedArtwork = nil
+                    cachedArtworkDigest = nil
                 }
             }
 
@@ -578,17 +598,31 @@ nonisolated final class MediaRemoteAdapterService: @unchecked Sendable {
                 MediaStreamEvent(
                     track: track,
                     artworkChanged: artworkChanged,
-                    processedArtwork: emittedArtwork
+                    miniArtwork: emittedMiniArtwork,
+                    dominantAccent: emittedAccent,
+                    backdropColors: emittedBackdrop,
+                    originalMaxDimension: emittedMaxDim,
+                    rawArtworkData: emittedRawData
                 )
             )
         }
     }
 
     private func clearStateAndEmitEmpty() {
-        let hadArtwork = cachedArtworkHash != nil
+        let hadArtwork = cachedArtworkDigest != nil
         mergedPayload.removeAll(keepingCapacity: false)
-        cachedArtworkHash = nil
-        emitStreamEvent(MediaStreamEvent(track: nil, artworkChanged: hadArtwork || true, processedArtwork: nil))
+        cachedArtworkDigest = nil
+        emitStreamEvent(
+            MediaStreamEvent(
+                track: nil,
+                artworkChanged: hadArtwork || true,
+                miniArtwork: nil,
+                dominantAccent: nil,
+                backdropColors: [],
+                originalMaxDimension: 0,
+                rawArtworkData: nil
+            )
+        )
     }
 
     private func isStillDesired() -> Bool {

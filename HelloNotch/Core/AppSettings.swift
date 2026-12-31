@@ -42,6 +42,7 @@ final class AppSettings: ObservableObject {
     }
     @AppStorage("accentColor") var accentColor: AccentColorPreset = .system
     @AppStorage("showNotchBorder") var showNotchBorder: Bool = true
+    @AppStorage("showNotchShadow") var showNotchShadow: Bool = true
     @AppStorage("showNotchShadowGlow") var showNotchShadowGlow: Bool = true
     @AppStorage("globalMaxGlowMinutes") var globalMaxGlowMinutes: Int = 5
     @AppStorage("glowAnimationStyle") var glowAnimationStyle: GlowAnimationStyle = .shimmer

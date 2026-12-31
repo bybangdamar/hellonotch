@@ -6,24 +6,21 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.7</title>
+      <title>Version 1.0.8</title>
       <description><![CDATA[
         <ul>
-          <li>Quiet weekly Monday catch-up Sparkle 2 auto-update flow with idle Mini Notch banner (Light glow default), Full Notch update view with app icon, and About update preferences.</li>
-          <li>Added Terms of Service &amp; Privacy Policy sheet in About and transparent Optional Permissions page with Camera, Local Network, Notifications, and Launch at Login.</li>
-          <li>Lossless zero-RAM Clipboard image storage (saves original PNG/TIFF bytes on disk with 0700/0600 permissions) and automatic cleanup on remove/clear/prune.</li>
-          <li>Added Scan to Send (Local Wi-Fi Receive) in Dropzone with live MM:SS countdown, clickable QR zoom window, and offline mobile uploader.</li>
-          <li>Music &amp; Mini Notch polish: live -M:SS time left, smooth spring lyric strip, vinyl disc in Mini Notch, synced Sync/Speed dropdowns, and smooth morphing Fullscreen transition.</li>
-          <li>Replaced Hello intro SVG with OFL-licensed Playwrite South Africa (stroke-drawn animation) and fixed Prayer truncation and Sparkle modal window anchoring.</li>
+          <li>Event-driven CPU optimizations: replaced 1 Hz @Published timer mutations with one-shot DispatchWorkItem + leaf TimelineView rendering, sleep-aware auto-clean scheduling in Shelf &amp; Clipboard, exact-timestamp Mini Notch lyric scheduling, and guarded global drag monitors.</li>
+          <li>Major RAM reduction: lazy-initialized Sparkle updater, Mirror camera, Pop-Out, and Fullscreen windows; Teleprompter script unloading via activeSurfaceIDs; Clipboard text payloads &gt; 2 KB spilled to disk (0700/0600) with SHA-256 deduplication; Mini-only Music artwork decode with delayed full artwork eviction.</li>
+          <li>Size optimization: removed unused bundled PlaywriteTZ font assets, losslessly compressed AppIcon PNGs, and switched DMG installer background to 24-bit LZW HiDPI TIFF with automated size budget &amp; resource checks.</li>
         </ul>
       ]]></description>
-      <pubDate>Wed, 30 Dec 2026 10:36:00 +0700</pubDate>
-      <sparkle:version>8</sparkle:version>
-      <sparkle:shortVersionString>1.0.7</sparkle:shortVersionString>
+      <pubDate>Wed, 30 Dec 2026 16:50:00 +0700</pubDate>
+      <sparkle:version>9</sparkle:version>
+      <sparkle:shortVersionString>1.0.8</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.7/HelloNotch.zip"
-        sparkle:edSignature="frmHPpzRH2RqtsBQERWY7WgLuHJQ87VkPaDHjBVe6SeiwMK9UNu8wN4YVAWBz8nwKtVGLF520+ZJJBh88XDVBA=="
-        length="7863656"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.8/HelloNotch.zip"
+        sparkle:edSignature="4n9P5MmYKZ/sstt6FNdH75yc+XCf5JmvzonKhvGaIHxs113AVHUFHAldEDjFYLTHeCCmzB3NtpO49mt7djl5Dw=="
+        length="7833708"
         type="application/octet-stream" />
     </item>
   </channel>

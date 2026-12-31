@@ -667,6 +667,7 @@ struct HydrationModulePreferencesView: View {
 struct TeleprompterModulePreferencesView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var store: TeleprompterStore
+    @State private var surfaceToken = NSObject()
 
     var body: some View {
         Form {
@@ -761,6 +762,12 @@ struct TeleprompterModulePreferencesView: View {
         .formStyle(.grouped)
         .padding(.horizontal, 6)
         .animation(preferencesDisclosureAnimation, value: settings.enableTeleprompter)
+        .onAppear {
+            store.setSurfaceActive(true, id: ObjectIdentifier(surfaceToken))
+        }
+        .onDisappear {
+            store.setSurfaceActive(false, id: ObjectIdentifier(surfaceToken))
+        }
     }
 }
 

@@ -353,75 +353,99 @@ nonisolated enum LocalReceiveWebPage {
       --card: #FFFFFF;
       --text: #0F172A;
       --muted: #64748B;
-      --border: #E2E8F0;
-      --accent: #0A84FF;
+      --subtle: #94A3B8;
+      --border: #E5EBF2;
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
       --accent-soft: #EFF6FF;
       --green: #10B981;
+      --green-text: #059669;
       --green-soft: #ECFDF5;
+      --green-border: #D1FAE5;
       --amber: #D97706;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
+    html, body {
       margin: 0;
+      min-height: 100%;
+    }
+    body {
       min-height: 100vh;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       display: flex;
       justify-content: center;
-      padding: 24px 16px 40px;
+      padding: 36px 20px 48px;
+      transition: background 0.16s ease;
+    }
+    body.page-dragover {
+      background: #F1F6FE;
     }
     .container {
       width: 100%;
-      max-width: 480px;
+      max-width: 560px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 24px;
     }
     .header {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px 20px;
-      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
+      padding: 0 4px;
     }
     .header-left {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       min-width: 0;
     }
-    .app-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
+    .app-icon-wrap {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.04);
+      display: flex;
+      align-items: center;
+      justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+    }
+    .app-icon {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      display: block;
     }
     .title {
-      font-size: 19px;
+      font-size: 18px;
       font-weight: 700;
       letter-spacing: -0.02em;
-      margin: 0 0 4px;
+      line-height: 1.2;
+      margin: 0 0 2px;
+      color: var(--text);
     }
     .subtitle {
-      font-size: 13px;
+      font-size: 13.5px;
       color: var(--muted);
       margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 11px;
+      gap: 7px;
+      padding: 6px 13px;
       border-radius: 999px;
       background: var(--green-soft);
-      color: #047857;
-      font-size: 12px;
+      border: 1px solid var(--green-border);
+      color: var(--green-text);
+      font-size: 12.5px;
       font-weight: 600;
       white-space: nowrap;
       flex-shrink: 0;
@@ -432,32 +456,27 @@ nonisolated enum LocalReceiveWebPage {
       border-radius: 50%;
       background: var(--green);
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
-      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-    }
     .dropzone {
-      border: 2px dashed #CBD5E1;
-      border-radius: 14px;
-      padding: 36px 20px;
+      background: var(--card);
+      border: 2px dashed #E2E8F0;
+      border-radius: 26px;
+      padding: 52px 28px 46px;
       text-align: center;
       cursor: pointer;
-      background: #FBFDFF;
-      transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.04);
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
     }
     .dropzone.dragover {
       border-color: var(--accent);
       background: var(--accent-soft);
-      transform: scale(0.995);
+      box-shadow: 0 10px 32px rgba(37, 99, 235, 0.10);
+      transform: scale(0.996);
     }
     .drop-icon {
-      width: 48px;
-      height: 48px;
-      margin: 0 auto 12px;
-      border-radius: 14px;
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 24px;
+      border-radius: 16px;
       background: var(--accent-soft);
       color: var(--accent);
       display: flex;
@@ -465,82 +484,145 @@ nonisolated enum LocalReceiveWebPage {
       justify-content: center;
     }
     .drop-title {
-      font-size: 16px;
-      font-weight: 600;
-      margin: 0 0 6px;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+      color: var(--text);
     }
     .drop-sub {
-      font-size: 13px;
+      font-size: 14.5px;
+      line-height: 1.5;
       color: var(--muted);
-      margin: 0 0 16px;
+      max-width: 280px;
+      margin: 0 auto 28px;
     }
     .primary-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
       border: none;
       border-radius: 999px;
       background: var(--accent);
       color: #FFFFFF;
-      font-size: 14px;
+      font-size: 14.5px;
       font-weight: 600;
-      padding: 11px 22px;
+      padding: 13px 32px;
       cursor: pointer;
-      box-shadow: 0 2px 6px rgba(10, 132, 255, 0.24);
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
+      transition: background 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
     }
-    .primary-btn:active { opacity: 0.88; transform: scale(0.98); }
+    .primary-btn:hover {
+      background: var(--accent-hover);
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+    }
+    .primary-btn:active {
+      opacity: 0.92;
+      transform: scale(0.98);
+    }
     .hint {
-      font-size: 11.5px;
-      color: #94A3B8;
+      font-size: 12.5px;
+      color: var(--subtle);
       text-align: center;
-      margin: 12px 0 0;
+      margin: 22px 0 0;
+    }
+    .transfers-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .transfers-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+    .transfers-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .clear-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 2px 4px;
+      cursor: pointer;
+      transition: color 0.14s ease;
+    }
+    .clear-btn:hover {
+      color: var(--text);
     }
     .file-list {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      margin-top: 16px;
     }
     .file-item {
+      background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
-      background: #FFFFFF;
+      border-radius: 16px;
+      padding: 14px 16px 13px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
     }
-    .file-row {
+    .file-top {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 6px;
+      gap: 13px;
+      min-width: 0;
+    }
+    .file-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: #F1F5F9;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .file-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
     .file-name {
-      font-size: 13.5px;
+      font-size: 14.5px;
       font-weight: 600;
+      color: var(--text);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      flex: 1;
     }
     .file-meta {
-      font-size: 12px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--subtle);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .file-badge {
-      font-size: 11.5px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--accent);
       white-space: nowrap;
+      flex-shrink: 0;
+      padding-left: 8px;
     }
-    .file-badge.sent { color: #047857; }
+    .file-badge.sent { color: var(--green-text); }
     .file-badge.error { color: var(--amber); }
     .progress-track {
-      height: 6px;
+      height: 4px;
       border-radius: 999px;
       background: #E2E8F0;
       overflow: hidden;
@@ -550,19 +632,23 @@ nonisolated enum LocalReceiveWebPage {
       width: 0%;
       border-radius: 999px;
       background: var(--accent);
-      transition: width 0.12s linear;
+      transition: width 0.14s linear;
     }
-    .progress-fill.sent { background: var(--green); }
+    .progress-fill.sent { background: #22C55E; }
     .progress-fill.error { background: var(--amber); }
     .ended-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 26px;
       text-align: center;
-      padding: 36px 24px;
+      padding: 44px 28px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.04);
     }
     .ended-icon {
-      width: 48px;
-      height: 48px;
-      margin: 0 auto 12px;
-      border-radius: 14px;
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 14px;
+      border-radius: 16px;
       background: #F1F5F9;
       color: var(--muted);
       display: flex;
@@ -571,10 +657,19 @@ nonisolated enum LocalReceiveWebPage {
     }
     .hidden { display: none !important; }
     .footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       text-align: center;
-      font-size: 11.5px;
-      color: #94A3B8;
-      margin-top: 4px;
+      font-size: 12.5px;
+      color: var(--subtle);
+      margin-top: 2px;
+    }
+    @media (max-width: 480px) {
+      body { padding: 24px 14px 36px; }
+      .dropzone { padding: 40px 20px 36px; border-radius: 22px; }
+      .drop-title { font-size: 19px; }
     }
   </style>
 </head>
@@ -582,19 +677,19 @@ nonisolated enum LocalReceiveWebPage {
   <main class="container">
     <header class="header">
       <div class="header-left">
-        \(iconHTML)
-        <div>
-          <h1 class="title">Send to Hello Notch</h1>
-          <p class="subtitle">Connected to \(escapedHost)</p>
+        <div class="app-icon-wrap">\(iconHTML)</div>
+        <div style="min-width:0;">
+          <h1 class="title">Hello Notch</h1>
+          <p class="subtitle">\(escapedHost)</p>
         </div>
       </div>
       <div id="statusPill" class="status-pill">
         <span class="status-dot"></span>
-        <span>Session Active</span>
+        <span>Active</span>
       </div>
     </header>
 
-    <section id="uploadSection" class="card">
+    <section id="uploadSection">
       <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Choose files to upload">
         <div class="drop-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -603,16 +698,23 @@ nonisolated enum LocalReceiveWebPage {
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
         </div>
-        <p class="drop-title">Tap to choose files</p>
-        <p class="drop-sub">or drag and drop files here</p>
+        <p class="drop-title">Send files seamlessly</p>
+        <p class="drop-sub">Tap below or drag &amp; drop items directly into your Mac.</p>
         <button id="chooseBtn" class="primary-btn" type="button">Choose Files</button>
         <input id="fileInput" type="file" multiple hidden />
+        <p class="hint">Up to 1 GB per file &middot; Any format</p>
       </div>
-      <p class="hint">Up to 1 GB per file &bull; Saved automatically on your Mac</p>
+    </section>
+
+    <section id="transfersSection" class="transfers-section hidden">
+      <div class="transfers-header">
+        <span class="transfers-label">Transfers</span>
+        <button id="clearCompletedBtn" class="clear-btn hidden" type="button">Clear completed</button>
+      </div>
       <div id="fileList" class="file-list"></div>
     </section>
 
-    <section id="endedSection" class="card ended-card hidden">
+    <section id="endedSection" class="ended-card hidden">
       <div class="ended-icon">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="9"></circle>
@@ -620,11 +722,17 @@ nonisolated enum LocalReceiveWebPage {
           <line x1="15" y1="9" x2="9" y2="15"></line>
         </svg>
       </div>
-      <h2 class="title" style="font-size:17px;">Session Ended</h2>
-      <p class="subtitle" style="line-height:1.5;">Start a new session in Hello Notch and scan the new QR code.</p>
+      <h2 class="title" style="font-size:18px;margin-bottom:6px;">Session Ended</h2>
+      <p class="subtitle" style="white-space:normal;line-height:1.5;">Start a new session in Hello Notch and scan the new QR code.</p>
     </section>
 
-    <p class="footer">Direct local Wi-Fi transfer &bull; Zero cloud upload</p>
+    <p class="footer">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </svg>
+      <span>Local Wi-Fi transfer &middot; Zero cloud upload</span>
+    </p>
   </main>
 
   <script>
@@ -636,11 +744,14 @@ nonisolated enum LocalReceiveWebPage {
       const fileInput = document.getElementById("fileInput");
       const fileList = document.getElementById("fileList");
       const uploadSection = document.getElementById("uploadSection");
+      const transfersSection = document.getElementById("transfersSection");
+      const clearCompletedBtn = document.getElementById("clearCompletedBtn");
       const endedSection = document.getElementById("endedSection");
       const statusPill = document.getElementById("statusPill");
 
       let sessionEnded = false;
       let activeCount = 0;
+      let dragDepth = 0;
       const queue = [];
 
       function formatBytes(bytes) {
@@ -652,12 +763,31 @@ nonisolated enum LocalReceiveWebPage {
         return v.toFixed(v >= 10 ? 0 : 1) + " " + units[i];
       }
 
+      function syncTransfersVisibility() {
+        const items = fileList.querySelectorAll(".file-item");
+        if (items.length === 0) {
+          transfersSection.classList.add("hidden");
+        } else {
+          transfersSection.classList.remove("hidden");
+        }
+        const completed = fileList.querySelectorAll(".file-item.is-done");
+        if (completed.length === 0) {
+          clearCompletedBtn.classList.add("hidden");
+        } else {
+          clearCompletedBtn.classList.remove("hidden");
+        }
+      }
+
       function markSessionEnded() {
         if (sessionEnded) return;
         sessionEnded = true;
         uploadSection.classList.add("hidden");
+        transfersSection.classList.add("hidden");
         endedSection.classList.remove("hidden");
         statusPill.classList.add("hidden");
+        document.body.classList.remove("page-dragover");
+        dropzone.classList.remove("dragover");
+        dragDepth = 0;
         queue.length = 0;
       }
 
@@ -678,19 +808,35 @@ nonisolated enum LocalReceiveWebPage {
         if (sessionEnded || !files || !files.length) return;
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
+          const sizeLabel = formatBytes(file.size);
           const item = document.createElement("div");
           item.className = "file-item";
 
-          const row = document.createElement("div");
-          row.className = "file-row";
-          const nameEl = document.createElement("span");
+          const top = document.createElement("div");
+          top.className = "file-top";
+
+          const iconWrap = document.createElement("div");
+          iconWrap.className = "file-icon";
+          iconWrap.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+
+          const info = document.createElement("div");
+          info.className = "file-info";
+          const nameEl = document.createElement("div");
           nameEl.className = "file-name";
           nameEl.textContent = file.name;
+          const metaEl = document.createElement("div");
+          metaEl.className = "file-meta";
+          metaEl.textContent = sizeLabel + " · Waiting";
+          info.appendChild(nameEl);
+          info.appendChild(metaEl);
+
           const badgeEl = document.createElement("span");
           badgeEl.className = "file-badge";
           badgeEl.textContent = "Queued";
-          row.appendChild(nameEl);
-          row.appendChild(badgeEl);
+
+          top.appendChild(iconWrap);
+          top.appendChild(info);
+          top.appendChild(badgeEl);
 
           const track = document.createElement("div");
           track.className = "progress-track";
@@ -698,23 +844,14 @@ nonisolated enum LocalReceiveWebPage {
           fill.className = "progress-fill";
           track.appendChild(fill);
 
-          const meta = document.createElement("div");
-          meta.className = "file-meta";
-          const sizeEl = document.createElement("span");
-          sizeEl.textContent = formatBytes(file.size);
-          const pctEl = document.createElement("span");
-          pctEl.textContent = "0%";
-          meta.appendChild(sizeEl);
-          meta.appendChild(pctEl);
-
-          item.appendChild(row);
+          item.appendChild(top);
           item.appendChild(track);
-          item.appendChild(meta);
           fileList.prepend(item);
 
-          queue.push({ file, badgeEl, fill, pctEl });
+          queue.push({ file, item, sizeLabel, metaEl, badgeEl, fill });
         }
         fileInput.value = "";
+        syncTransfersVisibility();
         pumpQueue();
       }
 
@@ -727,7 +864,8 @@ nonisolated enum LocalReceiveWebPage {
 
       function uploadTask(task) {
         activeCount++;
-        task.badgeEl.textContent = "Sending...";
+        task.badgeEl.textContent = "Sending";
+        task.metaEl.textContent = task.sizeLabel + " · 0%";
         const form = new FormData();
         form.append("file", task.file, task.file.name);
 
@@ -738,9 +876,14 @@ nonisolated enum LocalReceiveWebPage {
           if (e.lengthComputable) {
             const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
             task.fill.style.width = pct + "%";
-            task.pctEl.textContent = pct + "%";
+            task.metaEl.textContent = task.sizeLabel + " · " + pct + "%";
           }
         };
+
+        function finishItem() {
+          task.item.classList.add("is-done");
+          syncTransfersVisibility();
+        }
 
         function done() {
           activeCount = Math.max(0, activeCount - 1);
@@ -752,22 +895,32 @@ nonisolated enum LocalReceiveWebPage {
             task.fill.style.width = "100%";
             task.fill.classList.add("sent");
             task.badgeEl.classList.add("sent");
-            task.badgeEl.textContent = "Sent ✓";
-            task.pctEl.textContent = "100%";
+            task.badgeEl.textContent = "Sent";
+            task.metaEl.textContent = task.sizeLabel + " · Saved on Mac";
+            finishItem();
           } else if (xhr.status === 403 || xhr.status === 404) {
             markSessionEnded();
           } else if (xhr.status === 413) {
+            task.fill.style.width = "100%";
             task.fill.classList.add("error");
             task.badgeEl.classList.add("error");
-            task.badgeEl.textContent = "Exceeds 1 GB limit";
+            task.badgeEl.textContent = "Too large";
+            task.metaEl.textContent = task.sizeLabel + " · Exceeds 1 GB limit";
+            finishItem();
           } else if (xhr.status === 507) {
+            task.fill.style.width = "100%";
             task.fill.classList.add("error");
             task.badgeEl.classList.add("error");
-            task.badgeEl.textContent = "Not enough disk space";
+            task.badgeEl.textContent = "Disk full";
+            task.metaEl.textContent = task.sizeLabel + " · Not enough disk space";
+            finishItem();
           } else {
+            task.fill.style.width = "100%";
             task.fill.classList.add("error");
             task.badgeEl.classList.add("error");
             task.badgeEl.textContent = "Failed";
+            task.metaEl.textContent = task.sizeLabel + " · Upload failed";
+            finishItem();
           }
           done();
         };
@@ -776,14 +929,32 @@ nonisolated enum LocalReceiveWebPage {
           if (!xhr.status || xhr.status === 0) {
             markSessionEnded();
           } else {
+            task.fill.style.width = "100%";
             task.fill.classList.add("error");
             task.badgeEl.classList.add("error");
-            task.badgeEl.textContent = "Connection lost";
+            task.badgeEl.textContent = "Failed";
+            task.metaEl.textContent = task.sizeLabel + " · Connection lost";
+            finishItem();
           }
           done();
         };
 
         xhr.send(form);
+      }
+
+      function hasDraggedFiles(e) {
+        if (!e.dataTransfer || !e.dataTransfer.types) return false;
+        return Array.prototype.indexOf.call(e.dataTransfer.types, "Files") !== -1;
+      }
+
+      function setDragHighlight(active) {
+        if (active && !sessionEnded) {
+          document.body.classList.add("page-dragover");
+          dropzone.classList.add("dragover");
+        } else {
+          document.body.classList.remove("page-dragover");
+          dropzone.classList.remove("dragover");
+        }
       }
 
       chooseBtn.addEventListener("click", function (e) {
@@ -798,21 +969,38 @@ nonisolated enum LocalReceiveWebPage {
         }
       });
       fileInput.addEventListener("change", function () { enqueueFiles(fileInput.files); });
+      clearCompletedBtn.addEventListener("click", function () {
+        const doneItems = fileList.querySelectorAll(".file-item.is-done");
+        for (let i = 0; i < doneItems.length; i++) {
+          doneItems[i].remove();
+        }
+        syncTransfersVisibility();
+      });
 
-      ["dragenter", "dragover"].forEach(function (evt) {
-        dropzone.addEventListener(evt, function (e) {
-          e.preventDefault();
-          dropzone.classList.add("dragover");
-        });
+      window.addEventListener("dragenter", function (e) {
+        if (!hasDraggedFiles(e)) return;
+        e.preventDefault();
+        dragDepth++;
+        setDragHighlight(true);
       });
-      ["dragleave", "drop"].forEach(function (evt) {
-        dropzone.addEventListener(evt, function (e) {
-          e.preventDefault();
-          dropzone.classList.remove("dragover");
-        });
+      window.addEventListener("dragover", function (e) {
+        if (!hasDraggedFiles(e)) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = sessionEnded ? "none" : "copy";
+        setDragHighlight(true);
       });
-      dropzone.addEventListener("drop", function (e) {
-        if (e.dataTransfer && e.dataTransfer.files) {
+      window.addEventListener("dragleave", function (e) {
+        if (!hasDraggedFiles(e)) return;
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) setDragHighlight(false);
+      });
+      window.addEventListener("drop", function (e) {
+        if (!hasDraggedFiles(e)) return;
+        e.preventDefault();
+        dragDepth = 0;
+        setDragHighlight(false);
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
           enqueueFiles(e.dataTransfer.files);
         }
       });

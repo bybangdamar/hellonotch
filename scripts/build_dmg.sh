@@ -6,8 +6,9 @@ DERIVED_DATA="/tmp/HelloNotchRelease"
 STAGING_DIR="/tmp/HelloNotchDMG"
 RW_DMG="/tmp/HelloNotch-rw.dmg"
 BG_DIR="${STAGING_DIR}/.background"
-BG_1X="${BG_DIR}/background.png"
-BG_2X="${BG_DIR}/background@2x.png"
+BG_1X="${BG_DIR}/background1x.tiff"
+BG_2X="${BG_DIR}/background2x.tiff"
+BG_RAW_TIFF="${BG_DIR}/background-raw.tiff"
 BG_TIFF="${BG_DIR}/background.tiff"
 VOLUME_ICNS="/tmp/HelloNotchVolumeIcon.icns"
 OUTPUT_DMG="${HOME}/Desktop/HelloNotch.dmg"
@@ -34,6 +35,26 @@ lipo -info "${ADAPTER_FRAMEWORK_BIN}"
 echo "Verifying app code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 
+echo "Verifying bundled Contents/Resources whitelist..."
+RESOURCES_DIR="${APP_PATH}/Contents/Resources"
+UNEXPECTED_RESOURCES=()
+for entry in "${RESOURCES_DIR}"/*(N); do
+  name="$(basename "${entry}")"
+  case "${name}" in
+    AppIcon.icns|Assets.car|mediaremote-adapter.pl|notif.mp3|indonesia_cities.json|*.lproj|*.strings|*.stringsdata)
+      ;;
+    *)
+      UNEXPECTED_RESOURCES+=("${name}")
+      ;;
+  esac
+done
+if (( ${#UNEXPECTED_RESOURCES[@]} > 0 )); then
+  echo "ERROR: Unexpected files found in Contents/Resources/: ${UNEXPECTED_RESOURCES[*]}" >&2
+  echo "Move unused/source assets out of HelloNotch/ or update the whitelist in scripts/build_dmg.sh intentionally." >&2
+  exit 1
+fi
+echo "Resources whitelist check: OK"
+
 echo "2/6 Preparing DMG staging folder, volume icon, and HiDPI background..."
 # Detach any existing mounted "Hello Notch" volume first to avoid "/Volumes/Hello Notch 1" collisions
 for vol in "/Volumes/Hello Notch"*(N); do
@@ -48,25 +69,34 @@ mkdir -p "${BG_DIR}"
 cp -R "${APP_PATH}" "${STAGING_DIR}/Hello Notch.app"
 ln -s /Applications "${STAGING_DIR}/Applications"
 
-# Build custom .VolumeIcon.icns from AppIcon.appiconset using native iconutil
-ICONSET_DIR="/tmp/HelloNotchVolumeIcon.iconset"
+# Build compact custom .VolumeIcon.icns with unique slices up to 512x512 (skipping duplicate 1024px slice)
 ICON_SRC_DIR="${PROJECT_DIR}/HelloNotch/Assets.xcassets/AppIcon.appiconset"
-rm -rf "${ICONSET_DIR}"
-mkdir -p "${ICONSET_DIR}"
-cp "${ICON_SRC_DIR}/icon-16.png"     "${ICONSET_DIR}/icon_16x16.png"
-cp "${ICON_SRC_DIR}/icon-16@2x.png"  "${ICONSET_DIR}/icon_16x16@2x.png"
-cp "${ICON_SRC_DIR}/icon-32.png"     "${ICONSET_DIR}/icon_32x32.png"
-cp "${ICON_SRC_DIR}/icon-32@2x.png"  "${ICONSET_DIR}/icon_32x32@2x.png"
-cp "${ICON_SRC_DIR}/icon-128.png"    "${ICONSET_DIR}/icon_128x128.png"
-cp "${ICON_SRC_DIR}/icon-128@2x.png" "${ICONSET_DIR}/icon_128x128@2x.png"
-cp "${ICON_SRC_DIR}/icon-256.png"    "${ICONSET_DIR}/icon_256x256.png"
-cp "${ICON_SRC_DIR}/icon-256@2x.png" "${ICONSET_DIR}/icon_256x256@2x.png"
-cp "${ICON_SRC_DIR}/icon-512.png"    "${ICONSET_DIR}/icon_512x512.png"
-cp "${ICON_SRC_DIR}/icon-512@2x.png" "${ICONSET_DIR}/icon_512x512@2x.png"
-iconutil -c icns "${ICONSET_DIR}" -o "${VOLUME_ICNS}"
-rm -rf "${ICONSET_DIR}"
+python3 - "${ICON_SRC_DIR}" "${VOLUME_ICNS}" <<'PY'
+import os, struct, sys
 
-# Generate both 1x (600x380) and 2x (1200x760) PNGs, then combine into a multi-page HiDPI TIFF
+icon_dir, out_path = sys.argv[1], sys.argv[2]
+entries = [
+    (b"icp4", "icon-16.png"),
+    (b"icp5", "icon-32.png"),
+    (b"ic12", "icon-32@2x.png"),
+    (b"ic07", "icon-128.png"),
+    (b"ic08", "icon-256.png"),
+    (b"ic09", "icon-256@2x.png"),
+]
+body = bytearray()
+for ostype, filename in entries:
+    png_data = open(os.path.join(icon_dir, filename), "rb").read()
+    body.extend(ostype)
+    body.extend(struct.pack(">I", 8 + len(png_data)))
+    body.extend(png_data)
+
+with open(out_path, "wb") as f:
+    f.write(b"icns")
+    f.write(struct.pack(">I", 8 + len(body)))
+    f.write(body)
+PY
+
+# Generate both 1x (600x380) and 2x (1200x760) 24-bit opaque RGB LZW TIFFs, then combine into a multi-page HiDPI TIFF
 swift - "${BG_1X}" "${BG_2X}" <<'SWIFT'
 import AppKit
 import Foundation
@@ -78,17 +108,21 @@ let width: CGFloat = 600
 let height: CGFloat = 380
 
 func renderBackground(scale: CGFloat, to outputPath: String) throws {
+    let pxW = Int(width * scale)
+    let pxH = Int(height * scale)
+
+    // Render into 32-bit RGBA bitmap first because NSGraphicsContext does not support 24-bpp directly.
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
-        pixelsWide: Int(width * scale),
-        pixelsHigh: Int(height * scale),
+        pixelsWide: pxW,
+        pixelsHigh: pxH,
         bitsPerSample: 8,
         samplesPerPixel: 4,
         hasAlpha: true,
         isPlanar: false,
         colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0
+        bytesPerRow: pxW * 4,
+        bitsPerPixel: 32
     )!
     rep.size = NSSize(width: width, height: height)
 
@@ -166,16 +200,44 @@ func renderBackground(scale: CGFloat, to outputPath: String) throws {
     ctx.cgContext.flush()
     NSGraphicsContext.restoreGraphicsState()
 
-    let pngData = rep.representation(using: .png, properties: [:])!
-    try pngData.write(to: URL(fileURLWithPath: outputPath))
+    // Strip unused alpha channel into a 24-bit opaque RGB bitmap for smaller TIFF size.
+    let rgbRep = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: pxW,
+        pixelsHigh: pxH,
+        bitsPerSample: 8,
+        samplesPerPixel: 3,
+        hasAlpha: false,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: pxW * 3,
+        bitsPerPixel: 24
+    )!
+    rgbRep.size = NSSize(width: width, height: height)
+
+    if let src = rep.bitmapData, let dst = rgbRep.bitmapData {
+        let pixelCount = pxW * pxH
+        for i in 0..<pixelCount {
+            dst[i * 3]     = src[i * 4]
+            dst[i * 3 + 1] = src[i * 4 + 1]
+            dst[i * 3 + 2] = src[i * 4 + 2]
+        }
+    }
+
+    let tiffData = rgbRep.representation(
+        using: .tiff,
+        properties: [.compressionMethod: NSBitmapImageRep.TIFFCompression.lzw.rawValue]
+    )!
+    try tiffData.write(to: URL(fileURLWithPath: outputPath))
 }
 
 try renderBackground(scale: 1, to: out1x)
 try renderBackground(scale: 2, to: out2x)
 SWIFT
 
-/usr/bin/tiffutil -cathidpicheck "${BG_1X}" "${BG_2X}" -out "${BG_TIFF}"
-rm -f "${BG_1X}" "${BG_2X}"
+/usr/bin/tiffutil -cathidpicheck "${BG_1X}" "${BG_2X}" -out "${BG_RAW_TIFF}"
+/usr/bin/tiffutil -lzw "${BG_RAW_TIFF}" -out "${BG_TIFF}"
+rm -f "${BG_1X}" "${BG_2X}" "${BG_RAW_TIFF}"
 
 echo "3/6 Creating writable DMG and styling Finder layout..."
 hdiutil create \
@@ -321,8 +383,21 @@ MARKETING_VERSION=$(grep -m1 '"MARKETING_VERSION"' "${PROJECT_DIR}/HelloNotch.xc
 BUILD_VERSION=$(grep -m1 '"CURRENT_PROJECT_VERSION"' "${PROJECT_DIR}/HelloNotch.xcodeproj/project.xcproj" | sed -E 's/.*"CURRENT_PROJECT_VERSION":[[:space:]]*"([^"]+)".*/\1/')
 
 echo "Done! Created for v${MARKETING_VERSION} (build ${BUILD_VERSION}):"
-echo "  - ${OUTPUT_DMG} (SHA-256: $(cat "${OUTPUT_DMG}.sha256"))"
-echo "  - ${OUTPUT_ZIP} (SHA-256: $(cat "${OUTPUT_ZIP}.sha256"))"
+DMG_BYTES=$(stat -f%z "${OUTPUT_DMG}")
+ZIP_BYTES=$(stat -f%z "${OUTPUT_ZIP}")
+DMG_MB=$(awk -v b="${DMG_BYTES}" 'BEGIN { printf "%.2f", b / 1000000 }')
+ZIP_MB=$(awk -v b="${ZIP_BYTES}" 'BEGIN { printf "%.2f", b / 1000000 }')
+echo "  - ${OUTPUT_DMG} (${DMG_MB} MB / ${DMG_BYTES} bytes, SHA-256: $(cat "${OUTPUT_DMG}.sha256"))"
+echo "  - ${OUTPUT_ZIP} (${ZIP_MB} MB / ${ZIP_BYTES} bytes, SHA-256: $(cat "${OUTPUT_ZIP}.sha256"))"
+
+DMG_BUDGET_BYTES=8500000
+ZIP_BUDGET_BYTES=7500000
+if (( DMG_BYTES > DMG_BUDGET_BYTES )); then
+  echo "WARNING: HelloNotch.dmg (${DMG_MB} MB) exceeds the 8.50 MB size budget!" >&2
+fi
+if (( ZIP_BYTES > ZIP_BUDGET_BYTES )); then
+  echo "WARNING: HelloNotch.zip (${ZIP_MB} MB) exceeds the 7.50 MB size budget!" >&2
+fi
 
 # Auto-run Sparkle sign_update if available in Xcode DerivedData
 SIGN_UPDATE_BIN=""

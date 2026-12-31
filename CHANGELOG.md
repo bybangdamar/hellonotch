@@ -4,6 +4,15 @@ All notable changes to **Hello Notch** are documented in this file.
 
 ---
 
+## v1.0.8 (Build 9) — 2026-12-30
+
+### Improved
+- **Near-Zero Idle CPU (Event-Driven Timers & Scheduling)**: Replaced 1 Hz `@Published` mutations on `TimersStore` with one-shot `DispatchWorkItem` completion timers and leaf `TimelineView` rendering; replaced repeating `Timer` loops in `ShelfStore` and `ClipboardStore` with event-driven `DispatchWorkItem` auto-clean scheduling (sleep-aware); added exact-timestamp `MiniNotchLyricTimelineSchedule` and guarded global drag `NSEvent` monitors (uninstalled when disabled or locked, cached pasteboard change count).
+- **Major RAM Reduction & Lazy Initialization**: Lazy-initialized `SPUStandardUpdaterController` (only instantiated when a check is due), `MirrorCameraManager`, Pop-Out windows, and `FullscreenLyricsWindowController`; added `activeSurfaceIDs` gating on `TeleprompterManager` so scripts unload when unused; spilled Clipboard text payloads `> 2 KB` to disk (`ClipboardTexts/`, `0700`/`0600`) with SHA-256 deduplication and deferred orphan cleanup; decoded Mini Notch music artwork only while collapsed and evicted `fullArtwork` after surface fade-out; hashed artwork in `MediaRemoteAdapterService` with `SHA256Digest` to avoid holding full base64 strings.
+- **App & DMG Size Optimization**: Removed unused bundled `PlaywriteTZ-Regular.ttf` / `OFL-PlaywriteTZ.txt` from `HelloNotch/Resources/`; losslessly recompressed all `AppIcon.appiconset` PNGs; updated `scripts/build_dmg.sh` to build a custom minimal `.VolumeIcon.icns`, 24-bit opaque RGB LZW multi-page HiDPI `.background/background.tiff`, verify `Contents/Resources`, and enforce DMG (`8.50 MB`) / ZIP (`7.50 MB`) size budget warnings.
+
+---
+
 ## v1.0.7 (Build 8) — 2026-12-30
 
 ### Added

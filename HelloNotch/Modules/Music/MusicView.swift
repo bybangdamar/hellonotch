@@ -11,50 +11,33 @@ struct MusicVinylDiscView: View {
     var showShadow: Bool = true
 
     /// 1 full rotation every 18 seconds (gentle, calm vinyl feel).
-    private let degreesPerSecond: Double = 360.0 / 18.0
+    private let rotationDuration: Double = 18.0
+    private var degreesPerSecond: Double { 360.0 / rotationDuration }
 
-    @State private var accumulatedAngle: Double = 0
+    @State private var baseAngle: Double = 0
+    @State private var animatedOffset: Double = 0
     @State private var playStartedAt: Date?
 
     var body: some View {
         let isTiny = size < 32
         let holeSize = isTiny ? max(3.2, size * 0.18) : max(10, size * 0.16)
         let centerRingSize = isTiny ? max(5.6, size * 0.31) : max(18, size * 0.25)
-        let frameInterval: TimeInterval = isTiny ? (1.0 / 15.0) : (1.0 / 30.0)
 
-        Group {
-            if isPlaying, let start = playStartedAt {
-                TimelineView(.animation(minimumInterval: frameInterval)) { context in
-                    let delta = max(0, context.date.timeIntervalSince(start)) * degreesPerSecond
-                    let angle = (accumulatedAngle + delta).truncatingRemainder(dividingBy: 360.0)
-                    discContent(holeSize: holeSize, centerRingSize: centerRingSize, isTiny: isTiny)
-                        .rotationEffect(.degrees(angle))
+        discContent(holeSize: holeSize, centerRingSize: centerRingSize, isTiny: isTiny)
+            .rotationEffect(.degrees(baseAngle + animatedOffset))
+            .onAppear {
+                if isPlaying && playStartedAt == nil {
+                    startSpinning()
                 }
-            } else {
-                discContent(holeSize: holeSize, centerRingSize: centerRingSize, isTiny: isTiny)
-                    .rotationEffect(.degrees(accumulatedAngle))
             }
-        }
-        .onAppear {
-            if isPlaying && playStartedAt == nil {
-                playStartedAt = Date()
-            }
-        }
-        .onChange(of: isPlaying) { _, playing in
-            let now = Date()
-            if playing {
-                if playStartedAt == nil {
-                    playStartedAt = now
+            .onChange(of: isPlaying) { _, playing in
+                if playing {
+                    startSpinning()
+                } else {
+                    stopSpinningAndFreezeAngle()
                 }
-            } else {
-                if let start = playStartedAt {
-                    let delta = max(0, now.timeIntervalSince(start)) * degreesPerSecond
-                    accumulatedAngle = (accumulatedAngle + delta).truncatingRemainder(dividingBy: 360.0)
-                }
-                playStartedAt = nil
             }
-        }
-        .frame(width: size, height: size)
+            .frame(width: size, height: size)
         .overlay(
             // Subtle static diagonal specular sheen so the disc feels physical while spinning.
             Circle()
@@ -86,6 +69,26 @@ struct MusicVinylDiscView: View {
             radius: size >= 180 ? 28 : 8,
             y: size >= 180 ? 14 : 4
         )
+    }
+
+    private func startSpinning() {
+        playStartedAt = Date()
+        animatedOffset = 0
+        withAnimation(.linear(duration: rotationDuration).repeatForever(autoreverses: false)) {
+            animatedOffset = 360.0
+        }
+    }
+
+    private func stopSpinningAndFreezeAngle() {
+        let now = Date()
+        let delta = playStartedAt.map { max(0, now.timeIntervalSince($0)) * degreesPerSecond } ?? 0
+        playStartedAt = nil
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            baseAngle = (baseAngle + delta).truncatingRemainder(dividingBy: 360.0)
+            animatedOffset = 0
+        }
     }
 
     private func discContent(holeSize: CGFloat, centerRingSize: CGFloat, isTiny: Bool) -> some View {
@@ -192,7 +195,6 @@ struct MusicView: View {
     @ObservedObject var settings: AppSettings
     let onOpenFullscreenLyrics: () -> Void
 
-    @State private var inlineLyricBlur: CGFloat = 0
     @State private var isLoadingPulse = false
 
     private var ambientTint: Color {
@@ -636,7 +638,6 @@ struct MusicView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .blur(radius: inlineLyricBlur)
                         .id("inline-active-\(activeIdx ?? -1)")
                         .transition(
                             .asymmetric(
@@ -661,12 +662,6 @@ struct MusicView: View {
                 }
                 .clipped()
                 .animation(.spring(response: 0.42, dampingFraction: 0.86), value: activeIdx)
-                .onChange(of: store.activeLyricLineIndex) { _, _ in
-                    inlineLyricBlur = 2.5
-                    withAnimation(.easeOut(duration: 0.24)) {
-                        inlineLyricBlur = 0
-                    }
-                }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 38, alignment: .center)
@@ -680,7 +675,7 @@ struct MusicView: View {
                 Circle()
                     .fill(glowPalette.accent.opacity(0.12))
                     .frame(width: 42, height: 42)
-                Image(systemName: "music.note.list")
+                Image(systemName: "music.note")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(glowPalette.accent)
             }
@@ -692,7 +687,7 @@ struct MusicView: View {
             Text(
                 store.adapterStatus == .unavailable
                     ? "Media controller is unavailable on this macOS version"
-                    : "Play music in Spotify, Apple Music, Chrome, or Safari"
+                    : "Play media from any app or browser to see it here."
             )
             .font(.system(size: 11.5))
             .foregroundStyle(.secondary)

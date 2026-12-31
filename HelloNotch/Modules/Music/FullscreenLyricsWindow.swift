@@ -141,8 +141,11 @@ final class FullscreenLyricsWindowController: NSObject, NSWindowDelegate {
         }
 
         isClosing = true
-        // Expand the real Full Notch underneath BEFORE shrinking the fullscreen portal back into it.
-        onWillRevealFullNotch?()
+        // Delay revealing the real Full Notch slightly so its spring overshoot does not peek behind the portal.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, self.isClosing else { return }
+            self.onWillRevealFullNotch?()
+        }
 
         withAnimation(.spring(response: 0.38, dampingFraction: 0.90)) {
             transition.progress = 0.0

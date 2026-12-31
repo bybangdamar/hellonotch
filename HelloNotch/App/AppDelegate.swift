@@ -22,7 +22,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     let settings = AppSettings.shared
     let notchState = NotchState()
-    let mirrorCameraManager = MirrorCameraManager()
+
+    private var _mirrorCameraManager: MirrorCameraManager?
+    var mirrorCameraManager: MirrorCameraManager {
+        if let existing = _mirrorCameraManager { return existing }
+        let created = MirrorCameraManager()
+        _mirrorCameraManager = created
+        return created
+    }
+
+    private var _mirrorPopOutController: MirrorPopOutWindowController?
+    private var mirrorPopOutController: MirrorPopOutWindowController {
+        if let existing = _mirrorPopOutController { return existing }
+        let created = MirrorPopOutWindowController(
+            cameraManager: mirrorCameraManager,
+            settings: settings
+        )
+        _mirrorPopOutController = created
+        return created
+    }
+
+    private var _teleprompterPopOutController: TeleprompterPopOutWindowController?
+    private var teleprompterPopOutController: TeleprompterPopOutWindowController {
+        if let existing = _teleprompterPopOutController { return existing }
+        let created = TeleprompterPopOutWindowController(
+            store: teleprompterStore,
+            settings: settings
+        )
+        _teleprompterPopOutController = created
+        return created
+    }
+
+    private var _fullscreenLyricsController: FullscreenLyricsWindowController?
+    private var fullscreenLyricsController: FullscreenLyricsWindowController {
+        if let existing = _fullscreenLyricsController { return existing }
+        let created = FullscreenLyricsWindowController(
+            store: musicStore,
+            settings: settings,
+            onDidCoverNotch: { [weak self] in
+                self?.notchState.collapse()
+            },
+            onWillRevealFullNotch: { [weak self] in
+                guard let self, self.settings.musicModuleEnabled else { return }
+                self.notchWindowController?.expandAndFocus(module: .music, holdDuration: 5.0)
+            }
+        )
+        _fullscreenLyricsController = created
+        return created
+    }
 
     private(set) lazy var shelfStore = ShelfStore(settings: settings)
     private(set) lazy var localReceiveStore = LocalReceiveStore(settings: settings)
@@ -35,25 +82,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) lazy var caffeineManager = CaffeineManager(settings: settings)
     private(set) lazy var musicStore = MusicStore(settings: settings)
     private(set) lazy var updaterController = UpdaterController()
-    private(set) lazy var mirrorPopOutController = MirrorPopOutWindowController(
-        cameraManager: mirrorCameraManager,
-        settings: settings
-    )
-    private(set) lazy var teleprompterPopOutController = TeleprompterPopOutWindowController(
-        store: teleprompterStore,
-        settings: settings
-    )
-    private(set) lazy var fullscreenLyricsController = FullscreenLyricsWindowController(
-        store: musicStore,
-        settings: settings,
-        onDidCoverNotch: { [weak self] in
-            self?.notchState.collapse()
-        },
-        onWillRevealFullNotch: { [weak self] in
-            guard let self, self.settings.musicModuleEnabled else { return }
-            self.notchWindowController?.expandAndFocus(module: .music, holdDuration: 5.0)
-        }
-    )
 
     private var notchWindowController: NotchWindowController?
     private var secondaryNotchControllers: [CGDirectDisplayID: NotchWindowController] = [:]
@@ -86,7 +114,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             localReceiveStore: localReceiveStore,
             clipboardStore: clipboardStore,
             timersStore: timersStore,
-            mirrorCameraManager: mirrorCameraManager,
+            mirrorCameraProvider: { [weak self] in
+                guard let self else { return MirrorCameraManager() }
+                return self.mirrorCameraManager
+            },
+            mirrorCameraIfLoaded: { [weak self] in
+                self?._mirrorCameraManager
+            },
             hydrationStore: hydrationStore,
             teleprompterStore: teleprompterStore,
             prayerTimesStore: prayerTimesStore,
@@ -98,13 +132,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.mirrorPopOutController.open()
             },
             onCloseMirrorPopOut: { [weak self] in
-                self?.mirrorPopOutController.close()
+                self?._mirrorPopOutController?.close()
             },
             onOpenTeleprompterPopOut: { [weak self] in
                 self?.teleprompterPopOutController.open()
             },
             isTeleprompterPopOutOpen: { [weak self] in
-                self?.teleprompterPopOutController.isOpen ?? false
+                self?._teleprompterPopOutController?.isOpen ?? false
             },
             onOpenFullscreenLyrics: { [weak self] in
                 guard let self else { return }
@@ -137,8 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.syncSecondaryDisplayControllers()
-                    if !self.settings.musicModuleEnabled && self.fullscreenLyricsController.isOpen {
-                        self.fullscreenLyricsController.close()
+                    if !self.settings.musicModuleEnabled && (self._fullscreenLyricsController?.isOpen ?? false) {
+                        self._fullscreenLyricsController?.close()
                     }
                 }
             }
@@ -173,7 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displayModeCancellable?.cancel()
         displayModeCancellable = nil
         tearDownSecondaryDisplayControllers()
-        mirrorCameraManager.forceStop()
+        _mirrorCameraManager?.forceStop()
         shelfStore.performQuitCleanup()
         localReceiveStore.stopSession()
         clipboardStore.performQuitCleanup()
@@ -184,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prayerTimesStore.stopMonitoring()
         batteryManager.stopMonitoring()
         caffeineManager.deactivate()
-        fullscreenLyricsController.close()
+        _fullscreenLyricsController?.close()
         musicStore.stopAll()
         notchWindowController?.tearDown()
     }
@@ -220,7 +254,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 localReceiveStore: localReceiveStore,
                 clipboardStore: clipboardStore,
                 timersStore: timersStore,
-                mirrorCameraManager: mirrorCameraManager,
+                mirrorCameraProvider: { [weak self] in
+                    guard let self else { return MirrorCameraManager() }
+                    return self.mirrorCameraManager
+                },
+                mirrorCameraIfLoaded: { [weak self] in
+                    self?._mirrorCameraManager
+                },
                 hydrationStore: hydrationStore,
                 teleprompterStore: teleprompterStore,
                 prayerTimesStore: prayerTimesStore,
@@ -232,13 +272,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self?.mirrorPopOutController.open()
                 },
                 onCloseMirrorPopOut: { [weak self] in
-                    self?.mirrorPopOutController.close()
+                    self?._mirrorPopOutController?.close()
                 },
                 onOpenTeleprompterPopOut: { [weak self] in
                     self?.teleprompterPopOutController.open()
                 },
                 isTeleprompterPopOutOpen: { [weak self] in
-                    self?.teleprompterPopOutController.isOpen ?? false
+                    self?._teleprompterPopOutController?.isOpen ?? false
                 },
                 onOpenFullscreenLyrics: { [weak self] in
                     guard let self else { return }

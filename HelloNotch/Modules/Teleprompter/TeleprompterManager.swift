@@ -52,6 +52,7 @@ struct TeleprompterScript: Codable, Identifiable, Equatable, Sendable {
 
 final class TeleprompterManager: ObservableObject {
     @Published private(set) var scripts: [TeleprompterScript] = []
+    private(set) var isLoaded: Bool = false
 
     private let fileManager = FileManager.default
 
@@ -78,23 +79,24 @@ final class TeleprompterManager: ObservableObject {
     }
 
     init() {
-        loadScripts()
+        // Lazy-loaded on demand when a Teleprompter surface opens.
     }
 
     func unloadFromMemory() {
+        isLoaded = false
         if !scripts.isEmpty {
             scripts = []
         }
     }
 
     func reloadIfNeeded() {
-        if scripts.isEmpty {
-            loadScripts()
-        }
+        guard !isLoaded else { return }
+        loadScripts()
     }
 
     @discardableResult
     func addScript(title: String, content: String) -> TeleprompterScript {
+        reloadIfNeeded()
         let script = TeleprompterScript(
             title: title,
             content: content,
@@ -108,6 +110,7 @@ final class TeleprompterManager: ObservableObject {
     }
 
     func updateScript(_ script: TeleprompterScript, title: String, content: String) {
+        reloadIfNeeded()
         guard let idx = scripts.firstIndex(where: { $0.id == script.id }) else { return }
         scripts[idx].title = TeleprompterScript.normalizedTitle(title, content: content)
         scripts[idx].content = content
@@ -117,11 +120,13 @@ final class TeleprompterManager: ObservableObject {
     }
 
     func deleteScript(_ script: TeleprompterScript) {
+        reloadIfNeeded()
         scripts.removeAll { $0.id == script.id }
         saveScripts()
     }
 
     func togglePin(_ script: TeleprompterScript) {
+        reloadIfNeeded()
         guard let idx = scripts.firstIndex(where: { $0.id == script.id }) else { return }
         scripts[idx].isPinned.toggle()
         sortScripts()
@@ -129,6 +134,7 @@ final class TeleprompterManager: ObservableObject {
     }
 
     func clearUnpinned() {
+        reloadIfNeeded()
         scripts.removeAll { !$0.isPinned }
         saveScripts()
     }
@@ -143,6 +149,7 @@ final class TeleprompterManager: ObservableObject {
     }
 
     private func loadScripts() {
+        isLoaded = true
         let dirAttrs: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
         if fileManager.fileExists(atPath: appSupportDirectory.path) {
             try? fileManager.setAttributes(dirAttrs, ofItemAtPath: appSupportDirectory.path)

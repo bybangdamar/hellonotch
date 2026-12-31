@@ -31,6 +31,7 @@ final class UpdaterController: NSObject, ObservableObject {
     @Published var automaticallyDownloadsUpdates: Bool = false {
         didSet {
             guard !isSyncingPreferences, oldValue != automaticallyDownloadsUpdates else { return }
+            UserDefaults.standard.set(automaticallyDownloadsUpdates, forKey: "SUAutomaticallyUpdate")
             #if canImport(Sparkle)
             sparkleController?.updater.automaticallyDownloadsUpdates = automaticallyDownloadsUpdates
             #endif
@@ -52,7 +53,7 @@ final class UpdaterController: NSObject, ObservableObject {
     }
 
     #if canImport(Sparkle)
-    private var sparkleController: SPUStandardUpdaterController!
+    private var sparkleController: SPUStandardUpdaterController?
     private var observation: NSKeyValueObservation?
     private var isUserInitiatedCheck = false
     private var modalLoweredForUpdater = false
@@ -65,36 +66,17 @@ final class UpdaterController: NSObject, ObservableObject {
         super.init()
         #if canImport(Sparkle)
         self.isSparkleIntegrated = true
+        self.canCheckForUpdates = true
 
         // Default auto-download to false so metered/tethered connections are respected.
         if UserDefaults.standard.object(forKey: "SUAutomaticallyUpdate") == nil {
             UserDefaults.standard.set(false, forKey: "SUAutomaticallyUpdate")
         }
 
-        self.sparkleController = SPUStandardUpdaterController(
-            startingUpdater: false,
-            updaterDelegate: self,
-            userDriverDelegate: self
-        )
-
-        let updater = sparkleController.updater
-        // Govern background checks strictly by our weekly Monday catch-up schedule.
-        updater.automaticallyChecksForUpdates = false
-        updater.updateCheckInterval = 604_800
-
         isSyncingPreferences = true
         self.automaticallyChecksForUpdates = AppSettings.shared.automaticallyChecksForUpdates
-        self.automaticallyDownloadsUpdates = updater.automaticallyDownloadsUpdates
+        self.automaticallyDownloadsUpdates = UserDefaults.standard.bool(forKey: "SUAutomaticallyUpdate")
         isSyncingPreferences = false
-
-        try? updater.start()
-
-        self.canCheckForUpdates = updater.canCheckForUpdates
-        self.observation = updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] observedUpdater, _ in
-            Task { @MainActor [weak self] in
-                self?.canCheckForUpdates = observedUpdater.canCheckForUpdates
-            }
-        }
 
         scheduleInitialWeeklyCheckIfNeeded()
         #else
@@ -108,6 +90,37 @@ final class UpdaterController: NSObject, ObservableObject {
                 self?.objectWillChange.send()
             }
     }
+
+    #if canImport(Sparkle)
+    @discardableResult
+    private func ensureSparkleController() -> SPUStandardUpdaterController {
+        if let existing = sparkleController {
+            return existing
+        }
+
+        let controller = SPUStandardUpdaterController(
+            startingUpdater: false,
+            updaterDelegate: self,
+            userDriverDelegate: self
+        )
+        let updater = controller.updater
+        // Govern background checks strictly by our weekly Monday catch-up schedule.
+        updater.automaticallyChecksForUpdates = false
+        updater.updateCheckInterval = 604_800
+        updater.automaticallyDownloadsUpdates = UserDefaults.standard.bool(forKey: "SUAutomaticallyUpdate")
+
+        try? updater.start()
+
+        self.sparkleController = controller
+        self.canCheckForUpdates = updater.canCheckForUpdates
+        self.observation = updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] observedUpdater, _ in
+            Task { @MainActor [weak self] in
+                self?.canCheckForUpdates = observedUpdater.canCheckForUpdates
+            }
+        }
+        return controller
+    }
+    #endif
 
     deinit {
         initialCheckWorkItem?.cancel()
@@ -138,14 +151,16 @@ final class UpdaterController: NSObject, ObservableObject {
         guard automaticallyChecksForUpdates else { return }
 
         // Wait 5 minutes after launch before evaluating the weekly catch-up check.
+        // Do NOT instantiate Sparkle unless a check is actually due.
         let workItem = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self,
                       self.automaticallyChecksForUpdates,
-                      !self.sparkleController.updater.sessionInProgress,
                       self.shouldRunWeeklyUpdateCheck() else { return }
+                let controller = self.ensureSparkleController()
+                guard !controller.updater.sessionInProgress else { return }
                 self.isUserInitiatedCheck = false
-                self.sparkleController.updater.checkForUpdatesInBackground()
+                controller.updater.checkForUpdatesInBackground()
             }
         }
         initialCheckWorkItem = workItem
@@ -155,12 +170,13 @@ final class UpdaterController: NSObject, ObservableObject {
 
     func checkForUpdates() {
         #if canImport(Sparkle)
+        let controller = ensureSparkleController()
         NSApp.activate(ignoringOtherApps: true)
         beginModalElevationIfNeeded()
 
         // If Sparkle already has a session in progress, surface its window so the user isn't stuck with a dead button.
-        if sparkleController.updater.sessionInProgress {
-            sparkleController.checkForUpdates(nil)
+        if controller.updater.sessionInProgress {
+            controller.checkForUpdates(nil)
             return
         }
 
@@ -168,7 +184,7 @@ final class UpdaterController: NSObject, ObservableObject {
         isCheckingForUpdates = true
         lastStatusMessage = nil
         lastStatusIsError = false
-        sparkleController.checkForUpdates(nil)
+        controller.checkForUpdates(nil)
         #else
         if let url = URL(string: "https://github.com/bybangdamar/hellonotch/releases") {
             NSWorkspace.shared.open(url)

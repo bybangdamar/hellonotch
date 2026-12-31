@@ -13,14 +13,21 @@ final class ShelfStore: ObservableObject {
     private var lastSelectedID: UUID?
     private var lastItemClickDate: Date = .distantPast
     private var settingsCancellable: AnyCancellable?
-    private var autoCleanTimer: Timer?
+    private var autoCleanWorkItem: DispatchWorkItem?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var isSleeping = false
     private var zipFeedbackTask: Task<Void, Never>?
 
     init(settings: AppSettings = .shared) {
         self.settings = settings
         self.transferMode = settings.shelfDefaultMode
-        cleanupStaleTempArchives()
-        updateAutoCleanSchedule()
+        DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 10.0) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.cleanupStaleTempArchives()
+            }
+        }
+        setupSleepObservers()
+        scheduleNextAutoClean()
         self.settingsCancellable = settings.objectWillChange
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
@@ -28,13 +35,38 @@ final class ShelfStore: ObservableObject {
                 if self.items.isEmpty && settings.shelfAutoResetModeWhenEmpty && self.transferMode != settings.shelfDefaultMode {
                     self.transferMode = settings.shelfDefaultMode
                 }
-                self.updateAutoCleanSchedule()
+                self.scheduleNextAutoClean()
             }
     }
 
     deinit {
-        autoCleanTimer?.invalidate()
+        autoCleanWorkItem?.cancel()
         zipFeedbackTask?.cancel()
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for observer in workspaceObservers {
+            wsCenter.removeObserver(observer)
+        }
+    }
+
+    private func setupSleepObservers() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isSleeping = true
+                    self?.autoCleanWorkItem?.cancel()
+                    self?.autoCleanWorkItem = nil
+                }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isSleeping = false
+                    self?.scheduleNextAutoClean()
+                }
+            }
+        )
     }
 
     func setTransferMode(_ mode: ShelfTransferMode) {
@@ -58,6 +90,7 @@ final class ShelfStore: ObservableObject {
 
         if !newItems.isEmpty {
             items.append(contentsOf: newItems)
+            scheduleNextAutoClean()
         }
     }
 
@@ -67,6 +100,7 @@ final class ShelfStore: ObservableObject {
         if lastSelectedID == id {
             lastSelectedID = selectedIDs.first
         }
+        scheduleNextAutoClean()
     }
 
     func remove(ids: Set<UUID>) {
@@ -76,6 +110,7 @@ final class ShelfStore: ObservableObject {
         if let last = lastSelectedID, ids.contains(last) {
             lastSelectedID = selectedIDs.first
         }
+        scheduleNextAutoClean()
     }
 
     func removeSelected() {
@@ -86,6 +121,7 @@ final class ShelfStore: ObservableObject {
         items.removeAll()
         selectedIDs.removeAll()
         lastSelectedID = nil
+        scheduleNextAutoClean()
     }
 
     func clearSelection() {
@@ -271,29 +307,30 @@ final class ShelfStore: ObservableObject {
     // MARK: - Auto-Clean
 
     func performQuitCleanup() {
-        autoCleanTimer?.invalidate()
-        autoCleanTimer = nil
+        autoCleanWorkItem?.cancel()
+        autoCleanWorkItem = nil
         if settings.shelfAutoCleanPolicy == .onQuit {
             clearAll()
         }
     }
 
-    private func updateAutoCleanSchedule() {
-        if let maxAge = settings.shelfAutoCleanPolicy.maxAgeSeconds {
-            purgeExpiredItems(maxAge: maxAge)
-            guard autoCleanTimer == nil else { return }
-            let timer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self, let age = self.settings.shelfAutoCleanPolicy.maxAgeSeconds else { return }
-                    self.purgeExpiredItems(maxAge: age)
-                }
-            }
-            timer.tolerance = 15.0
-            autoCleanTimer = timer
-        } else {
-            autoCleanTimer?.invalidate()
-            autoCleanTimer = nil
+    private func scheduleNextAutoClean() {
+        autoCleanWorkItem?.cancel()
+        autoCleanWorkItem = nil
+        guard !isSleeping,
+              let maxAge = settings.shelfAutoCleanPolicy.maxAgeSeconds else {
+            return
         }
+        purgeExpiredItems(maxAge: maxAge)
+        guard let oldest = items.map(\.addedAt).min() else { return }
+        let delay = max(1.0, oldest.addingTimeInterval(maxAge).timeIntervalSinceNow)
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.scheduleNextAutoClean()
+            }
+        }
+        autoCleanWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func purgeExpiredItems(maxAge: TimeInterval) {

@@ -69,11 +69,13 @@ final class TimersStore: ObservableObject {
 
     private let settings: AppSettings
     private var targetEndTime: Date?
-    private var tickTimer: Timer?
+    private var pomodoroCompletionItem: DispatchWorkItem?
+    private var countdownCompletionItem: DispatchWorkItem?
 
     private var eyeRestWorkItem: DispatchWorkItem?
     private var workModeBoundaryItem: DispatchWorkItem?
-    private var eyeRestCountdownTimer: Timer?
+    private var eyeRestCompletionItem: DispatchWorkItem?
+    private var eyeRestEndTime: Date?
     private var settingsCancellable: AnyCancellable?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
@@ -102,7 +104,8 @@ final class TimersStore: ObservableObject {
     }
 
     deinit {
-        tickTimer?.invalidate()
+        pomodoroCompletionItem?.cancel()
+        countdownCompletionItem?.cancel()
         cancelEyeRestTimers()
         workModeBoundaryItem?.cancel()
         workModeBoundaryItem = nil
@@ -120,36 +123,53 @@ final class TimersStore: ObservableObject {
         isRunning || isCountdownRunning || isStopwatchRunning
     }
 
+    func currentPomodoroRemaining(at now: Date = Date()) -> TimeInterval {
+        if isRunning, let targetEndTime {
+            return max(0, targetEndTime.timeIntervalSince(now))
+        }
+        return max(0, remainingSeconds)
+    }
+
+    func formattedPomodoroRemaining(at now: Date = Date()) -> String {
+        Self.formatMMSS(currentPomodoroRemaining(at: now))
+    }
+
+    func currentCountdownRemaining(at now: Date = Date()) -> TimeInterval {
+        if isCountdownRunning, let countdownTargetEnd {
+            return max(0, countdownTargetEnd.timeIntervalSince(now))
+        }
+        return max(0, countdownRemaining)
+    }
+
+    func formattedCountdownMMSS(at now: Date = Date()) -> String {
+        Self.formatMMSS(currentCountdownRemaining(at: now))
+    }
+
+    func currentStopwatchElapsed(at now: Date = Date()) -> TimeInterval {
+        if isStopwatchRunning, let stopwatchStartTime {
+            return stopwatchAccumulated + max(0, now.timeIntervalSince(stopwatchStartTime))
+        }
+        return stopwatchElapsed
+    }
+
+    func formattedStopwatchMMSS(at now: Date = Date()) -> String {
+        Self.formatMMSS(currentStopwatchElapsed(at: now))
+    }
+
     var formattedRemaining: String {
-        Self.formatMMSS(remainingSeconds)
+        formattedPomodoroRemaining()
     }
 
     var formattedCountdownRemaining: String {
-        Self.formatMMSS(countdownRemaining)
-    }
-
-    func formattedCountdownMS(at now: Date) -> String {
-        let value: TimeInterval
-        if isCountdownRunning, let countdownTargetEnd {
-            value = max(0, countdownTargetEnd.timeIntervalSince(now))
-        } else {
-            value = max(0, countdownRemaining)
-        }
-        return Self.formatMMSSms(value)
+        formattedCountdownMMSS()
     }
 
     var formattedStopwatch: String {
-        Self.formatStopwatch(stopwatchElapsed)
+        Self.formatStopwatch(currentStopwatchElapsed())
     }
 
     func formattedStopwatchMS(at now: Date) -> String {
-        let value: TimeInterval
-        if isStopwatchRunning, let stopwatchStartTime {
-            value = stopwatchAccumulated + max(0, now.timeIntervalSince(stopwatchStartTime))
-        } else {
-            value = stopwatchElapsed
-        }
-        return Self.formatMMSSms(value)
+        Self.formatMMSSms(currentStopwatchElapsed(at: now))
     }
 
     var collapsedDisplayText: String? {
@@ -161,19 +181,19 @@ final class TimersStore: ObservableObject {
             return formattedCountdownRemaining
         }
         if isStopwatchRunning {
-            return Self.formatMMSS(stopwatchElapsed)
+            return formattedStopwatchMMSS()
         }
         return nil
     }
 
     var progress: Double {
         let total = max(1, Double(selectedMinutes * 60))
-        return max(0, min(1, 1.0 - (remainingSeconds / total)))
+        return max(0, min(1, 1.0 - (currentPomodoroRemaining() / total)))
     }
 
     var countdownProgress: Double {
         let total = max(1, countdownTotal)
-        return max(0, min(1, 1.0 - (countdownRemaining / total)))
+        return max(0, min(1, 1.0 - (currentCountdownRemaining() / total)))
     }
 
     // MARK: - Pomodoro
@@ -242,7 +262,7 @@ final class TimersStore: ObservableObject {
         }
         targetEndTime = Date().addingTimeInterval(remainingSeconds)
         isRunning = true
-        ensureTickTimerRunning()
+        schedulePomodoroCompletion(after: remainingSeconds)
         if isBreakMode {
             pauseEyeRestForBreak()
         }
@@ -250,15 +270,48 @@ final class TimersStore: ObservableObject {
 
     private func pausePomodoro() {
         let wasBreakRunning = isRunning && isBreakMode
+        pomodoroCompletionItem?.cancel()
+        pomodoroCompletionItem = nil
         if let targetEndTime {
             remainingSeconds = max(0, targetEndTime.timeIntervalSinceNow)
         }
         targetEndTime = nil
         isRunning = false
-        stopTickTimerIfIdle()
         if wasBreakRunning {
             evaluateEyeRestSchedule(forceReset: false)
         }
+    }
+
+    private func schedulePomodoroCompletion(after delay: TimeInterval) {
+        pomodoroCompletionItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.handlePomodoroCompleted()
+            }
+        }
+        pomodoroCompletionItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, delay), execute: item)
+    }
+
+    private func handlePomodoroCompleted() {
+        pomodoroCompletionItem = nil
+        guard isRunning else { return }
+        let wasBreakMode = isBreakMode
+        remainingSeconds = 0
+        pausePomodoro()
+        if wasBreakMode {
+            isBreakMode = false
+            selectedMinutes = max(1, settings.timersDefaultMinutes)
+            remainingSeconds = TimeInterval(selectedMinutes * 60)
+        } else {
+            isBreakPromptDue = true
+        }
+        sendCompletionNotification(
+            title: wasBreakMode ? "Break Complete" : "Time to Break",
+            body: wasBreakMode
+                ? "Ready to start your next Focus session."
+                : "Great work! Take a short break."
+        )
     }
 
     // MARK: - One-Shot Custom Timer
@@ -311,16 +364,41 @@ final class TimersStore: ObservableObject {
         isCountdownStarted = true
         countdownTargetEnd = Date().addingTimeInterval(countdownRemaining)
         isCountdownRunning = true
-        ensureTickTimerRunning()
+        scheduleCountdownCompletion(after: countdownRemaining)
     }
 
     private func pauseCountdown() {
+        countdownCompletionItem?.cancel()
+        countdownCompletionItem = nil
         if let countdownTargetEnd {
             countdownRemaining = max(0, countdownTargetEnd.timeIntervalSinceNow)
         }
         countdownTargetEnd = nil
         isCountdownRunning = false
-        stopTickTimerIfIdle()
+    }
+
+    private func scheduleCountdownCompletion(after delay: TimeInterval) {
+        countdownCompletionItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.handleCountdownCompleted()
+            }
+        }
+        countdownCompletionItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, delay), execute: item)
+    }
+
+    private func handleCountdownCompleted() {
+        countdownCompletionItem = nil
+        guard isCountdownRunning else { return }
+        countdownRemaining = 0
+        pauseCountdown()
+        isCountdownStarted = false
+        isCountdownComplete = true
+        sendCompletionNotification(
+            title: "Timer Complete",
+            body: "Your countdown timer has finished."
+        )
     }
 
     // MARK: - Stopwatch
@@ -385,7 +463,6 @@ final class TimersStore: ObservableObject {
         isStopwatchStarted = true
         stopwatchStartTime = Date()
         isStopwatchRunning = true
-        ensureTickTimerRunning()
     }
 
     private func pauseStopwatch() {
@@ -395,7 +472,6 @@ final class TimersStore: ObservableObject {
         stopwatchStartTime = nil
         stopwatchElapsed = stopwatchAccumulated
         isStopwatchRunning = false
-        stopTickTimerIfIdle()
     }
 
     private func currentStopwatchValue() -> TimeInterval {
@@ -417,7 +493,16 @@ final class TimersStore: ObservableObject {
     // MARK: - Work Mode & Eye Rest (20-20-20)
 
     var formattedEyeRestCountdown: String {
-        let total = max(0, eyeRestRemainingSeconds)
+        formattedEyeRestCountdown()
+    }
+
+    func formattedEyeRestCountdown(at now: Date = Date()) -> String {
+        let total: Int
+        if isEyeRestDue, let eyeRestEndTime {
+            total = max(0, Int(ceil(eyeRestEndTime.timeIntervalSince(now))))
+        } else {
+            total = max(0, eyeRestRemainingSeconds)
+        }
         let minutes = total / 60
         let seconds = total % 60
         return String(format: "%02d:%02d", minutes, seconds)
@@ -481,8 +566,9 @@ final class TimersStore: ObservableObject {
     }
 
     private func dismissEyeRestAndReschedule() {
-        eyeRestCountdownTimer?.invalidate()
-        eyeRestCountdownTimer = nil
+        eyeRestCompletionItem?.cancel()
+        eyeRestCompletionItem = nil
+        eyeRestEndTime = nil
         isEyeRestDue = false
         eyeRestRemainingSeconds = 0
         evaluateEyeRestSchedule(forceReset: true)
@@ -624,14 +710,36 @@ final class TimersStore: ObservableObject {
 
     private func handleScreenUnlockedOrWoke() {
         isScreenLockedOrSleeping = false
+        reconcileRunningTimersAfterWake()
         evaluateEyeRestSchedule(forceReset: true)
+    }
+
+    private func reconcileRunningTimersAfterWake() {
+        let now = Date()
+        if isRunning, let end = targetEndTime {
+            let remaining = end.timeIntervalSince(now)
+            if remaining <= 0 {
+                handlePomodoroCompleted()
+            } else {
+                schedulePomodoroCompletion(after: remaining)
+            }
+        }
+        if isCountdownRunning, let end = countdownTargetEnd {
+            let remaining = end.timeIntervalSince(now)
+            if remaining <= 0 {
+                handleCountdownCompleted()
+            } else {
+                scheduleCountdownCompletion(after: remaining)
+            }
+        }
     }
 
     private func pauseEyeRestForBreak() {
         eyeRestWorkItem?.cancel()
         eyeRestWorkItem = nil
-        eyeRestCountdownTimer?.invalidate()
-        eyeRestCountdownTimer = nil
+        eyeRestCompletionItem?.cancel()
+        eyeRestCompletionItem = nil
+        eyeRestEndTime = nil
         isEyeRestDue = false
         eyeRestRemainingSeconds = 0
         nextEyeRestDate = nil
@@ -640,8 +748,9 @@ final class TimersStore: ObservableObject {
     private func cancelEyeRestTimers() {
         eyeRestWorkItem?.cancel()
         eyeRestWorkItem = nil
-        eyeRestCountdownTimer?.invalidate()
-        eyeRestCountdownTimer = nil
+        eyeRestCompletionItem?.cancel()
+        eyeRestCompletionItem = nil
+        eyeRestEndTime = nil
     }
 
     private func evaluateEyeRestSchedule(forceReset: Bool) {
@@ -752,34 +861,21 @@ final class TimersStore: ObservableObject {
 
         nextEyeRestDate = nil
         let duration = max(10, min(60, settings.eyeRestDurationSeconds))
+        eyeRestEndTime = now.addingTimeInterval(TimeInterval(duration))
         eyeRestRemainingSeconds = duration
         isEyeRestDue = true
 
         sendEyeRestNotification(durationSeconds: duration)
 
-        eyeRestCountdownTimer?.invalidate()
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+        eyeRestCompletionItem?.cancel()
+        let completion = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                self?.tickEyeRestCountdown()
+                guard let self, self.isEyeRestDue else { return }
+                self.dismissEyeRestAndReschedule()
             }
         }
-        timer.tolerance = 0.1
-        RunLoop.main.add(timer, forMode: .common)
-        eyeRestCountdownTimer = timer
-    }
-
-    private func tickEyeRestCountdown() {
-        guard isEyeRestDue else {
-            eyeRestCountdownTimer?.invalidate()
-            eyeRestCountdownTimer = nil
-            return
-        }
-
-        if eyeRestRemainingSeconds <= 1 {
-            dismissEyeRestAndReschedule()
-        } else {
-            eyeRestRemainingSeconds -= 1
-        }
+        eyeRestCompletionItem = completion
+        DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(duration), execute: completion)
     }
 
     private func sendEyeRestNotification(durationSeconds: Int) {
@@ -805,71 +901,6 @@ final class TimersStore: ObservableObject {
             trigger: nil
         )
         UNUserNotificationCenter.current().add(request) { _ in }
-    }
-
-    private func ensureTickTimerRunning() {
-        guard tickTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.tick()
-            }
-        }
-        timer.tolerance = 0.15
-        RunLoop.main.add(timer, forMode: .common)
-        tickTimer = timer
-    }
-
-    private func stopTickTimerIfIdle() {
-        if !isAnyTimerRunning {
-            tickTimer?.invalidate()
-            tickTimer = nil
-        }
-    }
-
-    private func tick() {
-        if isRunning, let targetEndTime {
-            let remaining = targetEndTime.timeIntervalSinceNow
-            if remaining <= 0 {
-                let wasBreakMode = isBreakMode
-                remainingSeconds = 0
-                pausePomodoro()
-                if wasBreakMode {
-                    isBreakMode = false
-                    selectedMinutes = max(1, settings.timersDefaultMinutes)
-                    remainingSeconds = TimeInterval(selectedMinutes * 60)
-                } else {
-                    isBreakPromptDue = true
-                }
-                sendCompletionNotification(
-                    title: wasBreakMode ? "Break Complete" : "Time to Break",
-                    body: wasBreakMode
-                        ? "Ready to start your next Focus session."
-                        : "Great work! Take a short break."
-                )
-            } else {
-                remainingSeconds = remaining
-            }
-        }
-
-        if isCountdownRunning, let countdownTargetEnd {
-            let remaining = countdownTargetEnd.timeIntervalSinceNow
-            if remaining <= 0 {
-                countdownRemaining = 0
-                pauseCountdown()
-                isCountdownStarted = false
-                isCountdownComplete = true
-                sendCompletionNotification(
-                    title: "Timer Complete",
-                    body: "Your countdown timer has finished."
-                )
-            } else {
-                countdownRemaining = remaining
-            }
-        }
-
-        if isStopwatchRunning {
-            stopwatchElapsed = currentStopwatchValue()
-        }
     }
 
     // MARK: - Notifications

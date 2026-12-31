@@ -142,9 +142,9 @@ struct ClipboardView: View {
                         onRemove: { store.remove(id: item.id) }
                     )
                     .opacity(hasAppeared ? 1 : 0)
-                    .blur(radius: hasAppeared ? 0 : 6)
+                    .offset(y: hasAppeared ? 0 : 4)
                     .animation(
-                        .easeOut(duration: 0.22).delay(Double(min(index, 12)) * 0.03),
+                        .easeOut(duration: 0.20).delay(Double(min(index, 10)) * 0.02),
                         value: hasAppeared
                     )
                 }
@@ -172,9 +172,9 @@ struct ClipboardView: View {
                         onRemove: { store.remove(id: item.id) }
                     )
                     .opacity(hasAppeared ? 1 : 0)
-                    .blur(radius: hasAppeared ? 0 : 6)
+                    .offset(y: hasAppeared ? 0 : 4)
                     .animation(
-                        .easeOut(duration: 0.22).delay(Double(min(index, 12)) * 0.03),
+                        .easeOut(duration: 0.20).delay(Double(min(index, 10)) * 0.02),
                         value: hasAppeared
                     )
                 }

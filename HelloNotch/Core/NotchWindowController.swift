@@ -57,7 +57,8 @@ final class NotchWindowController {
     private let localReceiveStore: LocalReceiveStore
     private let clipboardStore: ClipboardStore
     private let timersStore: TimersStore
-    private let mirrorCameraManager: MirrorCameraManager
+    private let mirrorCameraProvider: () -> MirrorCameraManager
+    private let mirrorCameraIfLoaded: () -> MirrorCameraManager?
     private let hydrationStore: HydrationStore
     private let teleprompterStore: TeleprompterStore
     private let prayerTimesStore: PrayerTimesStore
@@ -76,9 +77,13 @@ final class NotchWindowController {
     private var followCursorDisplayID: CGDirectDisplayID?
     private var followCursorSensors: [CGDirectDisplayID: (panel: NSPanel, view: NotchHoverSensorView)] = [:]
     private var globalMonitors: [Any] = []
+    private var dragMonitors: [Any] = []
     private var activeGlobalMoveMonitor: Any?
     private var localMonitors: [Any] = []
     private var activeOnlyLocalMonitors: [Any] = []
+    private var baselineDragPasteboardCount: Int = NSPasteboard(name: .drag).changeCount
+    private var checkedDragPasteboardCount: Int = -1
+    private var cachedDragHasFilePayload: Bool = false
     private var observers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var isScreenLocked = false
@@ -94,7 +99,8 @@ final class NotchWindowController {
         localReceiveStore: LocalReceiveStore,
         clipboardStore: ClipboardStore,
         timersStore: TimersStore,
-        mirrorCameraManager: MirrorCameraManager,
+        mirrorCameraProvider: @escaping () -> MirrorCameraManager,
+        mirrorCameraIfLoaded: @escaping () -> MirrorCameraManager?,
         hydrationStore: HydrationStore,
         teleprompterStore: TeleprompterStore,
         prayerTimesStore: PrayerTimesStore,
@@ -117,7 +123,8 @@ final class NotchWindowController {
         self.localReceiveStore = localReceiveStore
         self.clipboardStore = clipboardStore
         self.timersStore = timersStore
-        self.mirrorCameraManager = mirrorCameraManager
+        self.mirrorCameraProvider = mirrorCameraProvider
+        self.mirrorCameraIfLoaded = mirrorCameraIfLoaded
         self.hydrationStore = hydrationStore
         self.teleprompterStore = teleprompterStore
         self.prayerTimesStore = prayerTimesStore
@@ -179,6 +186,7 @@ final class NotchWindowController {
     }
 
     func expandAndFocus(module: NotchModule? = nil, holdDuration: TimeInterval? = nil) {
+        clipboardStore.checkNowIfNeeded()
         ensureFullPanelFrame()
         updateMetricsAndFrame()
         state.isHiddenForFullscreen = false
@@ -207,6 +215,11 @@ final class NotchWindowController {
             NSEvent.removeMonitor(monitor)
         }
         globalMonitors.removeAll()
+
+        for monitor in dragMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        dragMonitors.removeAll()
 
         for monitor in localMonitors {
             NSEvent.removeMonitor(monitor)
@@ -277,6 +290,7 @@ final class NotchWindowController {
               NSApp.modalWindow == nil else { return }
 
         ensureFullPanelFrame()
+        clipboardStore.checkNowIfNeeded()
         let mouseLocation = NSEvent.mouseLocation
         if isCursorInCollapsedLowerStrip(mouseLocation) {
             state.schedulePeek(delay: settings.hoverDelay)
@@ -319,7 +333,8 @@ final class NotchWindowController {
             localReceiveStore: localReceiveStore,
             clipboardStore: clipboardStore,
             timersStore: timersStore,
-            mirrorCameraManager: mirrorCameraManager,
+            mirrorCameraProvider: mirrorCameraProvider,
+            mirrorCameraIfLoaded: mirrorCameraIfLoaded,
             hydrationStore: hydrationStore,
             teleprompterStore: teleprompterStore,
             prayerTimesStore: prayerTimesStore,
@@ -410,7 +425,23 @@ final class NotchWindowController {
                 guard let self else { return }
                 self.updateSensorFrame()
                 if self.isUsingCompactPanelFrame {
-                    self.applyCompactPanelFrameIfStillIdle()
+                    let target = self.computeCompactPanelFrame()
+                    let isGrowing = target.width > self.panel.frame.width + 0.5
+                        || target.height > self.panel.frame.height + 0.5
+                    if isGrowing {
+                        self.compactFrameWorkItem?.cancel()
+                        self.compactFrameWorkItem = nil
+                        self.applyCompactPanelFrameIfStillIdle()
+                    } else {
+                        self.compactFrameWorkItem?.cancel()
+                        let item = DispatchWorkItem { [weak self] in
+                            MainActor.assumeIsolated {
+                                self?.applyCompactPanelFrameIfStillIdle()
+                            }
+                        }
+                        self.compactFrameWorkItem = item
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: item)
+                    }
                 }
             }
         }
@@ -436,6 +467,7 @@ final class NotchWindowController {
                 guard let self else { return }
                 self.updateMetricsAndFrame()
                 self.updateFullscreenVisibility()
+                self.syncDragEventMonitors()
                 if self.settings.openTrigger == .hoverToExpand
                     && self.state.isPeeking
                     && !self.state.isIntroPeeking
@@ -637,9 +669,7 @@ final class NotchWindowController {
             expandedSize: effectiveExpandedSize(for: state.metrics)
         )
         if panel.frame != fullFrame {
-            panel.contentView?.frame = NSRect(origin: .zero, size: fullFrame.size)
             panel.setFrame(fullFrame, display: true)
-            panel.contentView?.layoutSubtreeIfNeeded()
         }
     }
 
@@ -654,7 +684,8 @@ final class NotchWindowController {
                 }
             }
             compactFrameWorkItem = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
+            let settleDelay = max(0.65, settings.notchAnimationDuration + 0.35)
+            DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay, execute: item)
         }
     }
 
@@ -665,8 +696,7 @@ final class NotchWindowController {
         return settings.notchShapeTheme == .obsidianCapsule ? NotchMetrics.fallbackTopMargin : 0
     }
 
-    private func applyCompactPanelFrameIfStillIdle() {
-        guard !panelNeedsFullFrame, !isScreenLocked else { return }
+    private func computeCompactPanelFrame() -> NSRect {
         let base = state.metrics
         let hitSize = (state.collapsedHitSize.width > 0 && state.collapsedHitSize.height > 0)
             ? state.collapsedHitSize
@@ -676,12 +706,15 @@ final class NotchWindowController {
         let compactHeight = ceil(max(hitSize.height, base.collapsedSize.height) + topOffset + NotchMetrics.shadowPadding + 16)
         let x = round(base.screenFrame.midX - compactWidth / 2)
         let y = base.screenFrame.maxY - compactHeight
-        let compactFrame = NSRect(x: x, y: y, width: compactWidth, height: compactHeight)
+        return NSRect(x: x, y: y, width: compactWidth, height: compactHeight)
+    }
+
+    private func applyCompactPanelFrameIfStillIdle() {
+        guard !panelNeedsFullFrame, !isScreenLocked else { return }
+        let compactFrame = computeCompactPanelFrame()
         isUsingCompactPanelFrame = true
         if panel.frame != compactFrame {
-            panel.contentView?.frame = NSRect(origin: .zero, size: compactFrame.size)
             panel.setFrame(compactFrame, display: true)
-            panel.contentView?.layoutSubtreeIfNeeded()
         }
     }
 
@@ -738,32 +771,48 @@ final class NotchWindowController {
     }
 
     private func installGlobalEventMonitors() {
-        guard globalMonitors.isEmpty else { return }
-
-        // Global mouseMoved is NOT installed while collapsed — hover detection is handled
-        // natively with zero CPU wakeups by NotchHoverSensorView's NSTrackingArea.
-        if let globalDrag = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.handlePointerDragged()
+        if globalMonitors.isEmpty {
+            // Global mouseMoved is NOT installed while collapsed — hover detection is handled
+            // natively with zero CPU wakeups by NotchHoverSensorView's NSTrackingArea.
+            if let globalClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleMouseDownOutsideCheck()
+                }
+            }) {
+                globalMonitors.append(globalClick)
             }
-        }) {
-            globalMonitors.append(globalDrag)
         }
+        syncDragEventMonitors()
+    }
 
-        if let globalMouseUp = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.handleDragEnded()
-            }
-        }) {
-            globalMonitors.append(globalMouseUp)
-        }
+    private func syncDragEventMonitors() {
+        let shouldMonitorDrag = !isScreenLocked && (settings.enableShelf || settings.enableAirDrop)
+        if shouldMonitorDrag {
+            guard dragMonitors.isEmpty else { return }
+            baselineDragPasteboardCount = NSPasteboard(name: .drag).changeCount
+            checkedDragPasteboardCount = -1
+            cachedDragHasFilePayload = false
 
-        if let globalClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.handleMouseDownOutsideCheck()
+            if let globalDrag = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged], handler: { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handlePointerDragged()
+                }
+            }) {
+                dragMonitors.append(globalDrag)
             }
-        }) {
-            globalMonitors.append(globalClick)
+
+            if let globalMouseUp = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp], handler: { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleDragEnded()
+                }
+            }) {
+                dragMonitors.append(globalMouseUp)
+            }
+        } else if !dragMonitors.isEmpty {
+            for monitor in dragMonitors {
+                NSEvent.removeMonitor(monitor)
+            }
+            dragMonitors.removeAll()
         }
     }
 
@@ -776,6 +825,10 @@ final class NotchWindowController {
             NSEvent.removeMonitor(monitor)
         }
         globalMonitors.removeAll()
+        for monitor in dragMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        dragMonitors.removeAll()
     }
 
     private func syncLocalEventMonitors(active: Bool) {
@@ -1135,11 +1188,45 @@ final class NotchWindowController {
         }
     }
 
-    private func handlePointerDragged() {
-        guard !state.isHiddenForFullscreen, !state.isExpanded else { return }
-        let mouseLocation = NSEvent.mouseLocation
-        let dragRect = currentCollapsedTriggerRect()
+    private func hasActiveFileDragSession() -> Bool {
+        let dragPB = NSPasteboard(name: .drag)
+        let count = dragPB.changeCount
+        guard count != baselineDragPasteboardCount else { return false }
 
+        if count != checkedDragPasteboardCount {
+            checkedDragPasteboardCount = count
+            let types = dragPB.types ?? []
+            let hasFileType = types.contains(.fileURL)
+                || types.contains(NSPasteboard.PasteboardType("NSFilenamesPboardType"))
+                || types.contains(NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-url"))
+            if hasFileType {
+                cachedDragHasFilePayload = true
+            } else {
+                cachedDragHasFilePayload = dragPB.canReadObject(
+                    forClasses: [NSURL.self],
+                    options: [.urlReadingFileURLsOnly: true]
+                )
+            }
+        }
+        return cachedDragHasFilePayload
+    }
+
+    private func handlePointerDragged() {
+        guard !isScreenLocked,
+              !state.isHiddenForFullscreen,
+              !state.isExpanded,
+              (settings.enableShelf || settings.enableAirDrop) else { return }
+
+        let mouseLocation = NSEvent.mouseLocation
+        let screenFrame = state.metrics.screenFrame
+        guard mouseLocation.y >= screenFrame.maxY - 64,
+              abs(mouseLocation.x - screenFrame.midX) <= max(240, state.metrics.collapsedSize.width) else {
+            return
+        }
+
+        guard hasActiveFileDragSession() else { return }
+
+        let dragRect = currentCollapsedTriggerRect()
         if dragRect.contains(mouseLocation) {
             ensureFullPanelFrame()
             state.cancelScheduledPeek()
@@ -1152,6 +1239,9 @@ final class NotchWindowController {
     }
 
     private func handleDragEnded() {
+        baselineDragPasteboardCount = NSPasteboard(name: .drag).changeCount
+        checkedDragPasteboardCount = -1
+        cachedDragHasFilePayload = false
         if state.isDragHovering {
             state.isDragHovering = false
             updateMouseInteractivity()

@@ -75,6 +75,8 @@ final class MusicStore: ObservableObject {
     private var pausedHideWorkItem: DispatchWorkItem?
     private var lyricsFetchTask: Task<Void, Never>?
     private var hdArtworkFetchTask: Task<Void, Never>?
+    private var fullArtworkEvictWorkItem: DispatchWorkItem?
+    private var latestCompressedArtworkData: Data?
     private var rawStreamArtworkMaxDimension: Int = 0
     private var artworkSourceMaxDimension: Int = 0
     private var hdArtworkResolvedKey: String?
@@ -94,6 +96,10 @@ final class MusicStore: ObservableObject {
 
     var isFullscreenLyricsOpen: Bool {
         !fullscreenLyricsSourceIDs.isEmpty
+    }
+
+    var isFullMusicSurfaceVisible: Bool {
+        !visibleSourceIDs.isEmpty || !fullscreenLyricsSourceIDs.isEmpty
     }
 
     var isInlineLyricsVisible: Bool {
@@ -226,6 +232,7 @@ final class MusicStore: ObservableObject {
     deinit {
         uiTickTimer?.invalidate()
         pausedHideWorkItem?.cancel()
+        fullArtworkEvictWorkItem?.cancel()
         syncSaveWorkItem?.cancel()
         lyricsFetchTask?.cancel()
         hdArtworkFetchTask?.cancel()
@@ -440,7 +447,8 @@ final class MusicStore: ObservableObject {
     private func performLyricsCacheStartupMaintenance() {
         let limit = settings.musicLyricsCacheLimit
         Task { [weak self] in
-            guard let self else { return }
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self else { return }
             let count = await self.lyricsService.performStartupMaintenance(limit: limit)
             self.cachedLyricsCount = count
         }
@@ -454,6 +462,8 @@ final class MusicStore: ObservableObject {
         } else {
             visibleSourceIDs.remove(sourceID)
         }
+        syncEngineLifecycle()
+        reconcileFullArtworkMemory()
         syncLyricsLifecycle()
         syncHDArtworkFallback()
         syncUITickTimer()
@@ -465,9 +475,38 @@ final class MusicStore: ObservableObject {
         } else {
             fullscreenLyricsSourceIDs.remove(sourceID)
         }
+        syncEngineLifecycle()
+        reconcileFullArtworkMemory()
         syncLyricsLifecycle()
         syncHDArtworkFallback()
         syncUITickTimer()
+    }
+
+    private func reconcileFullArtworkMemory() {
+        fullArtworkEvictWorkItem?.cancel()
+        fullArtworkEvictWorkItem = nil
+
+        if isFullMusicSurfaceVisible {
+            if fullArtwork == nil, let data = latestCompressedArtworkData {
+                fullArtwork = MusicArtworkProcessor.decodeFullImage(from: data)
+            }
+        } else {
+            // Delay eviction slightly so Full Notch / Fullscreen fade-out never flashes a blank artwork.
+            let item = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, !self.isFullMusicSurfaceVisible else { return }
+                    self.fullArtworkEvictWorkItem = nil
+                    if self.fullArtwork != nil {
+                        self.fullArtwork = nil
+                    }
+                    self.hdArtworkFetcher.clearCache()
+                    self.hdArtworkResolvedKey = nil
+                    self.artworkSourceMaxDimension = self.rawStreamArtworkMaxDimension
+                }
+            }
+            fullArtworkEvictWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+        }
     }
 
     func stopAll() {
@@ -476,6 +515,8 @@ final class MusicStore: ObservableObject {
         currentTickInterval = nil
         pausedHideWorkItem?.cancel()
         pausedHideWorkItem = nil
+        fullArtworkEvictWorkItem?.cancel()
+        fullArtworkEvictWorkItem = nil
         syncSaveWorkItem?.cancel()
         syncSaveWorkItem = nil
         lyricsFetchTask?.cancel()
@@ -484,6 +525,7 @@ final class MusicStore: ObservableObject {
         hdArtworkFetchTask = nil
         hdArtworkFetcher.clearCache()
         hdArtworkResolvedKey = nil
+        latestCompressedArtworkData = nil
         lastTrackIdentityKey = nil
         rawStreamArtworkMaxDimension = 0
         artworkSourceMaxDimension = 0
@@ -494,14 +536,40 @@ final class MusicStore: ObservableObject {
         clearTrackState()
     }
 
+    private func suspendEngine() {
+        uiTickTimer?.invalidate()
+        uiTickTimer = nil
+        currentTickInterval = nil
+        lyricsFetchTask?.cancel()
+        lyricsFetchTask = nil
+        hdArtworkFetchTask?.cancel()
+        hdArtworkFetchTask = nil
+        fullArtwork = nil
+        hdArtworkFetcher.clearCache()
+        hdArtworkResolvedKey = nil
+        service.stop()
+        isEngineRunning = false
+        if !settings.musicShowInCollapsedNotch && !isFullMusicSurfaceVisible {
+            clearTrackState()
+        }
+    }
+
     private func syncEngineLifecycle() {
-        if settings.musicModuleEnabled {
+        if !settings.musicModuleEnabled {
+            if isEngineRunning || currentTrack != nil {
+                stopAll()
+            }
+            return
+        }
+
+        let shouldRunEngine = !isDisplayInactive && (settings.musicShowInCollapsedNotch || isFullMusicSurfaceVisible)
+        if shouldRunEngine {
             if !isEngineRunning {
                 isEngineRunning = true
                 service.start()
             }
         } else if isEngineRunning {
-            stopAll()
+            suspendEngine()
         }
     }
 
@@ -524,13 +592,17 @@ final class MusicStore: ObservableObject {
             hdArtworkFetchTask?.cancel()
             hdArtworkFetchTask = nil
             hdArtworkResolvedKey = nil
-            fullArtwork = event.processedArtwork?.fullImage
-            miniArtwork = event.processedArtwork?.miniImage
-            albumAccentColor = event.processedArtwork?.dominantAccent
-            albumBackdropColors = event.processedArtwork?.backdropColors ?? []
-            let rawDim = event.processedArtwork?.originalMaxDimension ?? 0
-            rawStreamArtworkMaxDimension = rawDim
-            artworkSourceMaxDimension = rawDim
+            latestCompressedArtworkData = event.rawArtworkData
+            miniArtwork = event.miniArtwork
+            if isFullMusicSurfaceVisible, let data = event.rawArtworkData {
+                fullArtwork = MusicArtworkProcessor.decodeFullImage(from: data)
+            } else {
+                fullArtwork = nil
+            }
+            albumAccentColor = event.dominantAccent
+            albumBackdropColors = event.backdropColors
+            rawStreamArtworkMaxDimension = event.originalMaxDimension
+            artworkSourceMaxDimension = event.originalMaxDimension
         } else if trackIdentityChanged {
             // Track changed via diff without a new artwork payload: drop any previous track's
             // HD iTunes override so we don't keep showing Track A's HD cover on Track B.
@@ -540,6 +612,7 @@ final class MusicStore: ObservableObject {
             hdArtworkResolvedKey = nil
             artworkSourceMaxDimension = rawStreamArtworkMaxDimension
             if hadHDOverride && rawStreamArtworkMaxDimension == 0 {
+                latestCompressedArtworkData = nil
                 fullArtwork = nil
                 miniArtwork = nil
                 albumAccentColor = nil
@@ -555,10 +628,9 @@ final class MusicStore: ObservableObject {
     }
 
     private func syncHDArtworkFallback() {
-        let anySurfaceVisible = !visibleSourceIDs.isEmpty || !fullscreenLyricsSourceIDs.isEmpty || shouldShowCollapsedIndicator
         guard settings.musicModuleEnabled,
               settings.musicHDArtworkEnabled,
-              anySurfaceVisible,
+              isFullMusicSurfaceVisible,
               let track = currentTrack else {
             hdArtworkFetchTask?.cancel()
             hdArtworkFetchTask = nil
@@ -624,6 +696,7 @@ final class MusicStore: ObservableObject {
         hdArtworkFetchTask?.cancel()
         hdArtworkFetchTask = nil
         hdArtworkResolvedKey = nil
+        latestCompressedArtworkData = nil
         lastTrackIdentityKey = nil
         rawStreamArtworkMaxDimension = 0
         artworkSourceMaxDimension = 0
@@ -836,6 +909,7 @@ final class MusicStore: ObservableObject {
             playbackClock.elapsedTime = track.interpolatedElapsedTime()
             updateActiveLyricLineIndex()
         }
+        syncEngineLifecycle()
         syncUITickTimer()
     }
 

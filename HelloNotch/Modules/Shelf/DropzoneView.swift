@@ -91,22 +91,17 @@ struct DropzoneView: View {
 
                 if localReceiveStore.isSessionActive {
                     TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(activeGreen)
-                                .frame(width: 6, height: 6)
-                            Text(receiveStatusText(at: context.date))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(activeGreen)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(activeGreen.opacity(0.12))
-                        )
+                        Text(receiveStatusText(at: context.date))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(activeGreen)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule()
+                                    .fill(activeGreen.opacity(0.12))
+                            )
                     }
 
                     Button {
@@ -259,11 +254,6 @@ struct DropzoneView: View {
                     .font(.system(size: 10.5, weight: .semibold))
                 Text("Receive")
                     .font(.system(size: 11, weight: .medium))
-                if isLive {
-                    Circle()
-                        .fill(activeGreen)
-                        .frame(width: 5.5, height: 5.5)
-                }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)

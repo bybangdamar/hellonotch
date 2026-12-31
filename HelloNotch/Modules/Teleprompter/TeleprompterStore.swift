@@ -28,6 +28,7 @@ final class TeleprompterStore: ObservableObject {
     let manager = TeleprompterManager()
 
     private var editorReturnMode: TeleprompterViewMode = .library
+    private var activeSurfaceIDs: Set<ObjectIdentifier> = []
     private let settings: AppSettings
     private var scrollTimer: Timer?
     private var lastTickDate: Date?
@@ -116,13 +117,39 @@ final class TeleprompterStore: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 if self.settings.enableTeleprompter {
-                    self.manager.reloadIfNeeded()
+                    if !self.activeSurfaceIDs.isEmpty {
+                        self.manager.reloadIfNeeded()
+                    }
                 } else {
                     self.stopAll()
-                    self.manager.unloadFromMemory()
+                    self.clearLoadedState()
                 }
             }
             .store(in: &cancellables)
+    }
+
+    func setSurfaceActive(_ active: Bool, id: ObjectIdentifier) {
+        if active {
+            activeSurfaceIDs.insert(id)
+            if settings.enableTeleprompter {
+                manager.reloadIfNeeded()
+            }
+        } else {
+            activeSurfaceIDs.remove(id)
+            if activeSurfaceIDs.isEmpty && !isPlaying && !isEditing {
+                clearLoadedState()
+            }
+        }
+    }
+
+    private func clearLoadedState() {
+        scriptText = ""
+        draftTitle = ""
+        draftContent = ""
+        editingScript = nil
+        activeScriptID = nil
+        viewMode = .library
+        manager.unloadFromMemory()
     }
 
     deinit {

@@ -17,6 +17,62 @@ nonisolated enum MusicArtworkProcessor {
     static let fullMaxPixelSize = 640
     static let miniMaxPixelSize = 64
 
+    static func decodeMiniOnly(from data: Data) -> (miniImage: NSImage, dominantAccent: Color?, backdropColors: [Color], originalMaxDimension: Int)? {
+        guard !data.isEmpty, data.count <= maxRawArtworkBytes else { return nil }
+
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+
+        var originalMaxDimension = 0
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+            let w = props[kCGImagePropertyPixelWidth] as? Int ?? 0
+            let h = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+            originalMaxDimension = max(w, h)
+        }
+
+        guard let miniCG = makeThumbnail(from: source, maxPixelSize: miniMaxPixelSize) else {
+            return nil
+        }
+
+        if originalMaxDimension == 0 {
+            originalMaxDimension = max(miniCG.width, miniCG.height)
+        }
+
+        let miniImage = NSImage(
+            cgImage: miniCG,
+            size: NSSize(width: miniCG.width, height: miniCG.height)
+        )
+        let palette = extractPalette(from: miniCG)
+
+        return (
+            miniImage: miniImage,
+            dominantAccent: palette.dominantAccent,
+            backdropColors: palette.backdropColors,
+            originalMaxDimension: originalMaxDimension
+        )
+    }
+
+    static func decodeFullImage(from data: Data) -> NSImage? {
+        guard !data.isEmpty, data.count <= maxRawArtworkBytes else { return nil }
+
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary),
+              let fullCG = makeThumbnail(from: source, maxPixelSize: fullMaxPixelSize) else {
+            return nil
+        }
+
+        return NSImage(
+            cgImage: fullCG,
+            size: NSSize(width: fullCG.width, height: fullCG.height)
+        )
+    }
+
     static func decode(from data: Data) -> ProcessedArtwork? {
         guard !data.isEmpty, data.count <= maxRawArtworkBytes else { return nil }
 

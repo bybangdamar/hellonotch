@@ -138,6 +138,9 @@ struct GeneralPreferencesView: View {
 
                 Toggle("Show Border", isOn: $settings.showNotchBorder)
                     .pointerOnHover()
+
+                Toggle("Show Shadow", isOn: $settings.showNotchShadow)
+                    .pointerOnHover()
             }
 
             Section("Glow Effects") {

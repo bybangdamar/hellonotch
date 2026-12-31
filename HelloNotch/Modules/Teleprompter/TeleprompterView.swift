@@ -6,6 +6,7 @@ struct TeleprompterView: View {
     let onPopOut: () -> Void
 
     @State private var hoveredScriptID: UUID?
+    @State private var surfaceToken = NSObject()
 
     var body: some View {
         VStack(spacing: 8) {
@@ -24,6 +25,12 @@ struct TeleprompterView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            store.setSurfaceActive(true, id: ObjectIdentifier(surfaceToken))
+        }
+        .onDisappear {
+            store.setSurfaceActive(false, id: ObjectIdentifier(surfaceToken))
+        }
     }
 
     // MARK: - 1. Script Library / Picker

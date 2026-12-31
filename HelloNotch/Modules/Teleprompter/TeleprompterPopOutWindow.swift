@@ -7,6 +7,7 @@ final class TeleprompterPopOutWindowController: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private let store: TeleprompterStore
     private let settings: AppSettings
+    private let surfaceToken = NSObject()
 
     var isOpen: Bool {
         window != nil
@@ -63,6 +64,7 @@ final class TeleprompterPopOutWindowController: NSObject, NSWindowDelegate {
         centerOnActiveScreen(win)
 
         self.window = win
+        store.setSurfaceActive(true, id: ObjectIdentifier(surfaceToken))
         installKeyMonitor()
         NSApp.activate(ignoringOtherApps: true)
         win.makeKeyAndOrderFront(nil)
@@ -87,6 +89,7 @@ final class TeleprompterPopOutWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         removeKeyMonitor()
+        store.setSurfaceActive(false, id: ObjectIdentifier(surfaceToken))
         window?.contentView = nil
         window?.delegate = nil
         window = nil

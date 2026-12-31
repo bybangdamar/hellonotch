@@ -9,7 +9,8 @@ struct NotchShellView: View {
     @ObservedObject var localReceiveStore: LocalReceiveStore
     let clipboardStore: ClipboardStore
     @ObservedObject var timersStore: TimersStore
-    let mirrorCameraManager: MirrorCameraManager
+    let mirrorCameraProvider: () -> MirrorCameraManager
+    let mirrorCameraIfLoaded: () -> MirrorCameraManager?
     @ObservedObject var hydrationStore: HydrationStore
     @ObservedObject var teleprompterStore: TeleprompterStore
     @ObservedObject var prayerTimesStore: PrayerTimesStore
@@ -82,11 +83,20 @@ struct NotchShellView: View {
     }
 
     private struct CollapsedStatusInfo {
+        enum LiveCountdownKind: Equatable {
+            case none
+            case pomodoro
+            case countdown
+            case stopwatch
+            case eyeRest
+        }
+
         let icon: String
         let iconColor: Color
         let label: String
         let value: String
         let valueColor: Color
+        var liveKind: LiveCountdownKind = .none
 
         private static let measurementFont: NSFont = {
             let base = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
@@ -100,19 +110,30 @@ struct NotchShellView: View {
             return NSFont(descriptor: monospaced, size: 10.5) ?? base
         }()
 
-        static func measureWidth(_ text: String) -> CGFloat {
+        @MainActor private static var widthCache: [String: CGFloat] = [:]
+
+        @MainActor static func measureWidth(_ text: String) -> CGFloat {
+            let key = String(text.map { ($0.isASCII && $0.isNumber) ? "0" : $0 })
+            if let cached = widthCache[key] {
+                return cached
+            }
             let attrs: [NSAttributedString.Key: Any] = [.font: measurementFont]
-            return ceil((text as NSString).size(withAttributes: attrs).width)
+            let measured = ceil((text as NSString).size(withAttributes: attrs).width)
+            if widthCache.count > 64 {
+                widthCache.removeAll(keepingCapacity: true)
+            }
+            widthCache[key] = measured
+            return measured
         }
 
-        func dynamicWingWidth(showShelf: Bool) -> CGFloat {
+        @MainActor func dynamicWingWidth(showShelf: Bool) -> CGFloat {
             let shelfExtra: CGFloat = showShelf ? 18 : 0
             let leftNeeded = shelfExtra + 16 + 14
             let rightNeeded = Self.measureWidth(value) + 20
             return max(leftNeeded, rightNeeded, 32)
         }
 
-        func dynamicPillWidth(showShelf: Bool) -> CGFloat {
+        @MainActor func dynamicPillWidth(showShelf: Bool) -> CGFloat {
             let shelfExtra: CGFloat = showShelf ? 16 : 0
             let leftNeeded = shelfExtra + 14
             let rightNeeded = Self.measureWidth(value)
@@ -150,8 +171,9 @@ struct NotchShellView: View {
                 icon: "eye.fill",
                 iconColor: collapsedIconColor(settings.eyeRestGlowColor),
                 label: "Eye Rest",
-                value: timersStore.formattedEyeRestCountdown,
-                valueColor: primaryText
+                value: timersStore.formattedEyeRestCountdown(),
+                valueColor: primaryText,
+                liveKind: .eyeRest
             )
         }
         if settings.enableTimers && settings.timersShowCollapsedCountdown {
@@ -311,7 +333,8 @@ struct NotchShellView: View {
                 iconColor: timersStore.isBreakMode ? readableAccent(for: .orange, darkSurface: isDark) : collapsedIconColor(settings.timersPomodoroGlowColor),
                 label: timersStore.isBreakMode ? "Break" : "Pomodoro",
                 value: timersStore.formattedRemaining,
-                valueColor: primaryText
+                valueColor: primaryText,
+                liveKind: .pomodoro
             )
         }
         if timersStore.isCountdownRunning {
@@ -320,7 +343,8 @@ struct NotchShellView: View {
                 iconColor: collapsedIconColor(settings.timersCountdownGlowColor),
                 label: "Timer",
                 value: timersStore.formattedCountdownRemaining,
-                valueColor: primaryText
+                valueColor: primaryText,
+                liveKind: .countdown
             )
         }
         if timersStore.isStopwatchRunning {
@@ -328,8 +352,9 @@ struct NotchShellView: View {
                 icon: "stopwatch.fill",
                 iconColor: collapsedIconColor(settings.timersStopwatchGlowColor),
                 label: "Stopwatch",
-                value: TimersStore.formatMMSS(timersStore.stopwatchElapsed),
-                valueColor: primaryText
+                value: timersStore.formattedStopwatchMMSS(),
+                valueColor: primaryText,
+                liveKind: .stopwatch
             )
         }
         return nil
@@ -624,13 +649,16 @@ struct NotchShellView: View {
                             .frame(height: compactBarHeight)
 
                         if state.isExpanded {
+                            let headerGap: CGFloat = state.metrics.hasPhysicalNotch ? 8 : 6
+                            let bodyTargetHeight = max(120, expandedSize.height - compactBarHeight - headerGap - 12)
                             expandedModuleBody
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: bodyTargetHeight, alignment: .top)
                                 .transition(.opacity)
                         }
                     }
                     .padding(.horizontal, 14)
-                    .padding(.bottom, state.isExpanded ? 12 : 0)
+                    .padding(.bottom, 12)
                     .frame(width: state.isExpanded ? expandedSize.width : peekSize.width, alignment: .top)
                     .transition(
                         .asymmetric(
@@ -693,9 +721,9 @@ struct NotchShellView: View {
             }
             .shadow(
                 color: glowShadowColor,
-                radius: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 18 : 8) : (state.isExpanded ? 14 : 8)) : 0,
+                radius: (isAnyGlowActive && settings.showNotchShadowGlow) ? (isGlowPulsing ? 18 : 8) : (settings.showNotchShadow ? (state.isExpanded ? 14 : 8) : 0),
                 x: 0,
-                y: settings.showNotchShadowGlow ? (isAnyGlowActive ? (isGlowPulsing ? 4 : 1) : (state.isExpanded ? 6 : 3)) : 0
+                y: (isAnyGlowActive && settings.showNotchShadowGlow) ? (isGlowPulsing ? 4 : 1) : (settings.showNotchShadow ? (state.isExpanded ? 6 : 3) : 0)
             )
             .padding(.top, topPadding)
             .animation(
@@ -718,6 +746,8 @@ struct NotchShellView: View {
             .animation(.easeInOut(duration: 0.25), value: caffeineManager.isComplete)
             .animation(.easeInOut(duration: 0.25), value: localReceiveStore.isSessionActive)
             .animation(.easeInOut(duration: 0.25), value: musicStore.shouldShowCollapsedIndicator)
+            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isMusicCollapsedLyricsActive)
+            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: collapsedDisplaySize)
             .animation(.easeInOut(duration: 0.25), value: updaterController.shouldShowMiniNotchUpdate)
             .onDrop(of: [.fileURL], isTargeted: $isShellDropTargeted) { providers in
                 handleShellDrop(providers: providers)
@@ -777,6 +807,7 @@ struct NotchShellView: View {
             .onChange(of: settings.liquidGlassTintLevel) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.notchHeightLevel) { _, _ in triggerHeightPeekPreview() }
             .onChange(of: settings.showNotchBorder) { _, _ in triggerAppearancePreview() }
+            .onChange(of: settings.showNotchShadow) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.timersPomodoroGlowColor) { _, newValue in
                 triggerModuleGlowPreview(module: .timers, color: newValue.color, timerMode: .pomodoro)
             }
@@ -1205,7 +1236,7 @@ struct NotchShellView: View {
         // Strict privacy: never auto-start camera on tab open; only auto-stop when leaving Mirror or collapsing.
         let canStayOpen = state.isExpanded && state.activeModule == .mirror && settings.enableMirror
         if !canStayOpen {
-            mirrorCameraManager.setNotchMirrorActive(false)
+            mirrorCameraIfLoaded()?.setNotchMirrorActive(false)
         }
     }
 
@@ -1395,11 +1426,11 @@ struct NotchShellView: View {
     }
 
     private var glowShadowColor: Color {
-        guard settings.showNotchShadowGlow else { return .clear }
-        let intensity = isGlowPulsing ? 0.78 : 0.35
-        if isAnyGlowActive {
+        if isAnyGlowActive && settings.showNotchShadowGlow {
+            let intensity = isGlowPulsing ? 0.78 : 0.35
             return activeGlowBaseColor.opacity(intensity)
         }
+        guard settings.showNotchShadow else { return .clear }
         return .black.opacity(settings.isDarkSurface ? 0.35 : 0.18)
     }
 
@@ -1521,12 +1552,64 @@ struct NotchShellView: View {
         }
     }
 
+    private struct MiniNotchLyricTimelineSchedule: TimelineSchedule {
+        let lines: [LyricLine]
+        let track: NowPlayingTrack
+        let speedMultiplier: Double
+        let timeOffset: TimeInterval
+
+        func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+            Entries(
+                current: startDate,
+                lines: lines,
+                track: track,
+                speedMultiplier: speedMultiplier,
+                timeOffset: timeOffset
+            )
+        }
+
+        struct Entries: Sequence, IteratorProtocol {
+            var current: Date
+            let lines: [LyricLine]
+            let track: NowPlayingTrack
+            let speedMultiplier: Double
+            let timeOffset: TimeInterval
+            private var emittedFirst = false
+
+            mutating func next() -> Date? {
+                if !emittedFirst {
+                    emittedFirst = true
+                    return current
+                }
+                let elapsed = track.interpolatedElapsedTime(at: current)
+                let effectiveTime = Swift.max(0, (elapsed * speedMultiplier) + timeOffset)
+                let activeIdx = LRCParser.activeLineIndex(in: lines, at: effectiveTime)
+                let nextIdx = (activeIdx ?? -1) + 1
+                guard nextIdx < lines.count else {
+                    current = current.addingTimeInterval(3600)
+                    return current
+                }
+                let effectiveRate = Swift.max(0.05, (track.playbackRate > 0 ? track.playbackRate : 1.0) * speedMultiplier)
+                let delta = Swift.max(0.08, ((lines[nextIdx].time - effectiveTime) / effectiveRate) + 0.02)
+                current = current.addingTimeInterval(delta)
+                return current
+            }
+        }
+    }
+
     @ViewBuilder
     private func collapsedMusicLyricsStrip(isDark: Bool, primaryText: Color) -> some View {
         if case .synced(let lines) = musicStore.lyricsState, !lines.isEmpty {
             let activelyTicking = (musicStore.currentTrack?.isPlaying == true) && !musicStore.isDisplayInactive && !state.isHiddenForFullscreen
-            if activelyTicking {
-                TimelineView(.periodic(from: .now, by: 0.4)) { context in
+            if activelyTicking, let track = musicStore.currentTrack {
+                TimelineView(
+                    MiniNotchLyricTimelineSchedule(
+                        lines: lines,
+                        track: track,
+                        speedMultiplier: musicStore.lyricSpeedMultiplier,
+                        timeOffset: musicStore.lyricTimeOffset
+                    )
+                ) { context in
                     collapsedMusicLyricsPairView(lines: lines, at: context.date, isDark: isDark, primaryText: primaryText)
                 }
             } else {
@@ -1585,7 +1668,40 @@ struct NotchShellView: View {
 
     @ViewBuilder
     private func collapsedStatusTrailingText(status: CollapsedStatusInfo, primaryText: Color) -> some View {
-        if status.icon == "cup.and.saucer.fill" && caffeineManager.isActive {
+        let displayActive = !musicStore.isDisplayInactive && !state.isHiddenForFullscreen
+        if status.liveKind != .none {
+            if displayActive {
+                TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                    let liveText: String = {
+                        switch status.liveKind {
+                        case .pomodoro:
+                            return timersStore.formattedPomodoroRemaining(at: context.date)
+                        case .countdown:
+                            return timersStore.formattedCountdownMMSS(at: context.date)
+                        case .stopwatch:
+                            return timersStore.formattedStopwatchMMSS(at: context.date)
+                        case .eyeRest:
+                            return timersStore.formattedEyeRestCountdown(at: context.date)
+                        case .none:
+                            return status.value
+                        }
+                    }()
+                    Text(liveText)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(status.valueColor)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            } else {
+                Text(status.value)
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(status.valueColor)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        } else if status.icon == "cup.and.saucer.fill" && caffeineManager.isActive && displayActive {
             TimelineView(.periodic(from: .now, by: 1.0)) { context in
                 Text(caffeineManager.formattedCountdown(at: context.date))
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
@@ -1597,7 +1713,8 @@ struct NotchShellView: View {
         } else if status.icon == "qrcode"
                     && localReceiveStore.isSessionActive
                     && localReceiveStore.activeUploadCount == 0
-                    && localReceiveStore.inactivityDeadline != nil {
+                    && localReceiveStore.inactivityDeadline != nil
+                    && displayActive {
             TimelineView(.periodic(from: .now, by: 1.0)) { context in
                 Text(formattedReceiveTimeLeft(at: context.date))
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
@@ -1632,36 +1749,47 @@ struct NotchShellView: View {
         }
     }
 
+    @ViewBuilder
     private func collapsedMusicArtwork(palette: NotchAccentPalette) -> some View {
         let ambientColor = (settings.musicUseAlbumAccent ? musicStore.albumAccentColor : nil) ?? palette.ambient
-        let activelySpinning = (musicStore.currentTrack?.isPlaying == true) && !musicStore.isDisplayInactive && !state.isHiddenForFullscreen
-        return MusicVinylDiscView(
-            artwork: musicStore.miniArtwork ?? musicStore.fullArtwork,
-            isPlaying: activelySpinning,
-            size: 18,
-            accentColor: palette.accent,
-            ambientColor: ambientColor,
-            isDarkSurface: settings.isDarkSurface,
-            showShadow: false
-        )
+        if let artwork = musicStore.miniArtwork ?? musicStore.fullArtwork {
+            Image(nsImage: artwork)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 18, height: 18)
+                .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .strokeBorder(Color.white.opacity(settings.isDarkSurface ? 0.16 : 0.24), lineWidth: 0.5)
+                )
+        } else {
+            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                .fill(ambientColor.opacity(0.24))
+                .frame(width: 18, height: 18)
+                .overlay(
+                    Image(systemName: "music.note")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                )
+        }
     }
 
     private func statusDotColor(for module: NotchModule) -> Color? {
-        if module == .shelf && localReceiveStore.isSessionActive {
-            return Color.green
-        }
-        if module == .shelf && settings.shelfShowFileCountBadge && !shelfStore.items.isEmpty {
+        if module == .shelf && (localReceiveStore.isSessionActive || (settings.shelfShowFileCountBadge && !shelfStore.items.isEmpty)) {
             return settings.accentColor.color
         }
-        if module == .timers && (timersStore.isAnyTimerRunning || timersStore.isBreakPromptDue || timersStore.isEyeRestDue) {
+        if module == .timers && (timersStore.isAnyTimerRunning || timersStore.isBreakPromptDue || timersStore.isEyeRestDue || timersStore.isCountdownComplete) {
             if timersStore.isEyeRestDue { return settings.eyeRestGlowColor.color }
-            return timersStore.isBreakPromptDue ? Color.orange : settings.accentColor.color
+            if timersStore.isBreakPromptDue || timersStore.isRunning { return settings.timersPomodoroGlowColor.color }
+            if timersStore.isCountdownComplete || timersStore.isCountdownRunning { return settings.timersCountdownGlowColor.color }
+            if timersStore.isStopwatchRunning { return settings.timersStopwatchGlowColor.color }
+            return settings.timersPomodoroGlowColor.color
         }
         if module == .hydration && hydrationStore.isDue() {
             return settings.hydrationGlowColor.color
         }
         if module == .teleprompter && teleprompterStore.isPlaying {
-            return Color.orange
+            return settings.accentColor.color
         }
         if module == .prayerTimes && prayerTimesStore.isReminderGlowActive {
             return settings.prayerGlowColor.color
@@ -1675,8 +1803,8 @@ struct NotchShellView: View {
             }
             return settings.batteryFullGlowColor.color
         }
-        if module == .caffeine && caffeineManager.isActive {
-            return Color.orange
+        if module == .caffeine && (caffeineManager.isActive || caffeineManager.isComplete) {
+            return settings.caffeineGlowColor.color
         }
         if module == .music && musicStore.currentTrack?.isPlaying == true {
             return settings.musicGlowColor.color
@@ -1717,7 +1845,7 @@ struct NotchShellView: View {
                 localReceiveStore: localReceiveStore,
                 clipboardStore: clipboardStore,
                 timersStore: timersStore,
-                mirrorCameraManager: mirrorCameraManager,
+                mirrorCameraProvider: mirrorCameraProvider,
                 hydrationStore: hydrationStore,
                 teleprompterStore: teleprompterStore,
                 prayerTimesStore: prayerTimesStore,
@@ -1795,7 +1923,7 @@ struct NotchShellView: View {
                                     if updaterController.hasAvailableUpdate {
                                         Circle()
                                             .fill(readableAccent(for: settings.accentColor.color, darkSurface: settings.isDarkSurface))
-                                            .frame(width: 6, height: 6)
+                                            .frame(width: 5, height: 5)
                                             .offset(x: -2, y: 2)
                                     }
                                 }
@@ -1827,7 +1955,7 @@ struct NotchShellView: View {
                                 if updaterController.hasAvailableUpdate {
                                     Circle()
                                         .fill(readableAccent(for: settings.accentColor.color, darkSurface: settings.isDarkSurface))
-                                        .frame(width: 6, height: 6)
+                                        .frame(width: 5, height: 5)
                                         .offset(x: -2, y: 2)
                                 }
                             }
@@ -1858,18 +1986,18 @@ struct NotchShellView: View {
                 state.expand(module: module)
             }
         } label: {
-            HStack(spacing: compact ? 3 : 4) {
-                Image(systemName: module.systemImage)
-                    .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
-
-                if let dotColor = statusDotColor(for: module) {
-                    Circle()
-                        .fill(readableAccent(for: dotColor, darkSurface: isDarkSurface))
-                        .frame(width: 4.5, height: 4.5)
+            Image(systemName: module.systemImage)
+                .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
+                .padding(.horizontal, compact ? 7 : 10)
+                .padding(.vertical, compact ? 4 : 5)
+                .overlay(alignment: .topTrailing) {
+                    if let dotColor = statusDotColor(for: module) {
+                        Circle()
+                            .fill(readableAccent(for: dotColor, darkSurface: isDarkSurface))
+                            .frame(width: 5, height: 5)
+                            .offset(x: -2, y: 2)
+                    }
                 }
-            }
-            .padding(.horizontal, compact ? 7 : 10)
-            .padding(.vertical, compact ? 4 : 5)
         }
         .buttonStyle(HoverCapsuleButtonStyle(
             normalBackground: isHighlighted ? highlightColor.opacity(0.28) : (isActive ? Color.primary.opacity(0.14) : Color.clear),
@@ -1916,7 +2044,7 @@ private struct ExpandedModuleContentView: View {
     let localReceiveStore: LocalReceiveStore
     let clipboardStore: ClipboardStore
     let timersStore: TimersStore
-    let mirrorCameraManager: MirrorCameraManager
+    let mirrorCameraProvider: () -> MirrorCameraManager
     let hydrationStore: HydrationStore
     let teleprompterStore: TeleprompterStore
     let prayerTimesStore: PrayerTimesStore
@@ -1936,64 +2064,68 @@ private struct ExpandedModuleContentView: View {
                     .foregroundStyle(.white.opacity(0.65))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                switch activeModule {
-                case .shelf:
-                    DropzoneView(
-                        shelfStore: shelfStore,
-                        localReceiveStore: localReceiveStore,
-                        settings: settings,
-                        notchState: state
-                    )
-                case .clipboard:
-                    ClipboardView(
-                        store: clipboardStore,
-                        settings: settings
-                    )
-                case .timers:
-                    TimersView(
-                        store: timersStore,
-                        settings: settings
-                    )
-                case .mirror:
-                    MirrorView(
-                        cameraManager: mirrorCameraManager,
-                        settings: settings,
-                        onPopOut: onOpenMirrorPopOut,
-                        onClosePopOut: onCloseMirrorPopOut
-                    )
-                case .hydration:
-                    HydrationView(
-                        store: hydrationStore,
-                        settings: settings
-                    )
-                case .teleprompter:
-                    TeleprompterView(
-                        store: teleprompterStore,
-                        settings: settings,
-                        onPopOut: onOpenTeleprompterPopOut
-                    )
-                case .prayerTimes:
-                    PrayerTimesView(
-                        store: prayerTimesStore,
-                        settings: settings
-                    )
-                case .battery:
-                    BatteryView(
-                        manager: batteryManager,
-                        settings: settings
-                    )
-                case .caffeine:
-                    CaffeineView(
-                        manager: caffeineManager,
-                        settings: settings
-                    )
-                case .music:
-                    MusicView(
-                        store: musicStore,
-                        settings: settings,
-                        onOpenFullscreenLyrics: onOpenFullscreenLyrics
-                    )
+                Group {
+                    switch activeModule {
+                    case .shelf:
+                        DropzoneView(
+                            shelfStore: shelfStore,
+                            localReceiveStore: localReceiveStore,
+                            settings: settings,
+                            notchState: state
+                        )
+                    case .clipboard:
+                        ClipboardView(
+                            store: clipboardStore,
+                            settings: settings
+                        )
+                    case .timers:
+                        TimersView(
+                            store: timersStore,
+                            settings: settings
+                        )
+                    case .mirror:
+                        MirrorView(
+                            cameraManager: mirrorCameraProvider(),
+                            settings: settings,
+                            onPopOut: onOpenMirrorPopOut,
+                            onClosePopOut: onCloseMirrorPopOut
+                        )
+                    case .hydration:
+                        HydrationView(
+                            store: hydrationStore,
+                            settings: settings
+                        )
+                    case .teleprompter:
+                        TeleprompterView(
+                            store: teleprompterStore,
+                            settings: settings,
+                            onPopOut: onOpenTeleprompterPopOut
+                        )
+                    case .prayerTimes:
+                        PrayerTimesView(
+                            store: prayerTimesStore,
+                            settings: settings
+                        )
+                    case .battery:
+                        BatteryView(
+                            manager: batteryManager,
+                            settings: settings
+                        )
+                    case .caffeine:
+                        CaffeineView(
+                            manager: caffeineManager,
+                            settings: settings
+                        )
+                    case .music:
+                        MusicView(
+                            store: musicStore,
+                            settings: settings,
+                            onOpenFullscreenLyrics: onOpenFullscreenLyrics
+                        )
+                    }
                 }
+                .id(activeModule)
+                .transition(.opacity)
             }
         }
     }

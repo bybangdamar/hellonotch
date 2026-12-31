@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CoreGraphics
+import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -17,7 +18,7 @@ final class ClipboardStore: ObservableObject {
     private let imageCache = NSCache<NSString, NSImage>()
     private var jsonDetectionCache: [UUID: Bool] = [:]
     private var pollTimer: Timer?
-    private var autoCleanTimer: Timer?
+    private var autoCleanWorkItem: DispatchWorkItem?
     private var lastChangeCount: Int
     private var copiedFeedbackTask: Task<Void, Never>?
     private var ocrFeedbackTask: Task<Void, Never>?
@@ -28,6 +29,7 @@ final class ClipboardStore: ObservableObject {
 
     private let maxJSONInspectionBytes = 512_000
     private let maxStoredTextUTF8Bytes = 256_000
+    private let inlineTextMaxUTF8Bytes = 2_048
     private let maxRawImagePasteboardBytes = 48 * 1024 * 1024
 
     private let privacyIgnoredTypes: Set<String> = [
@@ -49,6 +51,10 @@ final class ClipboardStore: ObservableObject {
         appSupportDirectory.appendingPathComponent("ClipboardImages", isDirectory: true)
     }
 
+    private var textsDirectory: URL {
+        appSupportDirectory.appendingPathComponent("ClipboardTexts", isDirectory: true)
+    }
+
     init(settings: AppSettings = .shared) {
         self.settings = settings
         self.lastChangeCount = NSPasteboard.general.changeCount
@@ -68,19 +74,19 @@ final class ClipboardStore: ObservableObject {
         }
         setupSleepAndLockObservers()
         updateMonitoringState()
-        updateAutoCleanSchedule()
+        scheduleNextAutoClean()
 
         settingsCancellable = settings.objectWillChange
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 self?.updateMonitoringState()
-                self?.updateAutoCleanSchedule()
+                self?.scheduleNextAutoClean()
             }
     }
 
     deinit {
         pollTimer?.invalidate()
-        autoCleanTimer?.invalidate()
+        autoCleanWorkItem?.cancel()
         copiedFeedbackTask?.cancel()
         ocrFeedbackTask?.cancel()
         let wsCenter = NSWorkspace.shared.notificationCenter
@@ -96,8 +102,39 @@ final class ClipboardStore: ObservableObject {
     func stopMonitoring() {
         pollTimer?.invalidate()
         pollTimer = nil
-        autoCleanTimer?.invalidate()
-        autoCleanTimer = nil
+        autoCleanWorkItem?.cancel()
+        autoCleanWorkItem = nil
+    }
+
+    func checkNowIfNeeded() {
+        guard settings.enableClipboard, !isSystemSleepingOrLocked else { return }
+        checkPasteboard()
+    }
+
+    func fullText(for item: ClipboardItem) -> String {
+        if let textFileName = item.textFileName {
+            let url = textsDirectory.appendingPathComponent(textFileName)
+            if let data = try? Data(contentsOf: url),
+               let text = String(data: data, encoding: .utf8) {
+                return text
+            }
+        }
+        return item.textContent
+    }
+
+    private static func makePreviewText(from raw: String, maxChars: Int = 320) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > maxChars else { return trimmed }
+        return String(trimmed.prefix(maxChars)) + "…"
+    }
+
+    private static func sha256Hex(_ text: String) -> String {
+        var hasher = SHA256()
+        var mutable = text
+        mutable.withUTF8 { utf8 in
+            hasher.update(bufferPointer: UnsafeRawBufferPointer(utf8))
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     func filteredItems(filter: ClipboardFilter) -> [ClipboardItem] {
@@ -113,10 +150,11 @@ final class ClipboardStore: ObservableObject {
 
         switch item.category {
         case .text:
-            let output = formattedJSONString(for: item) ?? item.textContent
+            let raw = fullText(for: item)
+            let output = formattedJSONString(for: item, rawText: raw) ?? raw
             pasteboard.setString(output, forType: .string)
         case .link:
-            pasteboard.setString(item.textContent, forType: .string)
+            pasteboard.setString(fullText(for: item), forType: .string)
         case .doc:
             let urls = item.filePaths.map { URL(fileURLWithPath: $0) as NSURL }
             pasteboard.writeObjects(urls)
@@ -188,16 +226,10 @@ final class ClipboardStore: ObservableObject {
             self.lastChangeCount = pasteboard.changeCount
 
             if self.settings.clipboardOCRSaveToHistory {
-                let lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let isLink = lowered.hasPrefix("https://") || lowered.hasPrefix("http://")
-                let newEntry = ClipboardItem(
-                    category: isLink ? .link : .text,
-                    textContent: text,
-                    createdAt: Date()
-                )
-                self.items.insert(newEntry, at: 0)
-                self.prune(to: self.settings.clipboardMaxLimit)
-                self.saveHistory()
+                let bounded = self.boundTextLength(text)
+                let trimmed = bounded.trimmingCharacters(in: .whitespacesAndNewlines)
+                let isLink = self.isValidWebURL(trimmed)
+                self.insertOrPromoteText(bounded, trimmed: trimmed, category: isLink ? .link : .text)
             }
 
             self.showOCRFeedback(itemID: item.id, message: feedback)
@@ -222,6 +254,7 @@ final class ClipboardStore: ObservableObject {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].isPinned.toggle()
         saveHistory()
+        scheduleNextAutoClean()
     }
 
     func isValidJSON(_ item: ClipboardItem) -> Bool {
@@ -229,7 +262,7 @@ final class ClipboardStore: ObservableObject {
         if let cached = jsonDetectionCache[item.id] {
             return cached
         }
-        let trimmed = item.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = fullText(for: item).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               let first = trimmed.first,
               (first == "{" || first == "["),
@@ -243,9 +276,9 @@ final class ClipboardStore: ObservableObject {
         return true
     }
 
-    private func formattedJSONString(for item: ClipboardItem) -> String? {
+    private func formattedJSONString(for item: ClipboardItem, rawText: String) -> String? {
         guard isValidJSON(item) else { return nil }
-        let trimmed = item.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let data = trimmed.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data, options: []),
               let prettyData = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
@@ -256,29 +289,33 @@ final class ClipboardStore: ObservableObject {
     }
 
     func performQuitCleanup() {
-        autoCleanTimer?.invalidate()
-        autoCleanTimer = nil
+        autoCleanWorkItem?.cancel()
+        autoCleanWorkItem = nil
         if settings.clipboardAutoCleanPolicy == .onQuit {
             clearUnpinnedExpiredItems()
         }
     }
 
-    private func updateAutoCleanSchedule() {
-        if let maxAge = settings.clipboardAutoCleanPolicy.maxAgeSeconds {
-            purgeExpiredItems(maxAge: maxAge)
-            guard autoCleanTimer == nil else { return }
-            let timer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self, let age = self.settings.clipboardAutoCleanPolicy.maxAgeSeconds else { return }
-                    self.purgeExpiredItems(maxAge: age)
-                }
-            }
-            timer.tolerance = 15.0
-            autoCleanTimer = timer
-        } else {
-            autoCleanTimer?.invalidate()
-            autoCleanTimer = nil
+    private func scheduleNextAutoClean() {
+        autoCleanWorkItem?.cancel()
+        autoCleanWorkItem = nil
+        guard settings.enableClipboard,
+              !isSystemSleepingOrLocked,
+              let maxAge = settings.clipboardAutoCleanPolicy.maxAgeSeconds else {
+            return
         }
+        purgeExpiredItems(maxAge: maxAge)
+        guard let oldest = items.lazy.filter({ !$0.isPinned }).map(\.createdAt).min() else {
+            return
+        }
+        let delay = max(1.0, oldest.addingTimeInterval(maxAge).timeIntervalSinceNow)
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.scheduleNextAutoClean()
+            }
+        }
+        autoCleanWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func purgeExpiredItems(maxAge: TimeInterval) {
@@ -289,6 +326,7 @@ final class ClipboardStore: ObservableObject {
         for item in toRemove {
             jsonDetectionCache.removeValue(forKey: item.id)
             deleteImageFile(named: item.imageFileName)
+            deleteTextFile(named: item.textFileName)
         }
         items.removeAll { removeIDs.contains($0.id) }
         saveHistory()
@@ -303,7 +341,9 @@ final class ClipboardStore: ObservableObject {
         let removed = items.remove(at: index)
         jsonDetectionCache.removeValue(forKey: removed.id)
         deleteImageFile(named: removed.imageFileName)
+        deleteTextFile(named: removed.textFileName)
         saveHistory()
+        scheduleNextAutoClean()
     }
 
     func clearHistory() {
@@ -311,12 +351,14 @@ final class ClipboardStore: ObservableObject {
         for item in toRemove {
             jsonDetectionCache.removeValue(forKey: item.id)
             deleteImageFile(named: item.imageFileName)
+            deleteTextFile(named: item.textFileName)
             if let fileName = item.imageFileName {
                 imageCache.removeObject(forKey: fileName as NSString)
             }
         }
         items.removeAll { !$0.isPinned }
         saveHistory()
+        scheduleNextAutoClean()
     }
 
     /// Strict FIFO auto-prune: removes oldest items from the end regardless of type
@@ -329,6 +371,7 @@ final class ClipboardStore: ObservableObject {
         for item in overflow {
             jsonDetectionCache.removeValue(forKey: item.id)
             deleteImageFile(named: item.imageFileName)
+            deleteTextFile(named: item.textFileName)
         }
         items = Array(items.prefix(clampedLimit))
         saveHistory()
@@ -423,11 +466,14 @@ final class ClipboardStore: ObservableObject {
         isSystemSleepingOrLocked = true
         pollTimer?.invalidate()
         pollTimer = nil
+        autoCleanWorkItem?.cancel()
+        autoCleanWorkItem = nil
     }
 
     private func handleSystemWakeOrUnlock() {
         isSystemSleepingOrLocked = false
         updateMonitoringState()
+        scheduleNextAutoClean()
     }
 
     private func updateMonitoringState() {
@@ -438,12 +484,12 @@ final class ClipboardStore: ObservableObject {
             if !isSystemSleepingOrLocked {
                 if pollTimer == nil {
                     lastChangeCount = NSPasteboard.general.changeCount
-                    let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+                    let timer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
                         MainActor.assumeIsolated {
                             self?.checkPasteboard()
                         }
                     }
-                    timer.tolerance = 0.5
+                    timer.tolerance = 0.8
                     pollTimer = timer
                 }
             } else {
@@ -453,6 +499,8 @@ final class ClipboardStore: ObservableObject {
         } else {
             pollTimer?.invalidate()
             pollTimer = nil
+            autoCleanWorkItem?.cancel()
+            autoCleanWorkItem = nil
             if !items.isEmpty {
                 items = []
             }
@@ -497,18 +545,20 @@ final class ClipboardStore: ObservableObject {
 
         // 3. Text / Link
         if let rawText = pasteboard.string(forType: .string) {
-            let boundedText: String
-            if rawText.utf8.count > maxStoredTextUTF8Bytes {
-                boundedText = String(decoding: rawText.utf8.prefix(maxStoredTextUTF8Bytes), as: UTF8.self)
-            } else {
-                boundedText = rawText
-            }
+            let boundedText = boundTextLength(rawText)
             let trimmed = boundedText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
 
             let category: ClipboardItemCategory = isValidWebURL(trimmed) ? .link : .text
             insertOrPromoteText(boundedText, trimmed: trimmed, category: category)
         }
+    }
+
+    private func boundTextLength(_ rawText: String) -> String {
+        if rawText.utf8.count > maxStoredTextUTF8Bytes {
+            return String(decoding: rawText.utf8.prefix(maxStoredTextUTF8Bytes), as: UTF8.self)
+        }
+        return rawText
     }
 
     private func containsPrivacyRestrictedType(_ pasteboard: NSPasteboard) -> Bool {
@@ -549,26 +599,56 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func insertOrPromoteText(_ rawText: String, trimmed: String, category: ClipboardItemCategory) {
-        if let existingIndex = items.firstIndex(where: {
-            ($0.category == .text || $0.category == .link) &&
-            $0.textContent.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed
+        let hash = Self.sha256Hex(trimmed)
+        if let existingIndex = items.firstIndex(where: { existing in
+            guard existing.category == .text || existing.category == .link else { return false }
+            if let existingHash = existing.contentHash {
+                return existingHash == hash
+            }
+            return fullText(for: existing).trimmingCharacters(in: .whitespacesAndNewlines) == trimmed
         }) {
-            var existing = items.remove(at: existingIndex)
-            jsonDetectionCache.removeValue(forKey: existing.id)
-            existing = ClipboardItem(
-                id: existing.id,
-                category: category,
-                textContent: rawText,
-                createdAt: Date(),
-                isPinned: existing.isPinned
-            )
-            items.insert(existing, at: 0)
+            let previous = items.remove(at: existingIndex)
+            jsonDetectionCache.removeValue(forKey: previous.id)
+            deleteTextFile(named: previous.textFileName)
+            let stored = makeTextItem(id: previous.id, rawText: rawText, category: category, hash: hash, isPinned: previous.isPinned)
+            items.insert(stored, at: 0)
             saveHistory()
+            scheduleNextAutoClean()
             return
         }
 
-        let newItem = ClipboardItem(category: category, textContent: rawText)
+        let newItem = makeTextItem(id: UUID(), rawText: rawText, category: category, hash: hash, isPinned: false)
         insertAtTop(newItem)
+    }
+
+    private func makeTextItem(
+        id: UUID,
+        rawText: String,
+        category: ClipboardItemCategory,
+        hash: String,
+        isPinned: Bool
+    ) -> ClipboardItem {
+        if rawText.utf8.count > inlineTextMaxUTF8Bytes,
+           let savedFileName = saveTextPayload(rawText, id: id) {
+            return ClipboardItem(
+                id: id,
+                category: category,
+                textContent: Self.makePreviewText(from: rawText),
+                textFileName: savedFileName,
+                contentHash: hash,
+                createdAt: Date(),
+                isPinned: isPinned
+            )
+        }
+        return ClipboardItem(
+            id: id,
+            category: category,
+            textContent: rawText,
+            textFileName: nil,
+            contentHash: hash,
+            createdAt: Date(),
+            isPinned: isPinned
+        )
     }
 
     private let supportedDocumentExtensions: Set<String> = [
@@ -662,6 +742,7 @@ final class ClipboardStore: ObservableObject {
         if items.count == previousCount {
             saveHistory()
         }
+        scheduleNextAutoClean()
     }
 
     // MARK: - Persistence
@@ -692,8 +773,10 @@ final class ClipboardStore: ObservableObject {
         let dirAttrs: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
         try? fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
         try? fileManager.createDirectory(at: imagesDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
+        try? fileManager.createDirectory(at: textsDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
         try? fileManager.setAttributes(dirAttrs, ofItemAtPath: appSupportDirectory.path)
         try? fileManager.setAttributes(dirAttrs, ofItemAtPath: imagesDirectory.path)
+        try? fileManager.setAttributes(dirAttrs, ofItemAtPath: textsDirectory.path)
     }
 
     private func enforceExistingHistoryFilePermissions() {
@@ -705,27 +788,77 @@ final class ClipboardStore: ObservableObject {
 
     private func loadHistory() {
         enforceExistingHistoryFilePermissions()
+        var migratedAnyText = false
         if fileManager.fileExists(atPath: historyURL.path),
            let data = try? Data(contentsOf: historyURL),
            let decoded = try? JSONDecoder().decode([ClipboardItem].self, from: data) {
-            items = decoded
+            items = decoded.map { item in
+                guard (item.category == .text || item.category == .link),
+                      item.textFileName == nil,
+                      item.textContent.utf8.count > inlineTextMaxUTF8Bytes,
+                      let fileName = saveTextPayload(item.textContent, id: item.id) else {
+                    return item
+                }
+                migratedAnyText = true
+                let trimmed = item.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
+                return ClipboardItem(
+                    id: item.id,
+                    category: item.category,
+                    textContent: Self.makePreviewText(from: item.textContent),
+                    imageFileName: item.imageFileName,
+                    textFileName: fileName,
+                    contentHash: item.contentHash ?? Self.sha256Hex(trimmed),
+                    filePaths: item.filePaths,
+                    createdAt: item.createdAt,
+                    isPinned: item.isPinned
+                )
+            }
         }
-        cleanupOrphanImageFiles()
+        if migratedAnyText {
+            saveHistory()
+        }
+        scheduleDeferredOrphanCleanup()
     }
 
-    /// Removes any image files in `ClipboardImages/` no longer referenced by `items`.
-    private func cleanupOrphanImageFiles() {
-        let referenced = Set(items.compactMap(\.imageFileName))
-        let dir = imagesDirectory
-        DispatchQueue.global(qos: .utility).async {
+    /// Removes any image or text files in `ClipboardImages/` / `ClipboardTexts/` no longer referenced by `items`.
+    private func scheduleDeferredOrphanCleanup() {
+        let referencedImages = Set(items.compactMap(\.imageFileName))
+        let referencedTexts = Set(items.compactMap(\.textFileName))
+        let imgDir = imagesDirectory
+        let txtDir = textsDirectory
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8.0) {
             let fm = FileManager.default
-            guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
-                return
+            if let imgFiles = try? fm.contentsOfDirectory(at: imgDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                for fileURL in imgFiles where !referencedImages.contains(fileURL.lastPathComponent) {
+                    try? fm.removeItem(at: fileURL)
+                }
             }
-            for fileURL in files where !referenced.contains(fileURL.lastPathComponent) {
-                try? fm.removeItem(at: fileURL)
+            if let txtFiles = try? fm.contentsOfDirectory(at: txtDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                for fileURL in txtFiles where !referencedTexts.contains(fileURL.lastPathComponent) {
+                    try? fm.removeItem(at: fileURL)
+                }
             }
         }
+    }
+
+    private func saveTextPayload(_ text: String, id: UUID) -> String? {
+        ensureDirectoriesExist()
+        let fileName = "\(id.uuidString).txt"
+        let destination = textsDirectory.appendingPathComponent(fileName)
+        guard let data = text.data(using: .utf8) else { return nil }
+        do {
+            try data.write(to: destination, options: [.atomic])
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+            return fileName
+        } catch {
+            return nil
+        }
+    }
+
+    private func deleteTextFile(named fileName: String?) {
+        guard let fileName else { return }
+        let url = textsDirectory.appendingPathComponent(fileName)
+        try? fileManager.removeItem(at: url)
     }
 
     private func saveHistory() {

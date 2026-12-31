@@ -5,6 +5,8 @@ nonisolated struct ClipboardItem: Identifiable, Codable, Hashable, Sendable {
     let category: ClipboardItemCategory
     let textContent: String
     let imageFileName: String?
+    let textFileName: String?
+    let contentHash: String?
     let filePaths: [String]
     let createdAt: Date
     var isPinned: Bool
@@ -14,6 +16,8 @@ nonisolated struct ClipboardItem: Identifiable, Codable, Hashable, Sendable {
         category: ClipboardItemCategory,
         textContent: String = "",
         imageFileName: String? = nil,
+        textFileName: String? = nil,
+        contentHash: String? = nil,
         filePaths: [String] = [],
         createdAt: Date = Date(),
         isPinned: Bool = false
@@ -22,6 +26,8 @@ nonisolated struct ClipboardItem: Identifiable, Codable, Hashable, Sendable {
         self.category = category
         self.textContent = textContent
         self.imageFileName = imageFileName
+        self.textFileName = textFileName
+        self.contentHash = contentHash
         self.filePaths = filePaths
         self.createdAt = createdAt
         self.isPinned = isPinned
