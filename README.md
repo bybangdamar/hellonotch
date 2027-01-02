@@ -3,7 +3,7 @@
 **Hello Notch** turns your MacBook’s notch into a fast, lightweight, and customizable productivity hub — right from the top of your screen.
 
 ![macOS 15.6+](https://img.shields.io/badge/macOS-15.6%2B-black?logo=apple)
-![Version](https://img.shields.io/badge/version-1.0.9-blue)
+![Version](https://img.shields.io/badge/version-1.0.10-blue)
 ![Offline First](https://img.shields.io/badge/privacy-offline--first-green)
 ![Updates](https://img.shields.io/badge/updates-Sparkle%202-orange)
 
@@ -40,7 +40,7 @@ The navigation bar splits dynamically around your MacBook’s physical notch and
 
 - **Compact Collapsed Notch**: Icon only on the left, detail value only on the right, dynamically sized to fit your physical notch height. Clicking an active glow reminder opens its module directly; otherwise, reopening restores your **last active tab**.
 - **Multi-Display Support**: Choose **Display Mode** in *Preferences → General* — **`All Displays`**, **`Follow Cursor`** (event-driven `NSTrackingArea`), or **`Primary Display Only`** — plus a **5-second hold** when clicking *Open Hello Notch* from the menu bar and auto-hide on Lock Screen, Sleep, and Shutdown.
-- **Appearance & Motion**: Choose from 3 **Notch Styles** (**`Capsule`** floating pill, **`Micro`** 6px fillet, **`Classic`** MacBook concave ears) with visual thumbnail cards, **`Dark` / `Light` / `Auto`** themes, independent **`Liquid Glass`** toggle with 5-step **`Glass Tint`** (`20%–100%`) applied consistently across minimized, preview, and full notch, 5-step **`Notch Height`** slider (`-4px` to `0px`, previewing the single-row module bar only), **Hello Intro** with adaptive light/dark ink and pulsing glow followed by a 3-second menu preview peek, 5 open animation presets, and smooth morphing/counting animations across modules.
+- **Appearance & Motion**: Choose from 3 **Notch Styles** (**`Capsule`** floating pill, **`Micro`** 6px fillet, **`Classic`** MacBook concave ears) with visual thumbnail cards, **`Dark` / `Light` / `Auto`** themes, independent **`Frosted Glass`** toggle with 5-step **`Glass Tint`** (`20%–100%`) applied consistently across minimized, preview, and full notch, 5-step **`Notch Height`** slider (`-4px` to `0px`, previewing the single-row module bar only), **Hello Intro** with adaptive light/dark ink and pulsing glow followed by a 3-second menu preview peek, 5 open animation presets, and smooth morphing/counting animations across modules.
 - **Background-Only Mode (`Show in Notch Bar`)**: Keep **Music**, **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** running in the background while hiding their icons from the notch bar (with smooth 5-second glow highlight hide/show animations and live **Menu Order** preview).
 - **Preferences Redesign**: Modern **Accent Line Indicator** sidebar, **License** moved inside **About** as a sheet (with `×` close button), refreshed **About** page with inline update status (**Checking...**, **You're up to date**, **Update available**), **Request a Feature** GitHub link, and custom social icons, plus standard macOS window stacking when reopening Preferences from the notch.
 - **Custom Menu Bar Icon & Window Centering**: Uses the custom `MenuBarIcon` template (`assets/menubar.svg`), and Preferences, Teleprompter Pop Out, and Mirror Pop Out windows always open centered on the active screen.

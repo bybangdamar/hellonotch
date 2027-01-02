@@ -7,7 +7,7 @@ Concise index and non-negotiable rules for working in **Hello Notch** (`macOS 15
 | File | When to Read |
 | :--- | :--- |
 | [PRD.md](PRD.md) | Product goals, non-goals, and functional requirements (all 10 modules). |
-| [DESIGN.md](DESIGN.md) | Notch geometry, theme/Liquid Glass tokens, glow rules, UI specs, and Preferences layout. |
+| [DESIGN.md](DESIGN.md) | Notch geometry, theme/Frosted Glass tokens, glow rules, UI specs, and Preferences layout. |
 | [CHANGELOG.md](CHANGELOG.md) | Release history from `v1.0.0` to current. |
 | [ENGINEERING.md](ENGINEERING.md) | Folder structure, `MainActor`/`nonisolated` concurrency, `.accessory` alert rules, CPU/RAM optimization, and code/UI style. |
 | [SECURITY.md](SECURITY.md) | Permissions (`Info.plist`), `0700`/`0600` storage, Local Receive hardening, Pasteboard/BiDi filtering, `/usr/bin/zip` safety, and code signing. |

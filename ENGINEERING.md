@@ -61,13 +61,14 @@ Hello Notch runs with `NSApp.setActivationPolicy(.accessory)`. Follow these rule
 2. **Pause Work & Offload Static Motion to GPU**:
    - Stop UI tick timers immediately when the notch collapses, pauses, or switches away from a tab (e.g. `MusicPlaybackClock` runs only while playing and expanded on `Music`).
    - Keep Mini Notch music artwork **static** (`18×18pt` rounded image); in Full Notch / Fullscreen, drive `MusicVinylDiscView` rotation via GPU CoreAnimation (`CABasicAnimation` + QA1673 `speed = 0` / `timeOffset` pause freeze).
+   - Render GPU Metal `.colorEffect` shaders directly without `.drawingGroup` offscreen render textures: `HydrationLiquidShader.metal` (`24 FPS` steady / `60 FPS` during splash & drain, active only while Hydration is expanded) and `AlbumAuraShader.metal` / `lyricActiveSheen` (`24 FPS`, paused when playback pauses, lyrics are hidden, or display is inactive).
    - Mini Notch synced lyrics use `MiniNotchLyricTimelineSchedule` to wake strictly at the next lyric line timestamp.
    - Stop Mirror `AVCaptureSession` when leaving Mirror or collapsing; attach `AVCaptureVideoDataOutput` only during snapshot capture and release `CIContext` on close.
 3. **No Heavy Counting Animations**:
    - Do **not** add `Animatable` / `number ++` counting animations in **Timers** (Pomodoro, Break, Timer, Stopwatch) or **Hydration**. Render live values with plain `.monospacedDigit()` `Text(...)`.
 4. **Lazy Cold-Start, Spill-to-Disk & Cache Bounds**:
    - **Lazy Controllers**: `UpdaterController` defers `SPUStandardUpdaterController` instantiation until a weekly check is due or user-triggered. `MirrorCameraManager`, Pop-Out windows, and Fullscreen Lyrics are created on demand.
-   - **Deferred Startup Disk Maintenance**: Delay Shelf temp archive cleanup (`10s`), Clipboard orphan cleanup (`8s`), and `LyricsCache/` startup maintenance (`10s`) so launch stays instant.
+   - **Deferred Startup Disk Maintenance**: Delay Shelf temp archive cleanup (`10s`), Clipboard orphan cleanup (`8s`), one-time post-update cache cleanup (`9s`, routing `LyricsCache` through `MusicStore.clearLyricsCache()`), and `LyricsCache/` startup maintenance (`10s`) so launch stays instant.
    - **Surface-Scoped Loading**: `TeleprompterManager` loads scripts on demand and unloads them when `activeSurfaceIDs` is empty (across Notch, Pop-Out, and Preferences).
    - **Image & Text Spill-to-Disk**: Decode thumbnails off the main thread using **`ImageIO` (`CGImageSourceCreateThumbnailAtIndex`)**. Clipboard stores original images in `ClipboardImages/` (`480px` thumbs in `8 MB` / `20`-item `NSCache` cleared on collapse/tab switch) and spills text payloads `> 2 KB` to `ClipboardTexts/` (`0700`/`0600`) with short previews + SHA-256 hash in RAM.
    - **Music Artwork**: Hash base64 artwork zero-copy (`withUTF8` → `SHA256Digest`), decode `64px` mini-only while collapsed, decode `640px` `fullArtwork` on demand when Full Notch / Fullscreen opens, and evict `fullArtwork` + HD `NSCache` (`12` items / `6 MB`) on collapse.

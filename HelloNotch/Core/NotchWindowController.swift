@@ -248,6 +248,10 @@ final class NotchWindowController {
     }
 
     private func configurePanel() {
+        // Mark as a floating panel BEFORE setting .statusBar level so AppKit/WindowServer
+        // treats NotchPanel's NSGlassEffectView as an always-active overlay even while
+        // Preferences is open and key (preventing inactive-window dimming/frosting).
+        panel.isFloatingPanel = true
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
         panel.isOpaque = false
@@ -260,6 +264,14 @@ final class NotchWindowController {
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.ignoresMouseEvents = true
+        syncPanelAppearance()
+    }
+
+    private func syncPanelAppearance() {
+        let targetName: NSAppearance.Name = settings.isDarkSurface ? .darkAqua : .aqua
+        if panel.appearance?.name != targetName {
+            panel.appearance = NSAppearance(named: targetName)
+        }
     }
 
     private func configureSensorPanel() {
@@ -465,6 +477,7 @@ final class NotchWindowController {
             .debounce(for: .milliseconds(80), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                self.syncPanelAppearance()
                 self.updateMetricsAndFrame()
                 self.updateFullscreenVisibility()
                 self.syncDragEventMonitors()
@@ -1025,6 +1038,24 @@ final class NotchWindowController {
             }
         }
         observers.append(didWakeObserver)
+
+        let screensSleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.state.cancelScheduledPeek()
+                self.state.isPeeking = false
+                self.state.isIntroPeeking = false
+                self.state.isPassiveMenuPreview = false
+                if self.state.isExpanded {
+                    self.state.collapse()
+                }
+            }
+        }
+        observers.append(screensSleepObserver)
     }
 
     private func handleScreenLocked() {
@@ -1116,8 +1147,8 @@ final class NotchWindowController {
                 state.isPreviewingAppearance = false
                 state.cancelMenuBarHold()
                 state.cancelScheduledCollapse()
-            } else if isTrackingMenu || state.isMenuBarHoldActive || state.isPreviewingAppearance || state.isPreviewingGlow {
-                // Keep the notch expanded while a menu dropdown, menu bar hold, or settings preview is active.
+            } else if isTrackingMenu || state.isPopoverPresented || state.isMenuBarHoldActive || state.isPreviewingAppearance || state.isPreviewingGlow {
+                // Keep the notch expanded while a menu dropdown, popover, menu bar hold, or settings preview is active.
                 return
             } else if settings.closeTrigger.closesOnCursorExit {
                 state.scheduleHoverCollapse(delay: 0.3)
@@ -1327,7 +1358,7 @@ final class NotchWindowController {
     }
 
     private func handleMouseDownOutsideCheck(localEvent: NSEvent? = nil) {
-        guard !isTrackingMenu, !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
+        guard !isTrackingMenu, !state.isPopoverPresented, !state.isPresentingModal, !state.isPlayingHelloIntro, NSApp.modalWindow == nil else { return }
 
         // Clicking controls inside Hello Notch's own Preferences/pop-out windows must never
         // collapse the notch on mouseDown (which previously caused a collapse-then-reopen bounce
@@ -1412,6 +1443,7 @@ final class NotchWindowController {
     private func handleScrollWheel(_ event: NSEvent) {
         guard settings.swipeGestures,
               state.isExpanded,
+              !state.isPopoverPresented,
               !state.isPresentingModal else { return }
 
         let mouseLocation = NSEvent.mouseLocation
@@ -1435,6 +1467,7 @@ final class NotchWindowController {
         }
 
         guard state.isExpanded,
+              !state.isPopoverPresented,
               !state.isPresentingModal else {
             return false
         }

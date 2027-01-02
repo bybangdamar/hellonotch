@@ -4,6 +4,20 @@ All notable changes to **Hello Notch** are documented in this file.
 
 ---
 
+## v1.0.10 (Build 11) — 2027-01-02
+
+### Added
+- **Liquid & Frosted Glass Modes (`GlassEffectMode`)**: Added native macOS 26+ `NSGlassEffectView` **Liquid** glass mode with real WindowServer optical refraction (gracefully falling back to **Frosted** `NSVisualEffectView` on macOS 15.6+), plus `isFloatingPanel = true` overlay stability when Preferences is active.
+- **Synced Lyrics Candidate Picker (`LyricsCandidatePickerView`)**: Added manual lyrics version browsing and selection with `Fetch Latest` refresh, **Auto-Match** reset, and expanded `LyricsService` matching/scoring.
+
+### Improved
+- **Battery Charging Flow & Icon**: Added animated energy-flow pulse across the 24-segment ring while charging, `bolt.fill` charging indicator on the `POWER` card, and updated the module icon to `battery.100percent.bolt`.
+- **Prayer Times Layout & Visual Polish**: Refined the Prayer Times view and countdown display.
+- **Hydration & Music Shader Performance**: Removed `.drawingGroup` offscreen render textures on Metal `.colorEffect` shaders, lowered idle Hydration frame rate to `24 FPS` with fast air-pixel early-exit, Beer-Lambert depth shading, capillary wall meniscus, and 3-tap forward-difference splash normals.
+- **Lifecycle & Preferences Polish**: Added `screensDidSleepNotification` handling in `NotchWindowController`, updated **Frosted Glass** / **Liquid Glass** labels and controls in Preferences, refined `Scan to Send` server handling, and updated `ENGINEERING.md`, `design.md`, and `prd.md`.
+
+---
+
 ## v1.0.9 (Build 10) — 2026-12-31
 
 ### Improved

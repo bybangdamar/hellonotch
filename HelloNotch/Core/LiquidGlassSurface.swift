@@ -149,39 +149,121 @@ struct LiquidGlassSurface<S: InsettableShape>: View {
     }
 }
 
-/// Deterministic behind-window Liquid Glass surface specifically engineered for the floating `NotchPanel`.
-/// Uses `NSVisualEffectView` with `state = .active` and `blendingMode = .behindWindow` so the optical result
-/// is 100% identical across Preferences live preview (`NSApp.isActive == true`), peek mode (`isPeeking`),
-/// and normal background hover (`NSApp.isActive == false`), while morphing smoothly across `Classic`, `Micro`, and `Capsule`.
+/// Native macOS 26+ `NSGlassEffectView` bridge delivering WindowServer-rendered optical refraction
+/// (Control Center Liquid Glass look) with zero Screen Recording or Camera permissions.
+@available(macOS 26.0, *)
+private struct NativeGlassEffectBackground: NSViewRepresentable {
+    let isDark: Bool
+    let intensity: Double
+    let cornerRadius: CGFloat
+
+    func makeNSView(context: Context) -> NSGlassEffectView {
+        let view = NSGlassEffectView()
+        view.contentView = nil
+        applyConfiguration(to: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSGlassEffectView, context: Context) {
+        applyConfiguration(to: nsView)
+    }
+
+    private func applyConfiguration(to view: NSGlassEffectView) {
+        var didChange = false
+        let targetAppearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        if view.appearance?.name != targetAppearance?.name {
+            view.appearance = targetAppearance
+            didChange = true
+        }
+
+        // Keep .clear and nil tintColor so WindowServer ALWAYS renders pure real optical refraction
+        // across all 20%–100% Glass Tint steps (tinting is applied as a clean SwiftUI wash overlay).
+        if view.style != .clear {
+            view.style = .clear
+            didChange = true
+        }
+
+        let clampedRadius = max(0, cornerRadius)
+        if abs(view.cornerRadius - clampedRadius) > 0.25 {
+            view.cornerRadius = clampedRadius
+            didChange = true
+        }
+
+        if view.tintColor != nil {
+            view.tintColor = nil
+            didChange = true
+        }
+
+        if didChange {
+            view.needsLayout = true
+            view.needsDisplay = true
+        }
+    }
+}
+
+/// Deterministic behind-window glass surface specifically engineered for the floating `NotchPanel`.
+/// Supports:
+/// - **`.liquid`**: Native macOS 26+ `NSGlassEffectView` (real optical refraction, falls back to Frosted on macOS 15.x).
+/// - **`.frosted`**: Classic `NSVisualEffectView` (`.hudWindow`, `state = .active`, `blendingMode = .behindWindow`).
 struct NotchLiquidGlassSurface: View {
     let shape: NotchShape
     let isDark: Bool
     let intensity: Double
     let maskTopEdge: Bool
+    var mode: GlassEffectMode = .frosted
     var showSpecularRim: Bool = true
 
     var body: some View {
         let tokens = LiquidGlassOpticalTokens(intensity: intensity, isDark: isDark)
+        let usesNativeLiquid: Bool = {
+            if #available(macOS 26.0, *) {
+                return mode == .liquid
+            }
+            return false
+        }()
 
         ZStack {
-            // Layer 1: Active behind-window compositor blur (no redundant inner clipShape —
-            // NotchShellView clips once at the shell perimeter for lag-free shape morphing).
-            VisualEffectBackground(
-                material: tokens.material,
-                blendingMode: .behindWindow,
-                state: .active,
-                appearanceName: tokens.appearanceName
-            )
-            .opacity(tokens.backdropOpacity)
+            if mode == .liquid, #available(macOS 26.0, *) {
+                // Push NSGlassEffectView's top rounded corners above the top bezel when attached
+                // so Classic/Micro stay razor-flush against the screen edge with zero lifting gap.
+                let topBleed: CGFloat = maskTopEdge ? max(24, shape.bottomCornerRadius + 4) : 0
+                // In Liquid mode, `intensity` (20%–100%) represents Glass Opacity:
+                // 20% = clearest crystal refraction, 100% = most solid adaptive wash.
+                let washStrength = max(0.0, min(1.0, (intensity - 0.2) / 0.8))
 
-            // Layer 2: Adaptive Dark/Light depth & tint wash driven smoothly by 20%–100% Glass Tint.
-            tokens.depthWashColor
-                .allowsHitTesting(false)
+                NativeGlassEffectBackground(
+                    isDark: isDark,
+                    intensity: intensity,
+                    cornerRadius: shape.bottomCornerRadius
+                )
+                .id("\(mode.rawValue)-\(isDark)")
+                .padding(.top, -topBleed)
 
-            tokens.tintFillColor
-                .allowsHitTesting(false)
+                // Subtle adaptive wash applied consistently across collapsed, peeking, and expanded states.
+                (isDark
+                    ? Color.black.opacity(0.04 + washStrength * 0.48)
+                    : Color.white.opacity(0.03 + washStrength * 0.41))
+                    .allowsHitTesting(false)
+            } else {
+                // Layer 1: Active behind-window compositor blur (no redundant inner clipShape —
+                // NotchShellView clips once at the shell perimeter for lag-free shape morphing).
+                VisualEffectBackground(
+                    material: tokens.material,
+                    blendingMode: .behindWindow,
+                    state: .active,
+                    appearanceName: tokens.appearanceName
+                )
+                .opacity(tokens.backdropOpacity)
 
-            if showSpecularRim {
+                // Layer 2: Adaptive Dark/Light depth & tint wash driven smoothly by 20%–100% Glass Tint.
+                tokens.depthWashColor
+                    .allowsHitTesting(false)
+
+                tokens.tintFillColor
+                    .allowsHitTesting(false)
+            }
+
+            if showSpecularRim && !usesNativeLiquid {
                 // Layer 3: Inner glass thickness contour (0.75pt), masked at top bezel when attached.
                 if maskTopEdge {
                     NotchOpenOutlineShape(shape: shape, inset: 1.1)

@@ -336,7 +336,7 @@ nonisolated enum LocalReceiveWebPage {
         if let iconDataURI, !iconDataURI.isEmpty {
             iconHTML = "<img class=\"app-icon\" src=\"\(iconDataURI)\" alt=\"Hello Notch\" />"
         } else {
-            iconHTML = ""
+            iconHTML = "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"></path><polyline points=\"17 8 12 3 7 8\"></polyline><line x1=\"12\" y1=\"3\" x2=\"12\" y2=\"15\"></line></svg>"
         }
 
         let page = """
@@ -977,6 +977,11 @@ nonisolated enum LocalReceiveWebPage {
         syncTransfersVisibility();
       });
 
+      function resetDragState() {
+        dragDepth = 0;
+        setDragHighlight(false);
+      }
+
       window.addEventListener("dragenter", function (e) {
         if (!hasDraggedFiles(e)) return;
         e.preventDefault();
@@ -990,16 +995,22 @@ nonisolated enum LocalReceiveWebPage {
         setDragHighlight(true);
       });
       window.addEventListener("dragleave", function (e) {
-        if (!hasDraggedFiles(e)) return;
+        if (dragDepth <= 0) return;
         e.preventDefault();
         dragDepth = Math.max(0, dragDepth - 1);
-        if (dragDepth === 0) setDragHighlight(false);
+        if (
+          dragDepth === 0 ||
+          (!e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight))
+        ) {
+          resetDragState();
+        }
       });
+      window.addEventListener("dragend", resetDragState);
+      window.addEventListener("blur", resetDragState);
       window.addEventListener("drop", function (e) {
         if (!hasDraggedFiles(e)) return;
         e.preventDefault();
-        dragDepth = 0;
-        setDragHighlight(false);
+        resetDragState();
         if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
           enqueueFiles(e.dataTransfer.files);
         }

@@ -144,7 +144,7 @@ private struct MetalLiquidBackground: View {
         GeometryReader { geo in
             let viewSize = geo.size
 
-            TimelineView(.animation(minimumInterval: isHighFPSActive ? (1.0 / 60.0) : (1.0 / 30.0))) { timeline in
+            TimelineView(.animation(minimumInterval: isHighFPSActive ? (1.0 / 60.0) : (1.0 / 24.0))) { timeline in
                 let relativeNow = max(0.0, timeline.date.timeIntervalSinceReferenceDate - shaderEpoch)
                 let frameLevel = Float(
                     SplashPhysics.frameProgress(
@@ -181,7 +181,6 @@ private struct MetalLiquidBackground: View {
                 Rectangle()
                     .fill(Color.white)
                     .colorEffect(shader)
-                    .drawingGroup(opaque: false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -206,7 +205,7 @@ struct HydrationView: View {
     @State private var effectCleanupTask: Task<Void, Never>?
     @State private var inkSyncTask: Task<Void, Never>?
 
-    private let intervalOptions = [15, 30, 45, 60, 90, 120]
+    private let intervalOptions = [15, 30, 45, 60, 90]
 
     private var hydrationPalette: NotchAccentPalette {
         settings.hydrationGlowColor.palette(darkSurface: settings.isDarkSurface)
@@ -787,6 +786,12 @@ private struct HydrationActionButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && isEnabled ? 0.94 : 1.0)
             .animation(.easeOut(duration: 0.12), value: isHovered)
             .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled && isHovered {
+                    isHovered = false
+                    NSCursor.pop()
+                }
+            }
             .onHover { hovering in
                 guard isEnabled else {
                     if isHovered {

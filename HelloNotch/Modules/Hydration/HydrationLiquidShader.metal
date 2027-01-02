@@ -71,7 +71,7 @@ inline float drainEnvelope(float q, float steps) {
     }
 
     if (steps >= 1.5f) {
-        // Pusaran terbuka mulus (0..0.18), bertahan konstan tanpa denyut, lalu menutup halus (0.78..1.0).
+        // Smooth vortex opening (0..0.18), sustained steady plateau, then gentle close (0.78..1.0).
         float openCurve = smoothstep(0.0f, 0.18f, q);
         float closeCurve = 1.0f - smoothstep(0.78f, 1.0f, q);
         return clamp(openCurve * closeCurve, 0.0f, 1.0f);
@@ -121,7 +121,7 @@ inline float singleDrainOffset(float xNorm, float4 d, float steps, float zDepthF
     float dx = abs(xNorm - d.x);
 
     if (steps >= 1.5f) {
-        // Corong tengah lebar dan stabil tanpa lonjakan bertahap.
+        // Wide stable central funnel without stepped surges.
         float sigma = 0.084f + 0.028f * sin(min(q, 1.0f) * kPi);
         float dip = exp(-(dx * dx) / (2.0f * sigma * sigma)) * 20.0f * env * strength;
 
@@ -177,7 +177,10 @@ inline float waveOffsetY(
                    + singleDrainOffset(xNorm, d1, drainSteps.y, dScale);
     drainDip = tanh(drainDip / 28.0f) * 28.0f;
 
-    return swell + rip + drainDip;
+    // Subtle upward capillary meniscus where water meets the left/right container walls.
+    float wallMeniscus = -4.0f * (exp(-xNorm * 22.0f) + exp(-(1.0f - xNorm) * 22.0f)) * mix(1.0f, 0.45f, zLayer);
+
+    return swell + rip + drainDip + wallMeniscus;
 }
 
 inline float2 getSurfaceY(
@@ -455,6 +458,11 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
     return float4(col * a, a);
 }
 
+constant float kAmbientBubbleSpeed[9]    = { 0.056f, 0.072f, 0.051f, 0.080f, 0.063f, 0.075f, 0.054f, 0.069f, 0.061f };
+constant float kAmbientBubblePhase[9]    = { 0.12f, 0.47f, 0.81f, 0.29f, 0.64f, 0.05f, 0.53f, 0.91f, 0.38f };
+constant float kAmbientBubbleSwayFreq[9] = { 0.88f, 1.12f, 0.76f, 1.24f, 0.95f, 1.08f, 0.82f, 1.19f, 0.91f };
+constant float kAmbientBubbleRadius[9]   = { 2.4f, 3.6f, 2.1f, 3.2f, 4.0f, 2.3f, 3.4f, 2.7f, 3.8f };
+
 // MARK: - Main Stitchable Fragment Shader
 
 [[ stitchable ]] half4 hydrationLiquid(
@@ -483,12 +491,23 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
     float baseFrontY = height * (1.0f - waterLevel);
     float depthBand = mix(11.0f, 22.0f, clampedProgress);
 
+    bool hasActiveSplash = (splash0.z > 0.0f) || (splash1.z > 0.0f) || (splash2.z > 0.0f) || (splash3.z > 0.0f);
+    bool hasActiveDrain = (drain0.w > 0.0f && drain0.z > 0.0f) || (drain1.w > 0.0f && drain1.z > 0.0f);
+
+    // Fast early-exit for empty air pixels well above the wave crest (saves ~50-60% fragment math when idle).
+    if (!hasActiveSplash && !hasActiveDrain && position.y < (baseFrontY - depthBand - 22.0f)) {
+        return half4(0.0h);
+    }
+
     float3 bCol = clamp(float3(baseColor.rgb) / max(float(baseColor.a), 0.001f), 0.0f, 1.0f);
-    float3 deepCol = bCol * float3(0.18f, 0.24f, 0.28f);
+    float3 deepCol = bCol * float3(0.16f, 0.22f, 0.28f);
     float3 midCol  = bCol * 0.68f + float3(0.02f, 0.06f, 0.07f);
     float3 shallowCol = mix(bCol, float3(0.76f, 0.98f, 0.97f), 0.42f);
     float3 sssGlowCol = mix(bCol, float3(0.84f, 1.0f, 0.99f), 0.56f);
     float3 rimWhite = float3(0.95f, 0.99f, 1.0f);
+    float3 fresnelSkyCol = isDarkSurface > 0.5f
+        ? mix(shallowCol, float3(0.82f, 0.92f, 1.0f), 0.58f)
+        : mix(rimWhite, shallowCol, 0.20f);
 
     float dxEps = 0.0045f;
     float2 yC = getSurfaceY(xNorm, baseFrontY, depthBand, time, splash0, splash1, splash2, splash3, drain0, drain1, drainSteps);
@@ -535,7 +554,7 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
 
         float3 surfCol = mix(shallowCol, midCol, 0.22f + v * 0.28f);
         surfCol += sssGlowCol * (0.18f * (1.0f - v) + caust * 0.16f);
-        surfCol = mix(surfCol, rimWhite, fresnel * 0.58f);
+        surfCol = mix(surfCol, fresnelSkyCol, fresnel * 0.58f);
         surfCol += rimWhite * (spec1 * 0.62f + spec2 * 0.22f);
 
         float backD = max(0.0f, (position.y - backY) / 2.2f);
@@ -609,14 +628,18 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
         float dPx = max(0.0f, position.y - frontY);
         float depthNorm = clamp(dPx / max(height - frontY, 1.0f), 0.0f, 1.0f);
 
-        float3 bodyCol = mix(midCol, deepCol, pow(max(depthNorm, 1e-4f), 0.78f));
+        float3 beerLambert = exp(-dPx * float3(0.024f, 0.014f, 0.009f));
+        float3 depthCurve = mix(float3(pow(max(depthNorm, 1e-4f), 0.78f)), 1.0f - beerLambert, 0.62f);
+        float3 bodyCol = mix(midCol, deepCol, clamp(depthCurve, 0.0f, 1.0f));
 
         float subGlow = exp(-dPx / 16.0f);
         bodyCol = mix(bodyCol, sssGlowCol, subGlow * 0.56f);
 
-        float caust = causticPattern(position + float2(0.0f, sin(xNorm * 6.0f + time * 0.7f) * 8.0f), time);
         float caustMask = exp(-dPx / 58.0f) * smoothstep(2.0f, 14.0f, dPx);
-        bodyCol += sssGlowCol * caust * caustMask * 0.26f;
+        if (caustMask > 0.015f) {
+            float caust = causticPattern(position + float2(0.0f, sin(xNorm * 6.0f + time * 0.7f) * 8.0f), time);
+            bodyCol += sssGlowCol * caust * caustMask * 0.26f;
+        }
 
         // Swirling vortex suction column inside the water body
         for (int i = 0; i < 2; i++) {
@@ -659,18 +682,18 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
 
         outPM = overPM(float4(bodyCol * bodyAlpha, bodyAlpha), outPM);
 
-        // Ambient rising water bubbles
+        // Ambient rising water bubbles (pre-tabulated constants; zero sin-hash per pixel)
+        float travel = max(24.0f, height - frontY + 8.0f);
         for (int b = 0; b < 9; b++) {
             float fb = float(b);
             float bxBase = fract(0.09f + fb * 0.107f);
-            float speed = 0.048f + pseudoRand(fb, 1.3f) * 0.036f;
-            float phase = pseudoRand(fb, 4.7f);
-            float progY = fract(time * speed + phase);
-            float travel = max(24.0f, height - frontY + 8.0f);
+            float progY = fract(time * kAmbientBubbleSpeed[b] + kAmbientBubblePhase[b]);
             float by = (height + 5.0f) - progY * travel;
-            float sway = sin(time * (0.7f + pseudoRand(fb, 9.1f) * 0.6f) + fb * 2.1f) * 5.0f;
+            float br = kAmbientBubbleRadius[b];
+            if (abs(position.y - by) > br + 1.0f) continue;
+
+            float sway = sin(time * kAmbientBubbleSwayFreq[b] + fb * 2.1f) * 5.0f;
             float bx = bxBase * width + sway;
-            float br = 1.9f + pseudoRand(fb, 6.2f) * 2.4f;
             float edgeFade = min(min(progY * 5.0f, (1.0f - progY) * 4.0f), 1.0f);
             float4 bColPM = shadeSingleBubble(position, float2(bx, by), br, 0.62f * edgeFade * frontCov);
             if (bColPM.a > 0.002f) {
@@ -732,7 +755,6 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
     }
 
     // 3. WATERDROP & FLUID-MESH CROWN SPLASH
-    bool hasActiveSplash = (splash0.z > 0.0f) || (splash1.z > 0.0f) || (splash2.z > 0.0f) || (splash3.z > 0.0f);
     float waterlineMask = 1.0f - smoothstep(frontY - 0.5f, frontY + 4.0f, position.y);
 
     if (hasActiveSplash && waterlineMask > 0.005f) {
@@ -743,13 +765,12 @@ inline float4 shadeSingleBubble(float2 p, float2 center, float radius, float alp
 
         float dSplash = evalAllSplashes(position, width, sy0, sy1, sy2, sy3, splash0, splash1, splash2, splash3);
         if (dSplash < 1.8f) {
+            // 3-tap forward difference (reuses dSplash; ~40% fewer SDF evaluations per splash pixel).
             float eps = 0.72f;
             float dR = evalAllSplashes(position + float2(eps, 0.0f), width, sy0, sy1, sy2, sy3, splash0, splash1, splash2, splash3);
-            float dL = evalAllSplashes(position - float2(eps, 0.0f), width, sy0, sy1, sy2, sy3, splash0, splash1, splash2, splash3);
             float dD = evalAllSplashes(position + float2(0.0f, eps), width, sy0, sy1, sy2, sy3, splash0, splash1, splash2, splash3);
-            float dU = evalAllSplashes(position - float2(0.0f, eps), width, sy0, sy1, sy2, sy3, splash0, splash1, splash2, splash3);
 
-            float2 grad = float2(dR - dL, dD - dU) / (2.0f * eps);
+            float2 grad = float2(dR - dSplash, dD - dSplash) / eps;
             float gradLen = max(length(grad), 0.72f);
             float signedPx = dSplash / gradLen;
 

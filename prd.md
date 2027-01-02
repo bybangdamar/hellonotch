@@ -1,8 +1,8 @@
 # Hello Notch — Product Requirements Document (PRD)
 
 - **Product Name**: Hello Notch
-- **Current Version**: `1.0.9` (build `10`)
-- **Last Updated**: `2026-12-30`
+- **Current Version**: `1.0.10` (build `11`)
+- **Last Updated**: `2027-01-02`
 - **Bundle Identifier**: `id.hello.notch`
 - **Platform**: macOS `15.6+` (Apple Silicon `arm64` & Intel `x86_64`)
 - **Repository**: [github.com/bybangdamar/hellonotch](https://github.com/bybangdamar/hellonotch)
@@ -51,7 +51,7 @@ Hello Notch transforms the MacBook camera notch into a sleek, lightweight, and c
 - **FR-1.3**: Cross-side drag-and-drop reordering in **Preferences → Menu Order** (max 5 items per side; `Settings` pinned right).
 - **FR-1.4**: Reset active tab to `defaultModule` (`Dropzone` by default) upon collapsing.
 - **FR-1.5**: Compact collapsed indicator showing **icon only on the left** and **detail value on the right** with dynamic auto-width matching real physical notch height.
-- **FR-1.6**: Configurable `Notch Style` (`Capsule` / `Micro` / `Classic` visual thumbnail cards), `Theme` (`Dark` / `Light` / `Auto`), independent `Liquid Glass` toggle with 5-step `Glass Tint` (`20%–100%`) applied consistently across minimized, preview, and full states, 5-step `Notch Height` slider (`-4px` to `0px`, default `0px`, previewing single-row module bar only), `Display Mode` (`All Displays` / `Follow Cursor` / `Primary Display Only`), `Open Animation` (5 presets + 10-step duration), global `Glow Effects` (5 styles + 11 color presets + `Maximum Glow Time`), `Show Border`, and `Show Shadow Glow`.
+- **FR-1.6**: Configurable `Notch Style` (`Capsule` / `Micro` / `Classic` visual thumbnail cards), `Theme` (`Dark` / `Light` / `Auto`), independent `Frosted Glass` toggle with 5-step `Glass Tint` (`20%–100%`) applied consistently across minimized, preview, and full states, 5-step `Notch Height` slider (`-4px` to `0px`, default `0px`, previewing single-row module bar only), `Display Mode` (`All Displays` / `Follow Cursor` / `Primary Display Only`), `Open Animation` (5 presets + 10-step duration), global `Glow Effects` (5 styles + 11 color presets + `Maximum Glow Time`), `Show Border`, and `Show Shadow Glow`.
 - **FR-1.7**: Background-only mode (`Show in Notch Bar`) for **Prayer Times**, **Hydration**, **Battery**, and **Clipboard** so alerts/reminders/history keep running while hidden from the notch bar.
 - **FR-1.8**: Clicking **Open Hello Notch** from the menu bar opens the notch and holds it open for **5 seconds** even when the cursor is outside (hands off immediately on hover-in). Auto-hides upward on Lock Screen, Sleep, and Shutdown (`willPowerOffNotification`).
 

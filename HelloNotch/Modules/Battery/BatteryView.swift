@@ -5,6 +5,15 @@ struct BatteryView: View {
     @ObservedObject var settings: AppSettings
 
     @State private var revealProgress: CGFloat = 0
+    @State private var isVisible = false
+
+    private var fullGlowColor: Color {
+        settings.batteryFullGlowColor.palette(darkSurface: settings.isDarkSurface).accent
+    }
+
+    private var isEnergyFlowActive: Bool {
+        manager.isCharging && isVisible
+    }
 
     private var adaptiveColor: Color {
         let isDarkSurface = settings.isDarkSurface
@@ -67,7 +76,9 @@ struct BatteryView: View {
                             cyclesBentoCard
                             metricBentoCard(
                                 title: "POWER",
-                                value: manager.isCharging ? "Charging" : (manager.isPluggedIn ? "AC Power" : "Battery")
+                                value: manager.isCharging ? "Charging" : (manager.isPluggedIn ? "AC Power" : "Battery"),
+                                leadingIcon: manager.isCharging ? "bolt.fill" : nil,
+                                iconColor: fullGlowColor
                             )
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -80,6 +91,7 @@ struct BatteryView: View {
         .padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
+            isVisible = true
             manager.refresh()
             revealProgress = 0
             withAnimation(.easeOut(duration: 0.7)) {
@@ -87,6 +99,7 @@ struct BatteryView: View {
             }
         }
         .onDisappear {
+            isVisible = false
             revealProgress = 0
         }
     }
@@ -99,8 +112,10 @@ struct BatteryView: View {
                 BatterySegmentedRingView(
                     percentage: manager.percentage,
                     color: adaptiveColor,
+                    fullGlowColor: fullGlowColor,
                     segmentCount: 24,
-                    revealProgress: revealProgress
+                    revealProgress: revealProgress,
+                    isChargingActive: isEnergyFlowActive
                 )
                 .frame(width: 112, height: 112)
 
@@ -235,18 +250,31 @@ struct BatteryView: View {
         .background(bentoCardBackground)
     }
 
-    private func metricBentoCard(title: String, value: String) -> some View {
+    private func metricBentoCard(
+        title: String,
+        value: String,
+        leadingIcon: String? = nil,
+        iconColor: Color? = nil
+    ) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.6)
                 .foregroundStyle(.primary.opacity(0.50))
 
-            Text(value)
-                .font(.system(size: 21, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+            HStack(spacing: 5) {
+                if let leadingIcon {
+                    Image(systemName: leadingIcon)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(iconColor ?? .primary)
+                }
+
+                Text(value)
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -294,8 +322,10 @@ private struct BatteryAnimatedText: View, Animatable {
 private struct BatterySegmentedRingView: View, Animatable {
     let percentage: Int
     let color: Color
+    let fullGlowColor: Color
     let segmentCount: Int
     var revealProgress: CGFloat
+    let isChargingActive: Bool
 
     var animatableData: CGFloat {
         get { revealProgress }
@@ -309,16 +339,65 @@ private struct BatterySegmentedRingView: View, Animatable {
 
     var body: some View {
         let revealedCount = Int((Double(activeSegments) * Double(revealProgress)).rounded())
-        ZStack {
-            ForEach(0..<segmentCount, id: \.self) { index in
-                let isActive = index < revealedCount
-                let angle = Double(index) * (360.0 / Double(segmentCount))
 
-                Capsule()
-                    .fill(isActive ? color : Color.primary.opacity(0.14))
-                    .frame(width: 4.5, height: 12)
-                    .offset(y: -48)
-                    .rotationEffect(.degrees(angle))
+        if isChargingActive && revealedCount > 0 {
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let cycle = (t / 2.2).truncatingRemainder(dividingBy: 1.0)
+                let wavePos = cycle * Double(revealedCount)
+                let leadPulse = 0.35 + 0.35 * (0.5 + 0.5 * sin(t * 3.4))
+
+                ZStack {
+                    ForEach(0..<segmentCount, id: \.self) { index in
+                        let isActive = index < revealedCount
+                        let angle = Double(index) * (360.0 / Double(segmentCount))
+
+                        if isActive {
+                            let isLeadingTick = (index == revealedCount - 1)
+                            let rawDist = wavePos - Double(index)
+                            let wrappedDist = (rawDist + Double(revealedCount)).truncatingRemainder(dividingBy: Double(revealedCount))
+                            let waveStrength = exp(-(wrappedDist * wrappedDist) / 5.5)
+                            let glowAmount = isLeadingTick ? max(waveStrength, leadPulse) : waveStrength
+
+                            Capsule()
+                                .fill(color)
+                                .overlay(
+                                    Capsule()
+                                        .fill(fullGlowColor.opacity(0.45 * glowAmount))
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .fill(Color.white.opacity(isLeadingTick ? 0.52 * leadPulse : 0.42 * waveStrength))
+                                )
+                                .frame(width: 4.5, height: 12)
+                                .shadow(
+                                    color: glowAmount > 0.12 ? fullGlowColor.opacity(0.65 * glowAmount) : .clear,
+                                    radius: isLeadingTick ? (3.5 + 3.0 * leadPulse) : (4.5 * waveStrength)
+                                )
+                                .offset(y: -48)
+                                .rotationEffect(.degrees(angle))
+                        } else {
+                            Capsule()
+                                .fill(Color.primary.opacity(0.14))
+                                .frame(width: 4.5, height: 12)
+                                .offset(y: -48)
+                                .rotationEffect(.degrees(angle))
+                        }
+                    }
+                }
+            }
+        } else {
+            ZStack {
+                ForEach(0..<segmentCount, id: \.self) { index in
+                    let isActive = index < revealedCount
+                    let angle = Double(index) * (360.0 / Double(segmentCount))
+
+                    Capsule()
+                        .fill(isActive ? color : Color.primary.opacity(0.14))
+                        .frame(width: 4.5, height: 12)
+                        .offset(y: -48)
+                        .rotationEffect(.degrees(angle))
+                }
             }
         }
     }
@@ -371,7 +450,7 @@ private struct PowerSparklineView: View {
                     linePath
                         .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
 
-                    // Glowing live endpoint dot
+                    // Static glowing live endpoint dot
                     ZStack {
                         Circle()
                             .fill(color.opacity(0.35))

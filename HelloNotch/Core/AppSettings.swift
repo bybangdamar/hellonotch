@@ -15,7 +15,8 @@ final class AppSettings: ObservableObject {
     // MARK: - Appearance
     @AppStorage("skinMode") var skinMode: SkinMode = .dark
     @AppStorage("liquidGlassEnabled") var liquidGlassEnabled: Bool = false
-    /// 5-step glass tint intensity (20%, 40%, 60%, 80%, 100%) applied when Liquid Glass is enabled.
+    @AppStorage("glassEffectMode") var glassEffectMode: GlassEffectMode = .frosted
+    /// 5-step glass tint intensity (20%, 40%, 60%, 80%, 100%) applied when Glass Effect is enabled.
     @AppStorage("liquidGlassTintLevel") var liquidGlassTintLevel: Int = 2
     @Published private(set) var systemIsDarkAppearance: Bool = true
 

@@ -6,22 +6,23 @@
     <description>Release notes and automatic updates for Hello Notch.</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.9</title>
+      <title>Version 1.0.10</title>
       <description><![CDATA[
         <ul>
-          <li>Redesigned Scan to Send local Wi-Fi web uploader with a cleaner layout, standalone Transfers list with Clear completed, updated copy, and slim progress bars.</li>
-          <li>Whole-window drag &amp; drop on the Scan to Send web page: drop files anywhere inside the page to queue uploads immediately.</li>
-          <li>Added Metal shaders for Hydration liquid wave animation (HydrationLiquidShader.metal) and Fullscreen Music fluid album aura backdrop (AlbumAuraShader.metal), plus HelloIntroView polish.</li>
-          <li>Automatic one-time post-update cache cleanup (URLCache, ~/Library/Caches/id.hello.notch/, LyricsCache, abandoned .incoming/ parts, and temp Dropzone zip files) while keeping all user data, Mirror photos in ~/Pictures/Hello Notch/, received files, Clipboard history, and Teleprompter scripts intact.</li>
+          <li>Added Liquid &amp; Frosted Glass modes: native macOS 26+ NSGlassEffectView optical refraction (gracefully falling back to Frosted NSVisualEffectView on macOS 15.6+) with floating-panel overlay stability.</li>
+          <li>Added Synced Lyrics Candidate Picker (Fetch Latest, manual version selection, Auto-Match reset) and improved LyricsService matching/scoring.</li>
+          <li>Added animated Battery charging flow on the 24-segment ring, bolt.fill charging indicator, and updated battery.100percent.bolt module icon.</li>
+          <li>Refined Prayer Times layout and countdown display.</li>
+          <li>Improved Hydration and Music Metal shader performance (removed .drawingGroup offscreen textures, 24 FPS idle with air-pixel early-exit, Beer-Lambert depth shading, capillary wall meniscus, and 3-tap splash normals).</li>
         </ul>
       ]]></description>
-      <pubDate>Thu, 31 Dec 2026 11:25:00 +0700</pubDate>
-      <sparkle:version>10</sparkle:version>
-      <sparkle:shortVersionString>1.0.9</sparkle:shortVersionString>
+      <pubDate>Sat, 02 Jan 2027 21:11:06 +0700</pubDate>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>1.0.10</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.9/HelloNotch.zip"
-        sparkle:edSignature="PL1GYDvpP/LfIJT3SX2JCCaqd9bhiPxxC+N47nDZ/MygqcXVkqWZLzQS/soEqK84JQ+h6VV1n6kbF3TmuAoTDQ=="
-        length="7933598"
+        url="https://github.com/bybangdamar/hellonotch/releases/download/v1.0.10/HelloNotch.zip"
+        sparkle:edSignature="/e3ygtjG3lCGrZWeQRGn6jlYFjbfh7M2i5zLIKXsouMSX8B0ze3CZZeu5yZoJB/FYdoavwHF/TOYODHWnitcCA=="
+        length="8261760"
         type="application/octet-stream" />
     </item>
   </channel>

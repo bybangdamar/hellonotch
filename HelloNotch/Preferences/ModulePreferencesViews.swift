@@ -1670,37 +1670,124 @@ struct MusicModulePreferencesView: View {
                         }
                     }
 
-                    if settings.musicLyricsEnabled || store.cachedLyricsCount > 0 {
-                        moduleHintText("Currently caching \(store.cachedLyricsCount) track\(store.cachedLyricsCount == 1 ? "" : "s") locally.")
-
-                        HStack {
-                            Text("Clear saved lyrics cache")
-                            Spacer()
-                            Button {
-                                let count = store.cachedLyricsCount
-                                DispatchQueue.main.async {
-                                    NotchNativeAlert.confirm(
-                                        title: "Clear Lyrics Cache?",
-                                        message: "Permanently removes all \(count) cached lyrics file\(count == 1 ? "" : "s"). This action cannot be undone.",
-                                        confirmTitle: "Clear Cache"
-                                    ) {
-                                        store.clearLyricsCache()
+                    if settings.musicLyricsEnabled || !store.savedLyricsItems.isEmpty || store.cachedLyricsCount > 0 {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Saved Lyrics (\(store.savedLyricsItems.count))")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .monospacedDigit()
+                                Spacer()
+                                Button {
+                                    let count = store.savedLyricsItems.count
+                                    DispatchQueue.main.async {
+                                        NotchNativeAlert.confirm(
+                                            title: "Clear All Saved Lyrics?",
+                                            message: "Permanently removes all \(count) cached lyrics and manual override\(count == 1 ? "" : "s"). This action cannot be undone.",
+                                            confirmTitle: "Clear All"
+                                        ) {
+                                            store.clearLyricsCache()
+                                        }
                                     }
+                                } label: {
+                                    Text("Clear All")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 5)
                                 }
-                            } label: {
-                                Text("Clear Lyrics Cache")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 5)
+                                .buttonStyle(HoverCapsuleButtonStyle(
+                                    normalBackground: store.savedLyricsItems.isEmpty ? Color.secondary.opacity(0.08) : Color.red.opacity(0.14),
+                                    hoverBackground: Color.red.opacity(0.85),
+                                    normalForeground: store.savedLyricsItems.isEmpty ? .secondary : .red,
+                                    hoverForeground: .white
+                                ))
+                                .disabled(store.savedLyricsItems.isEmpty)
+                                .help("Permanently remove all locally saved lyrics and manual overrides")
                             }
-                            .buttonStyle(HoverCapsuleButtonStyle(
-                                normalBackground: store.cachedLyricsCount == 0 ? Color.secondary.opacity(0.08) : Color.red.opacity(0.14),
-                                hoverBackground: Color.red.opacity(0.85),
-                                normalForeground: store.cachedLyricsCount == 0 ? .secondary : .red,
-                                hoverForeground: .white
-                            ))
-                            .disabled(store.cachedLyricsCount == 0)
-                            .help("Permanently remove all locally cached lyrics files")
+
+                            if store.savedLyricsItems.isEmpty {
+                                moduleHintText("No saved lyrics yet. Lyrics you view or pick manually are stored persistently in Application Support.")
+                            } else {
+                                ScrollView(.vertical, showsIndicators: true) {
+                                    LazyVStack(spacing: 0) {
+                                        ForEach(store.savedLyricsItems) { item in
+                                            HStack(spacing: 10) {
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    HStack(spacing: 6) {
+                                                        Text(item.title)
+                                                            .font(.system(size: 12, weight: .medium))
+                                                            .foregroundStyle(.primary)
+                                                            .lineLimit(1)
+
+                                                        Text(item.statusLabel)
+                                                            .font(.system(size: 9.5, weight: .semibold))
+                                                            .foregroundStyle(item.kind == .synced ? Color.accentColor : .secondary)
+                                                            .padding(.horizontal, 5)
+                                                            .padding(.vertical, 1)
+                                                            .background(
+                                                                Capsule()
+                                                                    .fill((item.kind == .synced ? Color.accentColor : Color.secondary).opacity(0.12))
+                                                            )
+
+                                                        if item.isOverride {
+                                                            Text("Override")
+                                                                .font(.system(size: 9.5, weight: .semibold))
+                                                                .foregroundStyle(.orange)
+                                                                .padding(.horizontal, 5)
+                                                                .padding(.vertical, 1)
+                                                                .background(
+                                                                    Capsule()
+                                                                        .fill(Color.orange.opacity(0.14))
+                                                                )
+                                                        }
+                                                    }
+
+                                                    HStack(spacing: 5) {
+                                                        Text(item.artist.isEmpty ? "Unknown Artist" : item.artist)
+                                                            .lineLimit(1)
+                                                        Text("·")
+                                                        Text(item.formattedDuration)
+                                                            .monospacedDigit()
+                                                    }
+                                                    .font(.system(size: 10.5))
+                                                    .foregroundStyle(.secondary)
+                                                }
+
+                                                Spacer(minLength: 6)
+
+                                                Button {
+                                                    store.deleteSavedLyrics(key: item.cacheKey)
+                                                } label: {
+                                                    Image(systemName: "trash")
+                                                        .font(.system(size: 11, weight: .medium))
+                                                        .foregroundStyle(.secondary)
+                                                        .frame(width: 24, height: 24)
+                                                }
+                                                .buttonStyle(HoverCircleIconButtonStyle(
+                                                    normalBackground: Color.primary.opacity(0.05),
+                                                    hoverBackground: Color.red.opacity(0.16)
+                                                ))
+                                                .help("Remove saved lyrics for \(item.title)")
+                                            }
+                                            .padding(.vertical, 6)
+
+                                            if item.id != store.savedLyricsItems.last?.id {
+                                                Divider()
+                                                    .opacity(0.45)
+                                            }
+                                        }
+                                    }
+                                    .padding(.horizontal, 8)
+                                }
+                                .frame(maxHeight: 220)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.primary.opacity(0.035))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -1729,5 +1816,8 @@ struct MusicModulePreferencesView: View {
         .animation(preferencesDisclosureAnimation, value: settings.musicShowInCollapsedNotch)
         .animation(preferencesDisclosureAnimation, value: settings.musicUseAlbumAccent)
         .animation(preferencesDisclosureAnimation, value: settings.musicLyricsEnabled)
+        .onAppear {
+            store.refreshSavedLyricsList()
+        }
     }
 }

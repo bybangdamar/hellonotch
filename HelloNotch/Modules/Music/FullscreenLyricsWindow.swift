@@ -269,6 +269,7 @@ private struct FullscreenLyricsView: View {
     let onClose: () -> Void
 
     @State private var isLoadingPulse = false
+    @State private var showLyricsPicker = false
 
     private var isPlaying: Bool {
         store.currentTrack?.isPlaying == true && !store.isDisplayInactive
@@ -313,7 +314,6 @@ private struct FullscreenLyricsView: View {
             let leftWidth = showLyrics ? contentWidth * 0.40 : contentWidth
             let rightWidth = showLyrics ? contentWidth * 0.60 : 0
             let artworkSize: CGFloat = showLyrics ? 260 : 320
-            let sourceApp = MediaSourceAppResolver.shared.resolve(for: store.currentTrack?.bundleIdentifier)
 
             let p = max(0, min(1, transition.progress))
             let src = transition.sourceRect
@@ -536,20 +536,30 @@ private struct FullscreenLyricsView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
 
                 Button {
-                    store.reloadLyrics()
+                    showLyricsPicker = true
+                    store.loadLyricsCandidatesIfNeeded()
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    Image(systemName: "music.note.list")
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(store.isUsingManualLyricsOverride ? glowPalette.accent : .white.opacity(0.88))
                         .frame(width: 32, height: 32)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
-                    normalBackground: Color.white.opacity(0.12),
-                    hoverBackground: Color.white.opacity(0.22)
+                    normalBackground: store.isUsingManualLyricsOverride ? glowPalette.accent.opacity(0.20) : Color.white.opacity(0.12),
+                    hoverBackground: store.isUsingManualLyricsOverride ? glowPalette.accent.opacity(0.30) : Color.white.opacity(0.22)
                 ))
-                .disabled(store.lyricsState == .loading || store.currentTrack == nil)
-                .help("Reload Lyrics from LRCLIB")
+                .disabled(store.currentTrack == nil)
+                .help("Choose Lyrics Version from LRCLIB")
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                .popover(isPresented: $showLyricsPicker, arrowEdge: .bottom) {
+                    LyricsCandidatePickerView(
+                        store: store,
+                        accentColor: glowPalette.accent,
+                        showPreviewLine: true
+                    ) {
+                        showLyricsPicker = false
+                    }
+                }
             }
 
             Button {
@@ -804,7 +814,7 @@ private struct FullscreenLyricsView: View {
                                 activeIndex: store.activeLyricLineIndex,
                                 baseFontSize: settings.musicLyricsFontSize,
                                 glowColor: activeLyricGlowColor,
-                                isPlaying: isPlaying
+                                isPlaying: isPlaying && showLyrics
                             )
                             .id(line.id)
                         }
@@ -833,9 +843,14 @@ private struct FullscreenLyricsView: View {
                     }
                 }
                 .onChange(of: store.activeLyricLineIndex) { _, newIdx in
-                    guard let newIdx else { return }
+                    guard showLyrics, let newIdx else { return }
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
                         proxy.scrollTo(newIdx, anchor: UnitPoint(x: 0.5, y: 0.38))
+                    }
+                }
+                .onChange(of: showLyrics) { _, visible in
+                    if visible, let active = store.activeLyricLineIndex {
+                        proxy.scrollTo(active, anchor: UnitPoint(x: 0.5, y: 0.38))
                     }
                 }
             }
@@ -849,8 +864,6 @@ private struct SyncedLyricRowView: View {
     let baseFontSize: Double
     let glowColor: Color
     let isPlaying: Bool
-
-    @State private var rowWidth: CGFloat = 320
 
     private var distance: Int {
         guard let activeIndex else { return 3 }
@@ -891,16 +904,10 @@ private struct SyncedLyricRowView: View {
                 design: .rounded
             ))
             .foregroundStyle(.white.opacity(lineOpacity))
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { newWidth in
-                rowWidth = newWidth
-            }
             .modifier(
                 ActiveLyricSheenModifier(
                     isActive: isActive && isPlaying,
-                    tint: glowColor,
-                    lineWidth: rowWidth
+                    tint: glowColor
                 )
             )
             .shadow(color: isActive ? .white.opacity(0.30) : .clear, radius: isActive ? 6 : 0)
@@ -915,9 +922,9 @@ private struct SyncedLyricRowView: View {
 private struct ActiveLyricSheenModifier: ViewModifier {
     let isActive: Bool
     let tint: Color
-    let lineWidth: CGFloat
 
     @State private var startDate: Date = Date()
+    @State private var lineWidth: CGFloat = 320
 
     func body(content: Content) -> some View {
         if isActive {
@@ -930,6 +937,11 @@ private struct ActiveLyricSheenModifier: ViewModifier {
                         .color(tint)
                     )
                 )
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { newWidth in
+                lineWidth = newWidth
             }
             .onAppear { startDate = Date() }
         } else {
@@ -991,7 +1003,6 @@ private struct SingModeBackdropView: View {
                 Rectangle()
                     .fill(Color.white)
                     .colorEffect(shader)
-                    .drawingGroup(opaque: true)
             }
         }
         .onAppear {

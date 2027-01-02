@@ -733,6 +733,7 @@ struct NotchShellView: View {
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: settings.notchHeightLevel)
             .animation(.easeInOut(duration: 0.30), value: settings.notchShapeTheme)
             .animation(.easeInOut(duration: 0.20), value: settings.liquidGlassEnabled)
+            .animation(.easeInOut(duration: 0.22), value: settings.glassEffectMode)
             .animation(.easeInOut(duration: 0.18), value: settings.liquidGlassTintLevel)
             .animation(.easeInOut(duration: 0.22), value: settings.isDarkSurface)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: enabledModules.count)
@@ -804,6 +805,7 @@ struct NotchShellView: View {
             .onChange(of: settings.notchShapeTheme) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.skinMode) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.liquidGlassEnabled) { _, _ in triggerAppearancePreview() }
+            .onChange(of: settings.glassEffectMode) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.liquidGlassTintLevel) { _, _ in triggerAppearancePreview() }
             .onChange(of: settings.notchHeightLevel) { _, _ in triggerHeightPeekPreview() }
             .onChange(of: settings.showNotchBorder) { _, _ in triggerAppearancePreview() }
@@ -1340,6 +1342,7 @@ struct NotchShellView: View {
                 isDark: isDark,
                 intensity: tintFactor,
                 maskTopEdge: shouldMaskTopGlowEdge,
+                mode: settings.glassEffectMode,
                 showSpecularRim: !(isAnyGlowActive && settings.showNotchShadowGlow)
             )
         } else {
@@ -2120,7 +2123,14 @@ private struct ExpandedModuleContentView: View {
                         MusicView(
                             store: musicStore,
                             settings: settings,
-                            onOpenFullscreenLyrics: onOpenFullscreenLyrics
+                            onOpenFullscreenLyrics: onOpenFullscreenLyrics,
+                            onPopoverVisibilityChanged: { isPresented in
+                                state.isPopoverPresented = isPresented
+                                if isPresented {
+                                    state.cancelScheduledCollapse()
+                                    state.cancelMenuBarHold()
+                                }
+                            }
                         )
                     }
                 }

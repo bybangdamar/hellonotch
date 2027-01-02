@@ -268,6 +268,19 @@ final class PrayerTimesStore: ObservableObject {
             candidates.append(untilReminder + 0.5)
         }
 
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = activeCoordinates.timeZone
+        if let nextMidnight = cal.nextDate(
+            after: now,
+            matching: DateComponents(hour: 0, minute: 0, second: 2),
+            matchingPolicy: .nextTime
+        ) {
+            let untilMidnight = nextMidnight.timeIntervalSince(now)
+            if untilMidnight > 0.5 {
+                candidates.append(untilMidnight)
+            }
+        }
+
         if isReminderGlowActive {
             candidates.append(60.0)
         }
@@ -287,7 +300,9 @@ final class PrayerTimesStore: ObservableObject {
             target = upcoming
         } else {
             // After Isha: cache tomorrow's Fajr so we don't recalculate every tick.
-            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86400)
+            var cityCal = Calendar(identifier: .gregorian)
+            cityCal.timeZone = coords.timeZone
+            let tomorrow = cityCal.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86400)
             let tomorrowKey = Self.dayKey(for: tomorrow, timeZone: coords.timeZone)
             if cachedTomorrowDayKey != tomorrowKey || cachedTomorrowFajr == nil {
                 let tomorrowSchedule = PrayerTimesCalculator.calculateSchedule(

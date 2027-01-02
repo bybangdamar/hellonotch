@@ -24,6 +24,12 @@ final class MusicStore: ObservableObject {
     @Published private(set) var cachedLyricsCount: Int = 0
     @Published private(set) var lyricTimeOffset: TimeInterval = 0.0
     @Published private(set) var lyricSpeedMultiplier: Double = 1.0
+    @Published private(set) var isUsingManualLyricsOverride: Bool = false
+    @Published private(set) var activeLyricsLRCLIBID: Int? = nil
+    @Published private(set) var lyricsCandidates: [LyricsCandidate] = []
+    @Published private(set) var isLoadingLyricsCandidates: Bool = false
+    @Published private(set) var lyricsCandidatesError: String? = nil
+    @Published private(set) var savedLyricsItems: [SavedLyricsSummary] = []
     @Published private(set) var isDisplayInactive: Bool = false
 
     static let syncOptions: [TimeInterval] = [-1.25, -1.00, -0.75, -0.50, -0.25, 0.00, 0.25, 0.50, 0.75, 1.00, 1.25]
@@ -83,6 +89,8 @@ final class MusicStore: ObservableObject {
     private var lastTrackIdentityKey: String?
     private var activeLyricsCacheKey: String?
     private var resolvedLyricsCacheKey: String?
+    private var lyricsCandidatesTrackKey: String?
+    private var lyricsCandidatesTask: Task<Void, Never>?
     private var syncSaveWorkItem: DispatchWorkItem?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
@@ -235,6 +243,7 @@ final class MusicStore: ObservableObject {
         fullArtworkEvictWorkItem?.cancel()
         syncSaveWorkItem?.cancel()
         lyricsFetchTask?.cancel()
+        lyricsCandidatesTask?.cancel()
         hdArtworkFetchTask?.cancel()
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers {
@@ -355,6 +364,176 @@ final class MusicStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: workItem)
     }
 
+    // MARK: - Manual Lyrics Selection & Override
+
+    func loadLyricsCandidatesIfNeeded(force: Bool = false) {
+        guard settings.musicModuleEnabled,
+              settings.musicLyricsEnabled,
+              let track = currentTrack else { return }
+
+        let key = LyricsService.makeCacheKey(
+            title: track.title,
+            artist: track.artist,
+            duration: track.duration
+        )
+
+        if !force, lyricsCandidatesTrackKey == key, !lyricsCandidates.isEmpty {
+            return
+        }
+        if !force, lyricsCandidatesTrackKey == key, isLoadingLyricsCandidates, lyricsCandidatesTask != nil {
+            return
+        }
+
+        lyricsCandidatesTask?.cancel()
+        lyricsCandidatesTrackKey = key
+        isLoadingLyricsCandidates = true
+        lyricsCandidatesError = nil
+
+        let title = track.title
+        let artist = track.artist
+        let duration = track.duration
+
+        lyricsCandidatesTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let results = try await self.lyricsService.searchCandidates(
+                    title: title,
+                    artist: artist,
+                    duration: duration
+                )
+                guard !Task.isCancelled, self.lyricsCandidatesTrackKey == key else { return }
+                self.lyricsCandidates = results
+                self.isLoadingLyricsCandidates = false
+                self.lyricsCandidatesTask = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, self.lyricsCandidatesTrackKey == key else { return }
+                self.lyricsCandidatesError = "Couldn't load candidates from LRCLIB."
+                self.isLoadingLyricsCandidates = false
+                self.lyricsCandidatesTask = nil
+            }
+        }
+    }
+
+    func selectManualLyricsCandidate(_ candidate: LyricsCandidate) {
+        guard let track = currentTrack else { return }
+        let key = LyricsService.makeCacheKey(
+            title: track.title,
+            artist: track.artist,
+            duration: track.duration
+        )
+
+        lyricsFetchTask?.cancel()
+        lyricsFetchTask = nil
+        syncSaveWorkItem?.cancel()
+        syncSaveWorkItem = nil
+
+        let title = track.title
+        let artist = track.artist
+        let duration = track.duration
+
+        // Show a brief reload animation in the lyrics view while persisting the override
+        activeLyricsCacheKey = key
+        resolvedLyricsCacheKey = key
+        lyricsState = .loading
+        activeLyricLineIndex = nil
+        lyricTimeOffset = 0.0
+        lyricSpeedMultiplier = 1.0
+        isUsingManualLyricsOverride = true
+        activeLyricsLRCLIBID = candidate.lrclibID
+
+        Task { [weak self] in
+            guard let self else { return }
+            async let saveTask = self.lyricsService.saveOverride(
+                title: title,
+                artist: artist,
+                duration: duration,
+                candidate: candidate
+            )
+            try? await Task.sleep(for: .milliseconds(160))
+            let (_, summaries) = await saveTask
+            guard self.activeLyricsCacheKey == key,
+                  self.isUsingManualLyricsOverride,
+                  self.activeLyricsLRCLIBID == candidate.lrclibID else {
+                self.savedLyricsItems = summaries
+                self.cachedLyricsCount = summaries.count
+                return
+            }
+            self.lyricsState = candidate.asLoadState
+            self.savedLyricsItems = summaries
+            self.cachedLyricsCount = summaries.count
+            self.updateActiveLyricLineIndex()
+        }
+    }
+
+    func resetLyricsToAuto() {
+        guard let track = currentTrack else { return }
+        let key = LyricsService.makeCacheKey(
+            title: track.title,
+            artist: track.artist,
+            duration: track.duration
+        )
+
+        lyricsFetchTask?.cancel()
+        lyricsFetchTask = nil
+        syncSaveWorkItem?.cancel()
+        syncSaveWorkItem = nil
+        isUsingManualLyricsOverride = false
+        activeLyricsLRCLIBID = nil
+        resolvedLyricsCacheKey = nil
+        activeLyricsCacheKey = nil
+        activeLyricLineIndex = nil
+        lyricsState = .loading
+        lyricTimeOffset = 0.0
+        lyricSpeedMultiplier = 1.0
+
+        Task { [weak self] in
+            guard let self else { return }
+            async let removeTask = self.lyricsService.removeOverride(key: key)
+            try? await Task.sleep(for: .milliseconds(160))
+            let summaries = await removeTask
+            self.savedLyricsItems = summaries
+            self.cachedLyricsCount = summaries.count
+            self.syncLyricsLifecycle()
+        }
+    }
+
+    func refreshSavedLyricsList() {
+        Task { [weak self] in
+            guard let self else { return }
+            let summaries = await self.lyricsService.listSavedLyrics()
+            self.savedLyricsItems = summaries
+            self.cachedLyricsCount = summaries.count
+        }
+    }
+
+    func deleteSavedLyrics(key: String) {
+        if resolvedLyricsCacheKey == key {
+            lyricsFetchTask?.cancel()
+            lyricsFetchTask = nil
+            resolvedLyricsCacheKey = nil
+            activeLyricsCacheKey = nil
+            isUsingManualLyricsOverride = false
+            activeLyricsLRCLIBID = nil
+            lyricTimeOffset = 0.0
+            lyricSpeedMultiplier = 1.0
+            activeLyricLineIndex = nil
+            if !settings.musicLyricsEnabled {
+                lyricsState = .idle
+            }
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            let summaries = await self.lyricsService.removeSavedEntry(key: key)
+            self.savedLyricsItems = summaries
+            self.cachedLyricsCount = summaries.count
+            if self.resolvedLyricsCacheKey == nil {
+                self.syncLyricsLifecycle()
+            }
+        }
+    }
+
     // MARK: - Lyrics Cache Management
 
     func reloadLyrics() {
@@ -368,6 +547,11 @@ final class MusicStore: ObservableObject {
             duration: track.duration
         )
 
+        let preservedOverrideID = isUsingManualLyricsOverride ? activeLyricsLRCLIBID : nil
+        let previousState = lyricsState
+        let previousOffset = lyricTimeOffset
+        let previousSpeed = lyricSpeedMultiplier
+
         lyricsFetchTask?.cancel()
         lyricsFetchTask = nil
         syncSaveWorkItem?.cancel()
@@ -375,8 +559,6 @@ final class MusicStore: ObservableObject {
         activeLyricsCacheKey = key
         resolvedLyricsCacheKey = nil
         activeLyricLineIndex = nil
-        lyricTimeOffset = 0.0
-        lyricSpeedMultiplier = 1.0
         lyricsState = .loading
 
         let title = track.title
@@ -384,11 +566,69 @@ final class MusicStore: ObservableObject {
         let duration = track.duration
         let cacheLimit = settings.musicLyricsCacheLimit
 
+        if let overrideID = preservedOverrideID {
+            isUsingManualLyricsOverride = true
+            activeLyricsLRCLIBID = overrideID
+
+            lyricsFetchTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let result = try await self.lyricsService.reloadOverride(
+                        title: title,
+                        artist: artist,
+                        duration: duration,
+                        lrclibID: overrideID
+                    )
+                    guard !Task.isCancelled, self.activeLyricsCacheKey == key else { return }
+                    if let result {
+                        self.lyricsState = result.state
+                        self.lyricTimeOffset = result.offset
+                        self.lyricSpeedMultiplier = result.speed
+                        self.isUsingManualLyricsOverride = true
+                        self.activeLyricsLRCLIBID = result.lrclibID ?? overrideID
+                    } else {
+                        self.lyricsState = previousState
+                        self.lyricTimeOffset = previousOffset
+                        self.lyricSpeedMultiplier = previousSpeed
+                    }
+                    self.resolvedLyricsCacheKey = key
+                    let summaries = await self.lyricsService.listSavedLyrics()
+                    if !Task.isCancelled {
+                        self.savedLyricsItems = summaries
+                        self.cachedLyricsCount = summaries.count
+                    }
+                    self.lyricsFetchTask = nil
+                    self.updateActiveLyricLineIndex()
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled, self.activeLyricsCacheKey == key else { return }
+                    // Keep the user's selected override on transient network failures
+                    self.lyricsState = previousState
+                    self.lyricTimeOffset = previousOffset
+                    self.lyricSpeedMultiplier = previousSpeed
+                    self.isUsingManualLyricsOverride = true
+                    self.activeLyricsLRCLIBID = overrideID
+                    self.resolvedLyricsCacheKey = key
+                    self.lyricsFetchTask = nil
+                    self.updateActiveLyricLineIndex()
+                }
+            }
+            return
+        }
+
+        lyricTimeOffset = 0.0
+        lyricSpeedMultiplier = 1.0
+        isUsingManualLyricsOverride = false
+        activeLyricsLRCLIBID = nil
+
         lyricsFetchTask = Task { [weak self] in
             guard let self else { return }
-            let countAfterRemove = await self.lyricsService.removeCacheEntry(key: key)
+            _ = await self.lyricsService.removeCacheEntry(key: key)
+            let summariesAfterRemove = await self.lyricsService.listSavedLyrics()
             guard !Task.isCancelled, self.activeLyricsCacheKey == key else { return }
-            self.cachedLyricsCount = countAfterRemove
+            self.savedLyricsItems = summariesAfterRemove
+            self.cachedLyricsCount = summariesAfterRemove.count
 
             do {
                 let result = try await self.lyricsService.fetchAndCache(
@@ -401,9 +641,13 @@ final class MusicStore: ObservableObject {
                 self.lyricsState = result.state
                 self.lyricTimeOffset = result.offset
                 self.lyricSpeedMultiplier = result.speed
+                self.isUsingManualLyricsOverride = result.isOverride
+                self.activeLyricsLRCLIBID = result.lrclibID
                 self.resolvedLyricsCacheKey = key
-                if let count = result.cacheCount {
-                    self.cachedLyricsCount = count
+                let summaries = await self.lyricsService.listSavedLyrics()
+                if !Task.isCancelled {
+                    self.savedLyricsItems = summaries
+                    self.cachedLyricsCount = summaries.count
                 }
                 self.lyricsFetchTask = nil
                 self.updateActiveLyricLineIndex()
@@ -420,8 +664,10 @@ final class MusicStore: ObservableObject {
     func pruneLyricsCache(to limit: Int) {
         Task { [weak self] in
             guard let self else { return }
-            let count = await self.lyricsService.pruneCache(to: limit)
-            self.cachedLyricsCount = count
+            _ = await self.lyricsService.pruneCache(to: limit)
+            let summaries = await self.lyricsService.listSavedLyrics()
+            self.savedLyricsItems = summaries
+            self.cachedLyricsCount = summaries.count
         }
     }
 
@@ -433,6 +679,8 @@ final class MusicStore: ObservableObject {
         activeLyricLineIndex = nil
         lyricTimeOffset = 0.0
         lyricSpeedMultiplier = 1.0
+        isUsingManualLyricsOverride = false
+        activeLyricsLRCLIBID = nil
         if !settings.musicLyricsEnabled {
             lyricsState = .idle
         }
@@ -440,6 +688,7 @@ final class MusicStore: ObservableObject {
             guard let self else { return }
             let count = await self.lyricsService.clearCache()
             self.cachedLyricsCount = count
+            self.savedLyricsItems = []
             self.syncLyricsLifecycle()
         }
     }
@@ -449,8 +698,11 @@ final class MusicStore: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
             guard !Task.isCancelled, let self else { return }
-            let count = await self.lyricsService.performStartupMaintenance(limit: limit)
-            self.cachedLyricsCount = count
+            _ = await self.lyricsService.performStartupMaintenance(limit: limit)
+            let summaries = await self.lyricsService.listSavedLyrics()
+            guard !Task.isCancelled else { return }
+            self.savedLyricsItems = summaries
+            self.cachedLyricsCount = summaries.count
         }
     }
 
@@ -521,6 +773,12 @@ final class MusicStore: ObservableObject {
         syncSaveWorkItem = nil
         lyricsFetchTask?.cancel()
         lyricsFetchTask = nil
+        lyricsCandidatesTask?.cancel()
+        lyricsCandidatesTask = nil
+        lyricsCandidatesTrackKey = nil
+        lyricsCandidates = []
+        isLoadingLyricsCandidates = false
+        lyricsCandidatesError = nil
         hdArtworkFetchTask?.cancel()
         hdArtworkFetchTask = nil
         hdArtworkFetcher.clearCache()
@@ -531,6 +789,8 @@ final class MusicStore: ObservableObject {
         artworkSourceMaxDimension = 0
         activeLyricsCacheKey = nil
         resolvedLyricsCacheKey = nil
+        isUsingManualLyricsOverride = false
+        activeLyricsLRCLIBID = nil
         service.stop()
         isEngineRunning = false
         clearTrackState()
@@ -584,6 +844,15 @@ final class MusicStore: ObservableObject {
         let trackIdentityKey = "\(track.bundleIdentifier ?? "")|\(track.title)|\(track.artist)"
         let trackIdentityChanged = (trackIdentityKey != lastTrackIdentityKey)
         lastTrackIdentityKey = trackIdentityKey
+
+        if trackIdentityChanged {
+            lyricsCandidatesTask?.cancel()
+            lyricsCandidatesTask = nil
+            lyricsCandidatesTrackKey = nil
+            lyricsCandidates = []
+            isLoadingLyricsCandidates = false
+            lyricsCandidatesError = nil
+        }
 
         currentTrack = track
         playbackClock.elapsedTime = track.interpolatedElapsedTime()
@@ -693,6 +962,12 @@ final class MusicStore: ObservableObject {
         isCollapsedIndicatorPausedHidden = false
         lyricsFetchTask?.cancel()
         lyricsFetchTask = nil
+        lyricsCandidatesTask?.cancel()
+        lyricsCandidatesTask = nil
+        lyricsCandidatesTrackKey = nil
+        lyricsCandidates = []
+        isLoadingLyricsCandidates = false
+        lyricsCandidatesError = nil
         hdArtworkFetchTask?.cancel()
         hdArtworkFetchTask = nil
         hdArtworkResolvedKey = nil
@@ -702,6 +977,8 @@ final class MusicStore: ObservableObject {
         artworkSourceMaxDimension = 0
         activeLyricsCacheKey = nil
         resolvedLyricsCacheKey = nil
+        isUsingManualLyricsOverride = false
+        activeLyricsLRCLIBID = nil
         lyricsState = .idle
         activeLyricLineIndex = nil
         lyricTimeOffset = 0.0
@@ -751,7 +1028,7 @@ final class MusicStore: ObservableObject {
         lyricsFetchTask = Task { [weak self] in
             guard let self else { return }
 
-            // 1. Always check local disk cache first (works completely offline)
+            // 1. Always check local override & disk cache first (works completely offline)
             if let cached = await self.lyricsService.lookupCache(
                 title: title,
                 artist: artist,
@@ -761,6 +1038,8 @@ final class MusicStore: ObservableObject {
                 self.lyricsState = cached.state
                 self.lyricTimeOffset = cached.offset
                 self.lyricSpeedMultiplier = cached.speed
+                self.isUsingManualLyricsOverride = cached.isOverride
+                self.activeLyricsLRCLIBID = cached.lrclibID
                 self.resolvedLyricsCacheKey = key
                 self.lyricsFetchTask = nil
                 self.updateActiveLyricLineIndex()
@@ -780,6 +1059,8 @@ final class MusicStore: ObservableObject {
             self.lyricsState = .loading
             self.lyricTimeOffset = 0.0
             self.lyricSpeedMultiplier = 1.0
+            self.isUsingManualLyricsOverride = false
+            self.activeLyricsLRCLIBID = nil
             do {
                 try await Task.sleep(for: .milliseconds(coalesceMs))
                 guard !Task.isCancelled, self.activeLyricsCacheKey == key else { return }
@@ -794,9 +1075,13 @@ final class MusicStore: ObservableObject {
                 self.lyricsState = result.state
                 self.lyricTimeOffset = result.offset
                 self.lyricSpeedMultiplier = result.speed
+                self.isUsingManualLyricsOverride = result.isOverride
+                self.activeLyricsLRCLIBID = result.lrclibID
                 self.resolvedLyricsCacheKey = key
-                if let count = result.cacheCount {
-                    self.cachedLyricsCount = count
+                let summaries = await self.lyricsService.listSavedLyrics()
+                if !Task.isCancelled {
+                    self.savedLyricsItems = summaries
+                    self.cachedLyricsCount = summaries.count
                 }
                 self.lyricsFetchTask = nil
                 self.updateActiveLyricLineIndex()

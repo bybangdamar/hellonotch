@@ -194,8 +194,10 @@ struct MusicView: View {
     @ObservedObject var store: MusicStore
     @ObservedObject var settings: AppSettings
     let onOpenFullscreenLyrics: () -> Void
+    var onPopoverVisibilityChanged: ((Bool) -> Void)? = nil
 
     @State private var isLoadingPulse = false
+    @State private var showLyricsPicker = false
 
     private var ambientTint: Color {
         if settings.musicUseAlbumAccent, let albumColor = store.albumAccentColor {
@@ -226,6 +228,12 @@ struct MusicView: View {
         }
         .padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: showLyricsPicker) { _, newValue in
+            onPopoverVisibilityChanged?(newValue)
+        }
+        .onDisappear {
+            onPopoverVisibilityChanged?(false)
+        }
     }
 
     // MARK: - Active Playback Card
@@ -496,19 +504,29 @@ struct MusicView: View {
                 }
 
                 Button {
-                    store.reloadLyrics()
+                    showLyricsPicker = true
+                    store.loadLyricsCandidatesIfNeeded()
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    Image(systemName: "music.note.list")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.primary.opacity(0.74))
+                        .foregroundStyle(store.isUsingManualLyricsOverride ? glowPalette.accent : .primary.opacity(0.74))
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(HoverCircleIconButtonStyle(
-                    normalBackground: Color.primary.opacity(0.08),
-                    hoverBackground: Color.primary.opacity(0.16)
+                    normalBackground: store.isUsingManualLyricsOverride ? glowPalette.accent.opacity(0.16) : Color.primary.opacity(0.08),
+                    hoverBackground: store.isUsingManualLyricsOverride ? glowPalette.accent.opacity(0.24) : Color.primary.opacity(0.16)
                 ))
-                .disabled(store.lyricsState == .loading)
-                .help("Reload Lyrics from LRCLIB")
+                .disabled(store.currentTrack == nil)
+                .help("Choose Lyrics Version from LRCLIB")
+                .popover(isPresented: $showLyricsPicker, arrowEdge: .bottom) {
+                    LyricsCandidatePickerView(
+                        store: store,
+                        accentColor: glowPalette.accent,
+                        showPreviewLine: false
+                    ) {
+                        showLyricsPicker = false
+                    }
+                }
             }
 
             Button {

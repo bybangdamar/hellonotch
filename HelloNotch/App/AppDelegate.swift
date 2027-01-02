@@ -26,10 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Also runs on first launch after upgrading from builds that did not store lastRunBuildVersion.
         // On a fresh install, these disposable cache directories are empty so this is a safe no-op.
-        URLCache.shared.removeAllCachedResponses()
-
+        // Deferred by 9s to keep cold launch instant alongside other startup disk maintenance.
         let bundleID = Bundle.main.bundleIdentifier ?? "id.hello.notch"
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 9.0) {
+            URLCache.shared.removeAllCachedResponses()
+
             let fm = FileManager.default
 
             // 1. ~/Library/Caches/<bundleID>/
@@ -38,18 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Self.removeDirectoryContents(at: appCacheDir, fileManager: fm)
             }
 
-            // 2. ~/Library/Application Support/Hello Notch/LyricsCache/
-            if let appSupportBase = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-                let lyricsCacheDir = appSupportBase
-                    .appendingPathComponent("Hello Notch", isDirectory: true)
-                    .appendingPathComponent("LyricsCache", isDirectory: true)
-                Self.removeDirectoryContents(at: lyricsCacheDir, fileManager: fm)
-            }
-
-            // 3. ~/Documents/Hello Notch/.incoming/ (abandoned Scan to Send .part files only)
+            // 2. ~/Documents/Hello Notch/.incoming/ (abandoned Scan to Send .part files only)
             LocalReceiveFileStorage.cleanupIncomingStagingDirectory()
 
-            // 4. Temp Dropzone_*.zip archives in temporaryDirectory
+            // 3. Temp Dropzone_*.zip archives in temporaryDirectory
             let tempDir = fm.temporaryDirectory
             if let tempFiles = try? fm.contentsOfDirectory(
                 at: tempDir,

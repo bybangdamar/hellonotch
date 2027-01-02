@@ -50,11 +50,11 @@ Auto-sized dynamically using `NSString.size(withAttributes:)` with compact bound
 
 ## 3. Visual Tokens & Theming
 
-### 3.1 Theme & Liquid Glass (`NotchLiquidGlassSurface`)
+### 3.1 Theme & Frosted Glass (`NotchLiquidGlassSurface`)
 - **Dark** (default): Pure black (`Color.black`) blending seamlessly into the hardware notch.
 - **Light**: Clean light surface (`Color(white: 0.96)`) with adaptive `.primary` ink and `NotchColorSystem` contrast tokens.
 - **Auto**: Automatically follows macOS System appearance (`Dark` / `Light`) via `AppleInterfaceThemeChangedNotification`.
-- **Liquid Glass Toggle & Glass Tint (`20%–100%`)**: Independent translucent macOS glass surface (`NSVisualEffectView` `.hudWindow`, `blendingMode = .behindWindow`, `state = .active`, diagonal specular rim & inner thickness ring) that works consistently across **Dark**, **Light**, and **Auto** in **minimized, preview, and full** notch states. Preferences cards use `LiquidGlassCard` (native `.glassEffect` on macOS 26+ with `NSVisualEffectView` fallback on macOS 15.6+).
+- **Frosted Glass Toggle & Glass Tint (`20%–100%`)**: Independent translucent macOS glass surface (`NSVisualEffectView` `.hudWindow`, `blendingMode = .behindWindow`, `state = .active`, diagonal specular rim & inner thickness ring) that works consistently across **Dark**, **Light**, and **Auto** in **minimized, preview, and full** notch states. Preferences cards use `LiquidGlassCard` (native `.glassEffect` on macOS 26+ with `NSVisualEffectView` fallback on macOS 15.6+).
 
 ### 3.2 Notch Height Slider
 - **5-step slider** (`-4px`, `-3px`, `-2px`, `-1px`, `0px`; default `0px`).

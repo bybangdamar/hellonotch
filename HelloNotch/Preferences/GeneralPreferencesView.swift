@@ -81,7 +81,7 @@ struct GeneralPreferencesView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Liquid Glass", isOn: $settings.liquidGlassEnabled)
+                    Toggle("Glass Effect", isOn: $settings.liquidGlassEnabled)
                         .pointerOnHover()
                     Text("Translucent macOS glass surface for Dark, Light, and Auto modes.")
                         .font(.caption)
@@ -89,7 +89,22 @@ struct GeneralPreferencesView: View {
 
                     if settings.liquidGlassEnabled {
                         HStack {
-                            Text("Glass Tint")
+                            Text("Glass Style")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(.primary.opacity(0.86))
+                                .frame(width: 140, alignment: .leading)
+                            Spacer()
+                            PreferencesSegmentedControl(
+                                options: Array(GlassEffectMode.allCases),
+                                selection: settings.glassEffectMode,
+                                title: \.displayName
+                            ) { settings.glassEffectMode = $0 }
+                        }
+                        .padding(.top, 2)
+                        .transition(.opacity)
+
+                        HStack {
+                            Text(settings.glassEffectMode == .liquid ? "Glass Opacity" : "Glass Tint")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.primary.opacity(0.86))
                                 .frame(width: 140, alignment: .leading)
@@ -108,9 +123,23 @@ struct GeneralPreferencesView: View {
                         }
                         .padding(.top, 2)
                         .transition(.opacity)
+
+                        if settings.glassEffectMode == .liquid {
+                            Group {
+                                if #available(macOS 26.0, *) {
+                                    Text("Uses native macOS Liquid Glass refraction (Control Center style).")
+                                } else {
+                                    Text("Requires macOS 26+ for optical refraction. Automatically uses Frosted Glass on macOS 15.")
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .transition(.opacity)
+                        }
                     }
                 }
                 .animation(.spring(response: 0.28, dampingFraction: 0.90), value: settings.liquidGlassEnabled)
+                .animation(.spring(response: 0.28, dampingFraction: 0.90), value: settings.glassEffectMode)
 
                 HStack {
                     Text("Notch Height")

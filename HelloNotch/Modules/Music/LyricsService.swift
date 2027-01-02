@@ -27,6 +27,9 @@ nonisolated struct CachedLyricsEntry: Codable, Equatable, Sendable {
     let cachedAt: Date
     var lyricTimeOffset: TimeInterval?
     var lyricSpeedMultiplier: Double?
+    var album: String?
+    var lrclibID: Int?
+    var lastAccessedAt: Date?
 
     static let notFoundTTL: TimeInterval = 3 * 24 * 3600
 
@@ -40,7 +43,10 @@ nonisolated struct CachedLyricsEntry: Codable, Equatable, Sendable {
         plainLines: [String],
         cachedAt: Date,
         lyricTimeOffset: TimeInterval? = nil,
-        lyricSpeedMultiplier: Double? = nil
+        lyricSpeedMultiplier: Double? = nil,
+        album: String? = nil,
+        lrclibID: Int? = nil,
+        lastAccessedAt: Date? = nil
     ) {
         self.cacheKey = cacheKey
         self.title = title
@@ -52,6 +58,9 @@ nonisolated struct CachedLyricsEntry: Codable, Equatable, Sendable {
         self.cachedAt = cachedAt
         self.lyricTimeOffset = lyricTimeOffset
         self.lyricSpeedMultiplier = lyricSpeedMultiplier
+        self.album = album
+        self.lrclibID = lrclibID
+        self.lastAccessedAt = lastAccessedAt
     }
 
     var resolvedOffset: TimeInterval {
@@ -95,6 +104,22 @@ nonisolated struct LyricsLookupResult: Equatable, Sendable {
     let state: LyricsLoadState
     let offset: TimeInterval
     let speed: Double
+    let isOverride: Bool
+    let lrclibID: Int?
+
+    init(
+        state: LyricsLoadState,
+        offset: TimeInterval,
+        speed: Double,
+        isOverride: Bool = false,
+        lrclibID: Int? = nil
+    ) {
+        self.state = state
+        self.offset = offset
+        self.speed = speed
+        self.isOverride = isOverride
+        self.lrclibID = lrclibID
+    }
 }
 
 nonisolated struct LyricsFetchResult: Equatable, Sendable {
@@ -102,6 +127,88 @@ nonisolated struct LyricsFetchResult: Equatable, Sendable {
     let offset: TimeInterval
     let speed: Double
     let cacheCount: Int?
+    let isOverride: Bool
+    let lrclibID: Int?
+
+    init(
+        state: LyricsLoadState,
+        offset: TimeInterval,
+        speed: Double,
+        cacheCount: Int?,
+        isOverride: Bool = false,
+        lrclibID: Int? = nil
+    ) {
+        self.state = state
+        self.offset = offset
+        self.speed = speed
+        self.cacheCount = cacheCount
+        self.isOverride = isOverride
+        self.lrclibID = lrclibID
+    }
+}
+
+nonisolated struct LyricsCandidate: Identifiable, Equatable, Sendable {
+    let id: String
+    let lrclibID: Int?
+    let trackName: String
+    let artistName: String
+    let albumName: String
+    let duration: TimeInterval
+    let kind: LyricsPayloadKind
+    let syncedLines: [LyricLine]
+    let plainLines: [String]
+    let firstLyricPreview: String?
+
+    var formattedDuration: String {
+        guard duration.isFinite, duration > 0 else { return "--:--" }
+        let total = Int(duration.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    var statusLabel: String {
+        switch kind {
+        case .synced: return "Synced"
+        case .plain: return "Plain"
+        case .instrumental: return "Instrumental"
+        case .notFound: return "None"
+        }
+    }
+
+    var asLoadState: LyricsLoadState {
+        switch kind {
+        case .synced: return syncedLines.isEmpty ? .notFound : .synced(syncedLines)
+        case .plain: return plainLines.isEmpty ? .notFound : .plain(plainLines)
+        case .instrumental: return .instrumental
+        case .notFound: return .notFound
+        }
+    }
+}
+
+nonisolated struct SavedLyricsSummary: Identifiable, Equatable, Sendable {
+    let cacheKey: String
+    let title: String
+    let artist: String
+    let album: String?
+    let duration: Int
+    let kind: LyricsPayloadKind
+    let isOverride: Bool
+    let updatedAt: Date
+
+    var id: String { cacheKey }
+
+    var formattedDuration: String {
+        guard duration > 0 else { return "--:--" }
+        return String(format: "%d:%02d", duration / 60, duration % 60)
+    }
+
+    var statusLabel: String {
+        switch kind {
+        case .synced: return "Synced"
+        case .plain: return "Plain"
+        case .instrumental: return "Instrumental"
+        case .notFound: return "Not Found"
+        }
+    }
 }
 
 // MARK: - Sanitizer
@@ -604,145 +711,310 @@ nonisolated enum LRCParser {
 actor LyricsDiskCache {
     private let fileManager = FileManager.default
     private let appSupportDirectory: URL
-    private let cacheDirectory: URL
+    private let lyricsDirectory: URL
+    private let legacyCacheDirectory: URL
+    private let cacheFileURL: URL
+    private let overridesFileURL: URL
+
+    private var didLoad = false
+    private var cacheEntries: [String: CachedLyricsEntry] = [:]
+    private var overrideEntries: [String: CachedLyricsEntry] = [:]
 
     init(customCacheDirectory: URL? = nil) {
         if let customCacheDirectory {
             self.appSupportDirectory = customCacheDirectory.deletingLastPathComponent()
-            self.cacheDirectory = customCacheDirectory
+            self.lyricsDirectory = customCacheDirectory
+            self.legacyCacheDirectory = customCacheDirectory
         } else {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory
-            let appDir = base.appendingPathComponent("Hello Notch", isDirectory: true)
+            let appDir = base.appendingPathComponent("HelloNotch", isDirectory: true)
             self.appSupportDirectory = appDir
-            self.cacheDirectory = appDir.appendingPathComponent("LyricsCache", isDirectory: true)
+            self.lyricsDirectory = appDir.appendingPathComponent("Lyrics", isDirectory: true)
+            self.legacyCacheDirectory = base
+                .appendingPathComponent("Hello Notch", isDirectory: true)
+                .appendingPathComponent("LyricsCache", isDirectory: true)
         }
-    }
-
-    private func fileURL(for key: String) -> URL {
-        cacheDirectory.appendingPathComponent("\(key).json", isDirectory: false)
+        self.cacheFileURL = lyricsDirectory.appendingPathComponent("lyrics_cache.json", isDirectory: false)
+        self.overridesFileURL = lyricsDirectory.appendingPathComponent("lyrics_overrides.json", isDirectory: false)
     }
 
     private func ensureDirectories() {
         let dirAttrs: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
         try? fileManager.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
-        try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
+        try? fileManager.createDirectory(at: lyricsDirectory, withIntermediateDirectories: true, attributes: dirAttrs)
         try? fileManager.setAttributes(dirAttrs, ofItemAtPath: appSupportDirectory.path)
-        try? fileManager.setAttributes(dirAttrs, ofItemAtPath: cacheDirectory.path)
+        try? fileManager.setAttributes(dirAttrs, ofItemAtPath: lyricsDirectory.path)
+    }
+
+    private func loadIfNeeded() {
+        guard !didLoad else { return }
+        didLoad = true
+        ensureDirectories()
+
+        if fileManager.fileExists(atPath: overridesFileURL.path),
+           let data = try? Data(contentsOf: overridesFileURL),
+           let decoded = try? JSONDecoder().decode([String: CachedLyricsEntry].self, from: data) {
+            overrideEntries = decoded
+        }
+
+        if fileManager.fileExists(atPath: cacheFileURL.path),
+           let data = try? Data(contentsOf: cacheFileURL),
+           let decoded = try? JSONDecoder().decode([String: CachedLyricsEntry].self, from: data) {
+            cacheEntries = decoded
+        } else {
+            migrateLegacyCacheIfPresent()
+        }
+    }
+
+    private func migrateLegacyCacheIfPresent() {
+        guard legacyCacheDirectory != lyricsDirectory,
+              fileManager.fileExists(atPath: legacyCacheDirectory.path),
+              let urls = try? fileManager.contentsOfDirectory(
+                  at: legacyCacheDirectory,
+                  includingPropertiesForKeys: nil,
+                  options: [.skipsHiddenFiles]
+              ) else {
+            return
+        }
+
+        var migrated: [String: CachedLyricsEntry] = [:]
+        let decoder = JSONDecoder()
+        for url in urls where url.pathExtension.lowercased() == "json" {
+            guard let data = try? Data(contentsOf: url),
+                  let entry = try? decoder.decode(CachedLyricsEntry.self, from: data),
+                  !entry.isExpired() else {
+                continue
+            }
+            migrated[entry.cacheKey] = entry
+        }
+
+        if !migrated.isEmpty {
+            cacheEntries = migrated
+            persistCache()
+        }
+    }
+
+    private func persistCache() {
+        ensureDirectories()
+        guard let data = try? JSONEncoder().encode(cacheEntries) else { return }
+        do {
+            try data.write(to: cacheFileURL, options: [.atomic])
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cacheFileURL.path)
+        } catch {
+            return
+        }
+    }
+
+    private func persistOverrides() {
+        ensureDirectories()
+        guard let data = try? JSONEncoder().encode(overrideEntries) else { return }
+        do {
+            try data.write(to: overridesFileURL, options: [.atomic])
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: overridesFileURL.path)
+        } catch {
+            return
+        }
+    }
+
+    private func enforceFilePermissions() {
+        if fileManager.fileExists(atPath: cacheFileURL.path) {
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cacheFileURL.path)
+        }
+        if fileManager.fileExists(atPath: overridesFileURL.path) {
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: overridesFileURL.path)
+        }
     }
 
     func performStartupMaintenance(limit: Int) -> Int {
-        ensureDirectories()
-        let files = enumerateCacheFiles()
-        for url in files {
-            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        }
-        return pruneFiles(files, to: limit)
+        loadIfNeeded()
+        enforceFilePermissions()
+        return pruneCacheEntries(to: limit)
     }
 
-    func read(key: String) -> CachedLyricsEntry? {
-        ensureDirectories()
-        let url = fileURL(for: key)
-        guard fileManager.fileExists(atPath: url.path) else { return nil }
+    // MARK: - Overrides (Never pruned, never expire)
 
-        guard let data = try? Data(contentsOf: url),
-              let entry = try? JSONDecoder().decode(CachedLyricsEntry.self, from: data) else {
-            try? fileManager.removeItem(at: url)
-            return nil
+    func readOverride(key: String) -> CachedLyricsEntry? {
+        loadIfNeeded()
+        return overrideEntries[key]
+    }
+
+    func writeOverride(_ entry: CachedLyricsEntry) -> Int {
+        loadIfNeeded()
+        var stored = entry
+        stored.lastAccessedAt = Date()
+        overrideEntries[entry.cacheKey] = stored
+        persistOverrides()
+        return totalSavedCount()
+    }
+
+    func removeOverride(key: String) -> Int {
+        loadIfNeeded()
+        if overrideEntries.removeValue(forKey: key) != nil {
+            persistOverrides()
         }
+        return totalSavedCount()
+    }
+
+    // MARK: - Automatic Cache
+
+    func readCache(key: String) -> CachedLyricsEntry? {
+        loadIfNeeded()
+        guard var entry = cacheEntries[key] else { return nil }
 
         if entry.isExpired() {
-            try? fileManager.removeItem(at: url)
+            cacheEntries.removeValue(forKey: key)
+            persistCache()
             return nil
         }
 
-        try? fileManager.setAttributes(
-            [.modificationDate: Date(), .posixPermissions: 0o600],
-            ofItemAtPath: url.path
-        )
+        entry.lastAccessedAt = Date()
+        cacheEntries[key] = entry
+        persistCache()
         return entry
     }
 
-    func write(_ entry: CachedLyricsEntry, limit: Int) -> Int {
-        ensureDirectories()
-        let url = fileURL(for: entry.cacheKey)
-        guard let data = try? JSONEncoder().encode(entry) else {
-            return enumerateCacheFiles().count
-        }
-
-        do {
-            try data.write(to: url, options: [.atomic])
-            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        } catch {
-            return enumerateCacheFiles().count
-        }
-
-        return prune(to: limit)
+    func writeCache(_ entry: CachedLyricsEntry, limit: Int) -> Int {
+        loadIfNeeded()
+        var stored = entry
+        stored.lastAccessedAt = Date()
+        cacheEntries[entry.cacheKey] = stored
+        let count = pruneCacheEntries(to: limit, forcePersist: true)
+        return count
     }
 
     func updateAdjustments(key: String, offset: TimeInterval, speed: Double) {
-        ensureDirectories()
-        let url = fileURL(for: key)
-        guard fileManager.fileExists(atPath: url.path),
-              let data = try? Data(contentsOf: url),
-              var entry = try? JSONDecoder().decode(CachedLyricsEntry.self, from: data) else {
+        loadIfNeeded()
+        let clampedOffset = min(10.0, max(-10.0, offset))
+        let clampedSpeed = min(1.25, max(0.75, speed))
+
+        if var override = overrideEntries[key] {
+            override.lyricTimeOffset = clampedOffset
+            override.lyricSpeedMultiplier = clampedSpeed
+            overrideEntries[key] = override
+            persistOverrides()
             return
         }
-        entry.lyricTimeOffset = min(10.0, max(-10.0, offset))
-        entry.lyricSpeedMultiplier = min(1.25, max(0.75, speed))
-        guard let updated = try? JSONEncoder().encode(entry) else { return }
-        try? updated.write(to: url, options: [.atomic])
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+
+        if var cached = cacheEntries[key] {
+            cached.lyricTimeOffset = clampedOffset
+            cached.lyricSpeedMultiplier = clampedSpeed
+            cacheEntries[key] = cached
+            persistCache()
+        }
     }
 
-    func removeEntry(key: String) -> Int {
-        ensureDirectories()
-        let url = fileURL(for: key)
-        try? fileManager.removeItem(at: url)
-        return enumerateCacheFiles().count
+    func removeCacheEntry(key: String) -> Int {
+        loadIfNeeded()
+        if cacheEntries.removeValue(forKey: key) != nil {
+            persistCache()
+        }
+        return totalSavedCount()
+    }
+
+    func removeAll(key: String) -> Int {
+        loadIfNeeded()
+        var changed = false
+        if overrideEntries.removeValue(forKey: key) != nil {
+            persistOverrides()
+            changed = true
+        }
+        if cacheEntries.removeValue(forKey: key) != nil {
+            persistCache()
+            changed = true
+        }
+        _ = changed
+        return totalSavedCount()
     }
 
     func prune(to limit: Int) -> Int {
-        ensureDirectories()
-        return pruneFiles(enumerateCacheFiles(), to: limit)
+        loadIfNeeded()
+        return pruneCacheEntries(to: limit)
     }
 
     func clearAll() -> Int {
-        ensureDirectories()
-        let files = enumerateCacheFiles()
-        for url in files {
-            try? fileManager.removeItem(at: url)
-        }
+        loadIfNeeded()
+        cacheEntries.removeAll()
+        overrideEntries.removeAll()
+        persistCache()
+        persistOverrides()
         return 0
     }
 
-    private func enumerateCacheFiles() -> [URL] {
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: cacheDirectory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
+    func listSavedSummaries() -> [SavedLyricsSummary] {
+        loadIfNeeded()
+        var merged: [String: SavedLyricsSummary] = [:]
+
+        for entry in cacheEntries.values where entry.kind != .notFound {
+            merged[entry.cacheKey] = SavedLyricsSummary(
+                cacheKey: entry.cacheKey,
+                title: entry.title,
+                artist: entry.artist,
+                album: entry.album,
+                duration: entry.duration,
+                kind: entry.kind,
+                isOverride: false,
+                updatedAt: entry.lastAccessedAt ?? entry.cachedAt
+            )
         }
-        return urls.filter { $0.pathExtension.lowercased() == "json" }
+
+        for entry in overrideEntries.values {
+            merged[entry.cacheKey] = SavedLyricsSummary(
+                cacheKey: entry.cacheKey,
+                title: entry.title,
+                artist: entry.artist,
+                album: entry.album,
+                duration: entry.duration,
+                kind: entry.kind,
+                isOverride: true,
+                updatedAt: entry.lastAccessedAt ?? entry.cachedAt
+            )
+        }
+
+        return merged.values.sorted { lhs, rhs in
+            if lhs.isOverride != rhs.isOverride {
+                return lhs.isOverride && !rhs.isOverride
+            }
+            return lhs.updatedAt > rhs.updatedAt
+        }
     }
 
-    private func pruneFiles(_ files: [URL], to limit: Int) -> Int {
+    private func totalSavedCount() -> Int {
+        let nonNotFoundCacheKeys = Set(cacheEntries.values.filter { $0.kind != .notFound }.map(\.cacheKey))
+        let overrideKeys = Set(overrideEntries.keys)
+        return nonNotFoundCacheKeys.union(overrideKeys).count
+    }
+
+    private func pruneCacheEntries(to limit: Int, forcePersist: Bool = false) -> Int {
         let clampedLimit = max(1, limit)
-        guard files.count > clampedLimit else { return files.count }
+        var dirty = forcePersist
 
-        let sorted = files.sorted { lhs, rhs in
-            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            return lhsDate < rhsDate
+        let expiredKeys = cacheEntries.values.filter { $0.isExpired() }.map(\.cacheKey)
+        if !expiredKeys.isEmpty {
+            for key in expiredKeys {
+                cacheEntries.removeValue(forKey: key)
+            }
+            dirty = true
         }
 
-        let removeCount = sorted.count - clampedLimit
-        for url in sorted.prefix(removeCount) {
-            try? fileManager.removeItem(at: url)
+        if cacheEntries.count > clampedLimit {
+            let sorted = cacheEntries.values.sorted { lhs, rhs in
+                let lhsDate = lhs.lastAccessedAt ?? lhs.cachedAt
+                let rhsDate = rhs.lastAccessedAt ?? rhs.cachedAt
+                return lhsDate < rhsDate
+            }
+            let removeCount = sorted.count - clampedLimit
+            for entry in sorted.prefix(removeCount) {
+                cacheEntries.removeValue(forKey: entry.cacheKey)
+            }
+            dirty = true
         }
 
-        return clampedLimit
+        if dirty {
+            persistCache()
+        }
+
+        return totalSavedCount()
     }
 }
 
@@ -793,7 +1065,21 @@ nonisolated final class LyricsService: @unchecked Sendable {
     }
 
     func removeCacheEntry(key: String) async -> Int {
-        await diskCache.removeEntry(key: key)
+        await diskCache.removeCacheEntry(key: key)
+    }
+
+    func removeOverride(key: String) async -> [SavedLyricsSummary] {
+        _ = await diskCache.removeOverride(key: key)
+        return await diskCache.listSavedSummaries()
+    }
+
+    func removeSavedEntry(key: String) async -> [SavedLyricsSummary] {
+        _ = await diskCache.removeAll(key: key)
+        return await diskCache.listSavedSummaries()
+    }
+
+    func listSavedLyrics() async -> [SavedLyricsSummary] {
+        await diskCache.listSavedSummaries()
     }
 
     func clearCache() async -> Int {
@@ -804,16 +1090,171 @@ nonisolated final class LyricsService: @unchecked Sendable {
         await diskCache.updateAdjustments(key: key, offset: offset, speed: speed)
     }
 
+    func saveOverride(
+        title: String,
+        artist: String,
+        duration: TimeInterval,
+        candidate: LyricsCandidate
+    ) async -> (LyricsLookupResult, [SavedLyricsSummary]) {
+        let normalized = TrackMetadataNormalizer.normalize(title: title, artist: artist, duration: duration)
+        let roundedDuration = duration.isFinite ? max(0, Int(duration.rounded())) : Int(candidate.duration.rounded())
+        let entry = CachedLyricsEntry(
+            cacheKey: normalized.cacheKey,
+            title: candidate.trackName.isEmpty ? normalized.cleanedTitle : candidate.trackName,
+            artist: candidate.artistName.isEmpty ? normalized.cleanedArtist : candidate.artistName,
+            duration: candidate.duration.isFinite && candidate.duration > 0 ? Int(candidate.duration.rounded()) : roundedDuration,
+            kind: candidate.kind,
+            syncedLines: candidate.syncedLines,
+            plainLines: candidate.plainLines,
+            cachedAt: Date(),
+            lyricTimeOffset: 0.0,
+            lyricSpeedMultiplier: 1.0,
+            album: candidate.albumName.isEmpty ? nil : candidate.albumName,
+            lrclibID: candidate.lrclibID,
+            lastAccessedAt: Date()
+        )
+        _ = await diskCache.writeOverride(entry)
+        let summaries = await diskCache.listSavedSummaries()
+        let lookup = LyricsLookupResult(
+            state: entry.asLoadState,
+            offset: 0.0,
+            speed: 1.0,
+            isOverride: true,
+            lrclibID: entry.lrclibID
+        )
+        return (lookup, summaries)
+    }
+
     func lookupCache(title: String, artist: String, duration: TimeInterval) async -> LyricsLookupResult? {
         let normalized = TrackMetadataNormalizer.normalize(title: title, artist: artist, duration: duration)
-        if let cached = await diskCache.read(key: normalized.cacheKey) {
+        // 1. Always prioritize manual user override over automatic cache or network
+        if let override = await diskCache.readOverride(key: normalized.cacheKey) {
+            return LyricsLookupResult(
+                state: override.asLoadState,
+                offset: override.resolvedOffset,
+                speed: override.resolvedSpeed,
+                isOverride: true,
+                lrclibID: override.lrclibID
+            )
+        }
+        // 2. Fallback to automatic disk cache
+        if let cached = await diskCache.readCache(key: normalized.cacheKey) {
             return LyricsLookupResult(
                 state: cached.asLoadState,
                 offset: cached.resolvedOffset,
-                speed: cached.resolvedSpeed
+                speed: cached.resolvedSpeed,
+                isOverride: false,
+                lrclibID: cached.lrclibID
             )
         }
         return nil
+    }
+
+    func searchCandidates(
+        title: String,
+        artist: String,
+        duration: TimeInterval
+    ) async throws -> [LyricsCandidate] {
+        let normalized = TrackMetadataNormalizer.normalize(title: title, artist: artist, duration: duration)
+        let query: String
+        if !normalized.broadSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            query = normalized.broadSearchQuery
+        } else if let first = normalized.exactCandidates.first {
+            query = "\(first.artist) \(first.title)".trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            return []
+        }
+
+        let records = try await requestSearch(query: query)
+        let queryTokens = Set(normalized.tokens)
+        let hasDuration = duration.isFinite && duration > 0
+
+        var scored: [(score: Int, candidate: LyricsCandidate)] = []
+        var seenIDs = Set<String>()
+
+        for (idx, record) in records.enumerated() {
+            let syncedLines = record.syncedLyrics.map(LRCParser.parseSynced) ?? []
+            let plainLines = record.plainLyrics.map(LRCParser.parsePlain) ?? []
+
+            let kind: LyricsPayloadKind
+            let preview: String?
+            if !syncedLines.isEmpty {
+                kind = .synced
+                if let first = syncedLines.first(where: { !$0.text.isEmpty }) {
+                    let t = max(0, Int(first.time.rounded(.down)))
+                    preview = String(format: "[%02d:%02d] %@", t / 60, t % 60, first.text)
+                } else {
+                    preview = nil
+                }
+            } else if !plainLines.isEmpty {
+                kind = .plain
+                preview = plainLines.first(where: { !$0.isEmpty })
+            } else if record.instrumental == true {
+                kind = .instrumental
+                preview = "Instrumental"
+            } else {
+                continue
+            }
+
+            let candidateID: String
+            if let lrclibID = record.id {
+                candidateID = "lrclib-\(lrclibID)"
+            } else {
+                candidateID = "row-\(idx)-\(record.trackName ?? "")-\(record.duration ?? 0)"
+            }
+            guard seenIDs.insert(candidateID).inserted else { continue }
+
+            let candText = "\(record.trackName ?? "") \(record.artistName ?? "")"
+            let candTokens = Set(TrackMetadataNormalizer.tokenize(candText))
+            let overlap = queryTokens.isEmpty ? 0 : queryTokens.intersection(candTokens).count
+
+            var score = overlap * 40
+            if kind == .synced {
+                score += 1000
+            } else if kind == .plain {
+                score += 150
+            } else {
+                score += 50
+            }
+
+            if hasDuration, let candDuration = record.duration, candDuration.isFinite, candDuration > 0 {
+                let diff = abs(candDuration - duration)
+                if diff <= 3.0 {
+                    score += 400
+                } else if diff <= 8.0 {
+                    score += 280
+                } else if diff <= 15.0 {
+                    score += 120
+                } else {
+                    score -= Int(min(200, diff))
+                }
+            }
+
+            let rawAlbum = LyricsTextSanitizer.sanitizeLine(record.albumName ?? "")
+            let cleanAlbum = rawAlbum.lowercased() == "null" ? "" : rawAlbum
+
+            let candidate = LyricsCandidate(
+                id: candidateID,
+                lrclibID: record.id,
+                trackName: LyricsTextSanitizer.sanitizeLine(record.trackName ?? ""),
+                artistName: LyricsTextSanitizer.sanitizeLine(record.artistName ?? ""),
+                albumName: cleanAlbum,
+                duration: record.duration ?? 0,
+                kind: kind,
+                syncedLines: syncedLines,
+                plainLines: plainLines,
+                firstLyricPreview: preview
+            )
+            scored.append((score: score, candidate: candidate))
+        }
+
+        return scored
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.candidate.trackName.localizedCaseInsensitiveCompare(rhs.candidate.trackName) == .orderedAscending
+            }
+            .prefix(12)
+            .map(\.candidate)
     }
 
     func fetchAndCache(
@@ -831,7 +1272,9 @@ nonisolated final class LyricsService: @unchecked Sendable {
         let cacheKey = normalized.cacheKey
 
         var fallbackPlainLines: [String]?
+        var fallbackPlainRecord: LRCLIBRecord?
         var sawInstrumental = false
+        var instrumentalRecord: LRCLIBRecord?
 
         // 1. Exact match (/api/get) across normalized (artist, title) candidates including swapped pairs
         if roundedDuration > 0 {
@@ -844,6 +1287,7 @@ nonisolated final class LyricsService: @unchecked Sendable {
                 ) {
                     if primary.instrumental == true {
                         sawInstrumental = true
+                        if instrumentalRecord == nil { instrumentalRecord = primary }
                         continue
                     }
                     if let syncedRaw = primary.syncedLyrics {
@@ -857,16 +1301,26 @@ nonisolated final class LyricsService: @unchecked Sendable {
                                 kind: .synced,
                                 syncedLines: lines,
                                 plainLines: [],
-                                cachedAt: Date()
+                                cachedAt: Date(),
+                                album: primary.albumName,
+                                lrclibID: primary.id
                             )
-                            let count = await diskCache.write(entry, limit: cacheLimit)
-                            return LyricsFetchResult(state: .synced(lines), offset: 0.0, speed: 1.0, cacheCount: count)
+                            let count = await diskCache.writeCache(entry, limit: cacheLimit)
+                            return LyricsFetchResult(
+                                state: .synced(lines),
+                                offset: 0.0,
+                                speed: 1.0,
+                                cacheCount: count,
+                                isOverride: false,
+                                lrclibID: primary.id
+                            )
                         }
                     }
                     if fallbackPlainLines == nil, let plainRaw = primary.plainLyrics {
                         let plain = LRCParser.parsePlain(plainRaw)
                         if !plain.isEmpty {
                             fallbackPlainLines = plain
+                            fallbackPlainRecord = primary
                         }
                     }
                 }
@@ -894,19 +1348,30 @@ nonisolated final class LyricsService: @unchecked Sendable {
                         kind: .synced,
                         syncedLines: lines,
                         plainLines: [],
-                        cachedAt: Date()
+                        cachedAt: Date(),
+                        album: best.albumName,
+                        lrclibID: best.id
                     )
-                    let count = await diskCache.write(entry, limit: cacheLimit)
-                    return LyricsFetchResult(state: .synced(lines), offset: 0.0, speed: 1.0, cacheCount: count)
+                    let count = await diskCache.writeCache(entry, limit: cacheLimit)
+                    return LyricsFetchResult(
+                        state: .synced(lines),
+                        offset: 0.0,
+                        speed: 1.0,
+                        cacheCount: count,
+                        isOverride: false,
+                        lrclibID: best.id
+                    )
                 }
             }
             if best.instrumental == true {
                 sawInstrumental = true
+                if instrumentalRecord == nil { instrumentalRecord = best }
             }
             if fallbackPlainLines == nil, let plainRaw = best.plainLyrics {
                 let plain = LRCParser.parsePlain(plainRaw)
                 if !plain.isEmpty {
                     fallbackPlainLines = plain
+                    fallbackPlainRecord = best
                 }
             }
         }
@@ -920,10 +1385,19 @@ nonisolated final class LyricsService: @unchecked Sendable {
                 kind: .instrumental,
                 syncedLines: [],
                 plainLines: [],
-                cachedAt: Date()
+                cachedAt: Date(),
+                album: instrumentalRecord?.albumName,
+                lrclibID: instrumentalRecord?.id
             )
-            let count = await diskCache.write(entry, limit: cacheLimit)
-            return LyricsFetchResult(state: .instrumental, offset: 0.0, speed: 1.0, cacheCount: count)
+            let count = await diskCache.writeCache(entry, limit: cacheLimit)
+            return LyricsFetchResult(
+                state: .instrumental,
+                offset: 0.0,
+                speed: 1.0,
+                cacheCount: count,
+                isOverride: false,
+                lrclibID: instrumentalRecord?.id
+            )
         }
 
         if let fallbackPlainLines, !fallbackPlainLines.isEmpty {
@@ -935,10 +1409,19 @@ nonisolated final class LyricsService: @unchecked Sendable {
                 kind: .plain,
                 syncedLines: [],
                 plainLines: fallbackPlainLines,
-                cachedAt: Date()
+                cachedAt: Date(),
+                album: fallbackPlainRecord?.albumName,
+                lrclibID: fallbackPlainRecord?.id
             )
-            let count = await diskCache.write(entry, limit: cacheLimit)
-            return LyricsFetchResult(state: .plain(fallbackPlainLines), offset: 0.0, speed: 1.0, cacheCount: count)
+            let count = await diskCache.writeCache(entry, limit: cacheLimit)
+            return LyricsFetchResult(
+                state: .plain(fallbackPlainLines),
+                offset: 0.0,
+                speed: 1.0,
+                cacheCount: count,
+                isOverride: false,
+                lrclibID: fallbackPlainRecord?.id
+            )
         }
 
         // Authoritative miss across all candidates: persist short-TTL negative cache (3 days)
@@ -952,7 +1435,7 @@ nonisolated final class LyricsService: @unchecked Sendable {
             plainLines: [],
             cachedAt: Date()
         )
-        let count = await diskCache.write(entry, limit: cacheLimit)
+        let count = await diskCache.writeCache(entry, limit: cacheLimit)
         return LyricsFetchResult(state: .notFound, offset: 0.0, speed: 1.0, cacheCount: count)
     }
 
@@ -1033,6 +1516,99 @@ nonisolated final class LyricsService: @unchecked Sendable {
     }
 
     // MARK: - HTTP Helpers
+
+    func reloadOverride(
+        title: String,
+        artist: String,
+        duration: TimeInterval,
+        lrclibID: Int
+    ) async throws -> LyricsLookupResult? {
+        let normalized = TrackMetadataNormalizer.normalize(title: title, artist: artist, duration: duration)
+        let existing = await diskCache.readOverride(key: normalized.cacheKey)
+
+        guard let record = try await requestRecordByID(id: lrclibID) else {
+            if let existing {
+                return LyricsLookupResult(
+                    state: existing.asLoadState,
+                    offset: existing.resolvedOffset,
+                    speed: existing.resolvedSpeed,
+                    isOverride: true,
+                    lrclibID: existing.lrclibID ?? lrclibID
+                )
+            }
+            return nil
+        }
+
+        let syncedLines = record.syncedLyrics.map(LRCParser.parseSynced) ?? []
+        let plainLines = record.plainLyrics.map(LRCParser.parsePlain) ?? []
+
+        let kind: LyricsPayloadKind
+        if !syncedLines.isEmpty {
+            kind = .synced
+        } else if !plainLines.isEmpty {
+            kind = .plain
+        } else if record.instrumental == true {
+            kind = .instrumental
+        } else {
+            if let existing {
+                return LyricsLookupResult(
+                    state: existing.asLoadState,
+                    offset: existing.resolvedOffset,
+                    speed: existing.resolvedSpeed,
+                    isOverride: true,
+                    lrclibID: existing.lrclibID ?? lrclibID
+                )
+            }
+            return nil
+        }
+
+        let rawAlbum = LyricsTextSanitizer.sanitizeLine(record.albumName ?? "")
+        let cleanAlbum = rawAlbum.lowercased() == "null" ? nil : (rawAlbum.isEmpty ? nil : rawAlbum)
+        let roundedDuration: Int
+        if let d = record.duration, d.isFinite, d > 0 {
+            roundedDuration = Int(d.rounded())
+        } else if duration.isFinite, duration > 0 {
+            roundedDuration = Int(duration.rounded())
+        } else {
+            roundedDuration = existing?.duration ?? 0
+        }
+
+        let updatedEntry = CachedLyricsEntry(
+            cacheKey: normalized.cacheKey,
+            title: LyricsTextSanitizer.sanitizeLine(record.trackName ?? "").isEmpty ? (existing?.title ?? normalized.cleanedTitle) : LyricsTextSanitizer.sanitizeLine(record.trackName ?? ""),
+            artist: LyricsTextSanitizer.sanitizeLine(record.artistName ?? "").isEmpty ? (existing?.artist ?? normalized.cleanedArtist) : LyricsTextSanitizer.sanitizeLine(record.artistName ?? ""),
+            duration: roundedDuration,
+            kind: kind,
+            syncedLines: kind == .synced ? syncedLines : [],
+            plainLines: kind == .plain ? plainLines : [],
+            cachedAt: Date(),
+            lyricTimeOffset: existing?.lyricTimeOffset,
+            lyricSpeedMultiplier: existing?.lyricSpeedMultiplier,
+            album: cleanAlbum,
+            lrclibID: record.id ?? lrclibID,
+            lastAccessedAt: Date()
+        )
+        _ = await diskCache.writeOverride(updatedEntry)
+        return LyricsLookupResult(
+            state: updatedEntry.asLoadState,
+            offset: updatedEntry.resolvedOffset,
+            speed: updatedEntry.resolvedSpeed,
+            isOverride: true,
+            lrclibID: updatedEntry.lrclibID
+        )
+    }
+
+    private func requestRecordByID(id: Int) async throws -> LRCLIBRecord? {
+        guard let url = URL(string: "https://lrclib.net/api/get/\(id)") else { return nil }
+        let (data, status) = try await performGET(url: url)
+        if status == 404 {
+            return nil
+        }
+        guard status == 200 else {
+            throw URLError(.badServerResponse)
+        }
+        return try? JSONDecoder().decode(LRCLIBRecord.self, from: data)
+    }
 
     private func requestExactMatch(title: String, artist: String, duration: Int) async throws -> LRCLIBRecord? {
         var components = URLComponents(string: "https://lrclib.net/api/get")

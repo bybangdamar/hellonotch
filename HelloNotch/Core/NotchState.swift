@@ -12,6 +12,7 @@ final class NotchState: ObservableObject {
     @Published var isDragHovering: Bool = false
     @Published var isHiddenForFullscreen: Bool = false
     @Published var isPresentingModal: Bool = false
+    @Published var isPopoverPresented: Bool = false
     @Published var isTeleprompterReading: Bool = false
     @Published var isPreviewingGlow: Bool = false
     @Published var isPreviewingAppearance: Bool = false
@@ -88,6 +89,7 @@ final class NotchState: ObservableObject {
         isPeeking = false
         isIntroPeeking = false
         isPassiveMenuPreview = false
+        isPopoverPresented = false
         isPreviewingGlow = false
         isPreviewingAppearance = false
         isShowingUpdateView = false
@@ -180,13 +182,13 @@ final class NotchState: ObservableObject {
         if forceReset {
             cancelScheduledCollapse()
         }
-        guard isExpanded, !isPresentingModal, !isTeleprompterReading, !isDragHovering, collapseWorkItem == nil else { return }
+        guard isExpanded, !isPresentingModal, !isPopoverPresented, !isTeleprompterReading, !isDragHovering, collapseWorkItem == nil else { return }
 
         let workItem = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.collapseWorkItem = nil
-                if self.isExpanded && !self.isPresentingModal && !self.isTeleprompterReading && !self.isDragHovering {
+                if self.isExpanded && !self.isPresentingModal && !self.isPopoverPresented && !self.isTeleprompterReading && !self.isDragHovering {
                     self.collapse()
                 }
             }
@@ -205,7 +207,7 @@ final class NotchState: ObservableObject {
                 guard let self else { return }
                 self.menuBarHoldWorkItem = nil
                 self.isMenuBarHoldActive = false
-                if self.isExpanded && !self.isPresentingModal && !self.isTeleprompterReading && !self.isDragHovering {
+                if self.isExpanded && !self.isPresentingModal && !self.isPopoverPresented && !self.isTeleprompterReading && !self.isDragHovering {
                     self.collapse()
                 }
             }

@@ -345,6 +345,12 @@ struct PrayerTimesView: View {
         settings.prayerGlowColor.palette(darkSurface: settings.isDarkSurface).accent
     }
 
+    private var cityCalendar: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = store.activeCoordinates.timeZone
+        return cal
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
             if store.isReminderGlowActive, let reminder = store.activeReminderEntry ?? store.nextPrayer {
@@ -529,15 +535,22 @@ struct PrayerTimesView: View {
 
     private func intervalProgress(from prev: PrayerEntry?, to next: PrayerEntry?, now: Date) -> Double {
         guard let prev, let next else { return 0 }
-        let span = next.date.timeIntervalSince(prev.date)
+        let prevDate: Date
+        if prev.date >= next.date {
+            prevDate = cityCalendar.date(byAdding: .day, value: -1, to: prev.date) ?? prev.date.addingTimeInterval(-86400)
+        } else {
+            prevDate = prev.date
+        }
+        let span = next.date.timeIntervalSince(prevDate)
         guard span > 0 else { return 0 }
-        return max(0, min(1, now.timeIntervalSince(prev.date) / span))
+        return max(0, min(1, now.timeIntervalSince(prevDate) / span))
     }
 
     /// Maps real-world prayer windows to continuous sky phases:
     /// 0.0 = Fajr dawn, 1.0 = Dhuhr bright sky, 1.18 = Asr soft afternoon, 2.0 = Maghrib sunset, 3.0 = Isha night.
     private func skyPhaseValue(prayers: [PrayerEntry], now: Date) -> Double {
         guard prayers.count == 5 else { return 1.0 }
+        let cal = cityCalendar
         let fajr = prayers[0].date
         let dhuhr = prayers[1].date
         let asr = prayers[2].date
@@ -545,7 +558,7 @@ struct PrayerTimesView: View {
         let isha = prayers[4].date
 
         if now < fajr {
-            let prevIsha = Calendar.current.date(byAdding: .day, value: -1, to: isha) ?? isha.addingTimeInterval(-86400)
+            let prevIsha = cal.date(byAdding: .day, value: -1, to: isha) ?? isha.addingTimeInterval(-86400)
             let span = max(1, fajr.timeIntervalSince(prevIsha))
             let frac = max(0, min(1, now.timeIntervalSince(prevIsha) / span))
             return frac < 0.80 ? (3.0 + frac * 0.45) : (3.36 + ((frac - 0.80) / 0.20) * 0.64)
@@ -570,7 +583,7 @@ struct PrayerTimesView: View {
             let frac = max(0, min(1, now.timeIntervalSince(maghrib) / span))
             return 2.0 + frac
         }
-        let nextFajr = Calendar.current.date(byAdding: .day, value: 1, to: fajr) ?? fajr.addingTimeInterval(86400)
+        let nextFajr = cal.date(byAdding: .day, value: 1, to: fajr) ?? fajr.addingTimeInterval(86400)
         let span = max(1, nextFajr.timeIntervalSince(isha))
         let frac = max(0, min(1, now.timeIntervalSince(isha) / span))
         return frac < 0.80 ? (3.0 + frac * 0.45) : (3.36 + ((frac - 0.80) / 0.20) * 0.64)
@@ -579,6 +592,7 @@ struct PrayerTimesView: View {
     private func dailyArcProgress(prayers: [PrayerEntry], now: Date) -> Double {
         let count = prayers.count
         guard count == 5 else { return 0 }
+        let cal = cityCalendar
 
         func slotT(_ index: Int) -> Double {
             (Double(index) + 0.5) / Double(count)
@@ -589,13 +603,13 @@ struct PrayerTimesView: View {
         let ishaDate = prayers[count - 1].date
 
         if now < fajrDate {
-            let prevIsha = Calendar.current.date(byAdding: .day, value: -1, to: ishaDate) ?? ishaDate.addingTimeInterval(-86400)
+            let prevIsha = cal.date(byAdding: .day, value: -1, to: ishaDate) ?? ishaDate.addingTimeInterval(-86400)
             let nightSpan = max(1, fajrDate.timeIntervalSince(prevIsha))
             let frac = max(0, min(1, now.timeIntervalSince(prevIsha) / nightSpan))
             return ishaSlot + (1.0 - ishaSlot) * frac
         }
         if now >= ishaDate {
-            let nextFajr = Calendar.current.date(byAdding: .day, value: 1, to: fajrDate) ?? fajrDate.addingTimeInterval(86400)
+            let nextFajr = cal.date(byAdding: .day, value: 1, to: fajrDate) ?? fajrDate.addingTimeInterval(86400)
             let nightSpan = max(1, nextFajr.timeIntervalSince(ishaDate))
             let frac = max(0, min(1, now.timeIntervalSince(ishaDate) / nightSpan))
             return ishaSlot + (1.0 - ishaSlot) * frac

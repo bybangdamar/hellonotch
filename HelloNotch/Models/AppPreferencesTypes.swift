@@ -21,6 +21,22 @@ enum SkinMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum GlassEffectMode: String, CaseIterable, Identifiable, Sendable {
+    case liquid
+    case frosted
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .liquid:
+            return "Liquid"
+        case .frosted:
+            return "Frosted"
+        }
+    }
+}
+
 enum NotchShapeTheme: String, CaseIterable, Identifiable, Sendable {
     case obsidianCapsule
     case stealthMicro
