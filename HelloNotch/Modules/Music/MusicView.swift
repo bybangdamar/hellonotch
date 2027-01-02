@@ -12,32 +12,21 @@ struct MusicVinylDiscView: View {
 
     /// 1 full rotation every 18 seconds (gentle, calm vinyl feel).
     private let rotationDuration: Double = 18.0
-    private var degreesPerSecond: Double { 360.0 / rotationDuration }
-
-    @State private var baseAngle: Double = 0
-    @State private var animatedOffset: Double = 0
-    @State private var playStartedAt: Date?
 
     var body: some View {
         let isTiny = size < 32
-        let holeSize = isTiny ? max(3.2, size * 0.18) : max(10, size * 0.16)
-        let centerRingSize = isTiny ? max(5.6, size * 0.31) : max(18, size * 0.25)
 
-        discContent(holeSize: holeSize, centerRingSize: centerRingSize, isTiny: isTiny)
-            .rotationEffect(.degrees(baseAngle + animatedOffset))
-            .onAppear {
-                if isPlaying && playStartedAt == nil {
-                    startSpinning()
-                }
-            }
-            .onChange(of: isPlaying) { _, playing in
-                if playing {
-                    startSpinning()
-                } else {
-                    stopSpinningAndFreezeAngle()
-                }
-            }
-            .frame(width: size, height: size)
+        VinylSpinningLayerView(
+            artwork: artwork,
+            isPlaying: isPlaying,
+            size: size,
+            accentColor: accentColor,
+            ambientColor: ambientColor,
+            isDarkSurface: isDarkSurface,
+            isTiny: isTiny,
+            rotationDuration: rotationDuration
+        )
+        .frame(width: size, height: size)
         .overlay(
             // Subtle static diagonal specular sheen so the disc feels physical while spinning.
             Circle()
@@ -70,82 +59,283 @@ struct MusicVinylDiscView: View {
             y: size >= 180 ? 14 : 4
         )
     }
+}
 
-    private func startSpinning() {
-        playStartedAt = Date()
-        animatedOffset = 0
-        withAnimation(.linear(duration: rotationDuration).repeatForever(autoreverses: false)) {
-            animatedOffset = 360.0
-        }
+/// GPU CoreAnimation-backed pure CALayer spinning disc with exact QA1673 pause/resume semantics.
+/// Using a standalone sublayer avoids AppKit resetting anchorPoint/position on NSView backing layers.
+private struct VinylSpinningLayerView: NSViewRepresentable {
+    let artwork: NSImage?
+    let isPlaying: Bool
+    let size: CGFloat
+    let accentColor: Color
+    let ambientColor: Color
+    let isDarkSurface: Bool
+    let isTiny: Bool
+    let rotationDuration: Double
+
+    func makeNSView(context: Context) -> VinylSpinningContainerView {
+        let view = VinylSpinningContainerView(rotationDuration: rotationDuration)
+        view.update(
+            artwork: artwork,
+            size: size,
+            accentColor: NSColor(accentColor),
+            ambientColor: NSColor(ambientColor),
+            isDarkSurface: isDarkSurface,
+            isTiny: isTiny
+        )
+        view.setPlaying(isPlaying)
+        return view
     }
 
-    private func stopSpinningAndFreezeAngle() {
-        let now = Date()
-        let delta = playStartedAt.map { max(0, now.timeIntervalSince($0)) * degreesPerSecond } ?? 0
-        playStartedAt = nil
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            baseAngle = (baseAngle + delta).truncatingRemainder(dividingBy: 360.0)
-            animatedOffset = 0
-        }
+    func updateNSView(_ nsView: VinylSpinningContainerView, context: Context) {
+        nsView.update(
+            artwork: artwork,
+            size: size,
+            accentColor: NSColor(accentColor),
+            ambientColor: NSColor(ambientColor),
+            isDarkSurface: isDarkSurface,
+            isTiny: isTiny
+        )
+        nsView.setPlaying(isPlaying)
+    }
+}
+
+private final class VinylSpinningContainerView: NSView {
+    private static var spinAnimationKey: String { "helloNotch.vinylSpin" }
+
+    private let rotationDuration: Double
+    private let spinLayer = CALayer()
+    private let gradientLayer = CAGradientLayer()
+    private let artworkLayer = CALayer()
+    private let noteLayer = CALayer()
+    private let outerGrooveLayer = CALayer()
+    private let innerGrooveLayer = CALayer()
+    private let collarLayer = CALayer()
+    private let holeLayer = CALayer()
+
+    private var currentSize: CGFloat = 0
+    private var currentIsTiny = false
+    private var currentIsDarkSurface = true
+    private var currentArtworkID: ObjectIdentifier?
+    private var hasArtwork = false
+    private var isSpinning = false
+    private var hasInstalledAnimation = false
+
+    init(rotationDuration: Double) {
+        self.rotationDuration = rotationDuration
+        super.init(frame: .zero)
+
+        wantsLayer = true
+        layer?.masksToBounds = false
+
+        spinLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        spinLayer.masksToBounds = true
+
+        gradientLayer.startPoint = CGPoint(x: 0, y: 1)
+        gradientLayer.endPoint = CGPoint(x: 1, y: 0)
+
+        artworkLayer.contentsGravity = .resizeAspectFill
+        artworkLayer.masksToBounds = true
+
+        noteLayer.contentsGravity = .resizeAspect
+
+        spinLayer.addSublayer(gradientLayer)
+        spinLayer.addSublayer(artworkLayer)
+        spinLayer.addSublayer(noteLayer)
+        spinLayer.addSublayer(outerGrooveLayer)
+        spinLayer.addSublayer(innerGrooveLayer)
+        spinLayer.addSublayer(collarLayer)
+        spinLayer.addSublayer(holeLayer)
+
+        layer?.addSublayer(spinLayer)
     }
 
-    private func discContent(holeSize: CGFloat, centerRingSize: CGFloat, isTiny: Bool) -> some View {
-        ZStack {
-            // Album artwork clipped into a circular disc
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateContentsScale()
+    }
+
+    private func updateContentsScale() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        spinLayer.contentsScale = scale
+        artworkLayer.contentsScale = scale
+        noteLayer.contentsScale = scale
+        outerGrooveLayer.contentsScale = scale
+        innerGrooveLayer.contentsScale = scale
+        collarLayer.contentsScale = scale
+        holeLayer.contentsScale = scale
+        CATransaction.commit()
+    }
+
+    override func layout() {
+        super.layout()
+        let side = min(bounds.width, bounds.height)
+        guard side > 0 else { return }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        spinLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        spinLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        spinLayer.cornerRadius = side / 2.0
+
+        let fullRect = CGRect(x: 0, y: 0, width: side, height: side)
+        gradientLayer.frame = fullRect
+        artworkLayer.frame = fullRect
+
+        let noteSide = side * 0.36
+        noteLayer.frame = CGRect(
+            x: (side - noteSide) / 2.0,
+            y: (side - noteSide) / 2.0,
+            width: noteSide,
+            height: noteSide
+        )
+
+        let outerInset = side * 0.08
+        outerGrooveLayer.frame = fullRect.insetBy(dx: outerInset, dy: outerInset)
+        outerGrooveLayer.cornerRadius = outerGrooveLayer.bounds.width / 2.0
+
+        let innerInset = side * 0.16
+        innerGrooveLayer.frame = fullRect.insetBy(dx: innerInset, dy: innerInset)
+        innerGrooveLayer.cornerRadius = innerGrooveLayer.bounds.width / 2.0
+
+        let centerRingSize = currentIsTiny ? max(5.6, side * 0.31) : max(18, side * 0.25)
+        collarLayer.frame = CGRect(
+            x: (side - centerRingSize) / 2.0,
+            y: (side - centerRingSize) / 2.0,
+            width: centerRingSize,
+            height: centerRingSize
+        )
+        collarLayer.cornerRadius = centerRingSize / 2.0
+
+        let holeSize = currentIsTiny ? max(3.2, side * 0.18) : max(10, side * 0.16)
+        holeLayer.frame = CGRect(
+            x: (side - holeSize) / 2.0,
+            y: (side - holeSize) / 2.0,
+            width: holeSize,
+            height: holeSize
+        )
+        holeLayer.cornerRadius = holeSize / 2.0
+        CATransaction.commit()
+    }
+
+    func update(
+        artwork: NSImage?,
+        size: CGFloat,
+        accentColor: NSColor,
+        ambientColor: NSColor,
+        isDarkSurface: Bool,
+        isTiny: Bool
+    ) {
+        let sizeChanged = abs(currentSize - size) > 0.25 || currentIsTiny != isTiny
+        currentSize = size
+        currentIsTiny = isTiny
+        currentIsDarkSurface = isDarkSurface
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        let newArtworkID = artwork.map(ObjectIdentifier.init)
+        if newArtworkID != currentArtworkID {
+            currentArtworkID = newArtworkID
             if let artwork {
-                Image(nsImage: artwork)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: size, height: size)
-                    .clipShape(Circle())
+                artworkLayer.contents = artwork
+                artworkLayer.isHidden = false
+                gradientLayer.isHidden = true
+                noteLayer.isHidden = true
+                hasArtwork = true
             } else {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                ambientColor.opacity(0.45),
-                                ambientColor.opacity(0.18)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Image(systemName: "music.note")
-                    .font(.system(size: size * 0.28, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                artworkLayer.contents = nil
+                artworkLayer.isHidden = true
+                gradientLayer.isHidden = false
+                noteLayer.isHidden = false
+                hasArtwork = false
             }
-
-            // Subtle vinyl groove rings
-            if !isTiny {
-                Circle()
-                    .strokeBorder(Color.black.opacity(0.14), lineWidth: size >= 180 ? 1.2 : 0.6)
-                    .padding(size * 0.08)
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: size >= 180 ? 0.8 : 0.4)
-                    .padding(size * 0.16)
-            }
-
-            // Center disc collar & spindle hole
-            Circle()
-                .fill(isDarkSurface ? Color.white.opacity(0.16) : Color.black.opacity(0.12))
-                .frame(width: centerRingSize, height: centerRingSize)
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.28), lineWidth: size >= 180 ? 1.0 : (isTiny ? 0.4 : 0.6))
-                )
-
-            Circle()
-                .fill(isDarkSurface ? Color(white: 0.09) : Color(white: 0.95))
-                .frame(width: holeSize, height: holeSize)
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.black.opacity(0.35), lineWidth: size >= 180 ? 1.2 : (isTiny ? 0.4 : 0.6))
-                )
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
+
+        if !hasArtwork {
+            gradientLayer.colors = [
+                ambientColor.withAlphaComponent(0.45).cgColor,
+                ambientColor.withAlphaComponent(0.18).cgColor
+            ]
+            let config = NSImage.SymbolConfiguration(pointSize: size * 0.28, weight: .semibold)
+                .applying(.init(paletteColors: [accentColor]))
+            noteLayer.contents = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+        }
+
+        outerGrooveLayer.isHidden = isTiny
+        innerGrooveLayer.isHidden = isTiny
+        outerGrooveLayer.borderColor = NSColor.black.withAlphaComponent(0.14).cgColor
+        outerGrooveLayer.borderWidth = size >= 180 ? 1.2 : 0.6
+        innerGrooveLayer.borderColor = NSColor.white.withAlphaComponent(0.08).cgColor
+        innerGrooveLayer.borderWidth = size >= 180 ? 0.8 : 0.4
+
+        collarLayer.backgroundColor = (isDarkSurface
+            ? NSColor.white.withAlphaComponent(0.16)
+            : NSColor.black.withAlphaComponent(0.12)).cgColor
+        collarLayer.borderColor = NSColor.white.withAlphaComponent(0.28).cgColor
+        collarLayer.borderWidth = size >= 180 ? 1.0 : (isTiny ? 0.4 : 0.6)
+
+        holeLayer.backgroundColor = (isDarkSurface
+            ? NSColor(white: 0.09, alpha: 1.0)
+            : NSColor(white: 0.95, alpha: 1.0)).cgColor
+        holeLayer.borderColor = NSColor.black.withAlphaComponent(0.35).cgColor
+        holeLayer.borderWidth = size >= 180 ? 1.2 : (isTiny ? 0.4 : 0.6)
+
+        CATransaction.commit()
+
+        if sizeChanged {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        updateContentsScale()
+    }
+
+    func setPlaying(_ shouldPlay: Bool) {
+        if shouldPlay {
+            if !hasInstalledAnimation || spinLayer.animation(forKey: Self.spinAnimationKey) == nil {
+                installSpinAnimation(on: spinLayer)
+            }
+            if !isSpinning {
+                let pausedTime = spinLayer.timeOffset
+                spinLayer.speed = 1.0
+                spinLayer.timeOffset = 0.0
+                spinLayer.beginTime = 0.0
+                let timeSincePause = spinLayer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
+                spinLayer.beginTime = timeSincePause
+                isSpinning = true
+            }
+        } else {
+            if hasInstalledAnimation && isSpinning {
+                let pausedTime = spinLayer.convertTime(CACurrentMediaTime(), from: nil)
+                spinLayer.speed = 0.0
+                spinLayer.timeOffset = pausedTime
+                isSpinning = false
+            } else if !hasInstalledAnimation {
+                spinLayer.speed = 0.0
+                isSpinning = false
+            }
+        }
+    }
+
+    private func installSpinAnimation(on spinLayer: CALayer) {
+        let animation = CABasicAnimation(keyPath: "transform.rotation.z")
+        // Negative Z rotation spins clockwise in macOS AppKit's non-flipped layer coordinates.
+        animation.fromValue = 0.0
+        animation.toValue = -Double.pi * 2.0
+        animation.duration = rotationDuration
+        animation.repeatCount = .infinity
+        animation.isCumulative = true
+        animation.isRemovedOnCompletion = false
+        spinLayer.add(animation, forKey: Self.spinAnimationKey)
+        hasInstalledAnimation = true
     }
 }
 

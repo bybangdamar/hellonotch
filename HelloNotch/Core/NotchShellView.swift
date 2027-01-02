@@ -1989,7 +1989,10 @@ struct NotchShellView: View {
                 state.expand(module: module)
             }
         } label: {
-            Image(systemName: module.systemImage)
+            let iconName = (module == .battery && batteryManager.isCharging)
+                ? "battery.100percent.bolt"
+                : module.systemImage
+            Image(systemName: iconName)
                 .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
                 .padding(.horizontal, compact ? 7 : 10)
                 .padding(.vertical, compact ? 4 : 5)

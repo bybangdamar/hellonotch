@@ -56,7 +56,7 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
         case .hydration:
             return "drop.fill"
         case .battery:
-            return "battery.100percent.bolt"
+            return "battery.100percent"
         case .caffeine:
             return "cup.and.saucer.fill"
         case .music:

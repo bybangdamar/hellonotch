@@ -81,7 +81,7 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
         case .prayerTimes:
             return "moon.stars"
         case .battery:
-            return "battery.100percent.bolt"
+            return "battery.100percent"
         case .caffeine:
             return "cup.and.saucer"
         case .music:
@@ -116,7 +116,7 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
         case .prayerTimes:
             return "moon.stars.fill"
         case .battery:
-            return "battery.100percent.bolt"
+            return "battery.100percent"
         case .caffeine:
             return "cup.and.saucer.fill"
         case .music:
